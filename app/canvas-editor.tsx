@@ -3,7 +3,6 @@ import { useCanvas } from '../contexts/CanvasContext';
 
 export default function CanvasEditorScreen() {
   const { canvasSize, dimensions } = useCanvas();
-  console.log('CanvasEditorScreen - canvasSize:', canvasSize, 'dimensions:', dimensions);
   if (!canvasSize || !dimensions) return null;
 
   return (
