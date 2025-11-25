@@ -55,7 +55,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [referenceImageForStyle, setReferenceImageForStyle] = useState<string | null>(null);
 
   // Comparison slider position (0 to 1, where 0.5 is middle)
-  const [sliderPosition, setSliderPosition] = useState(0.5);
+  const [sliderPosition, setSliderPosition] = useState(0.1);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const chatAppearAnim = useRef(new Animated.Value(0)).current;
@@ -146,7 +146,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCanSendButton(false);
     setReferenceImageForStyle(null);
     setShowComparisonSlider(false);
-    setSliderPosition(0.5);
+    setSliderPosition(0.1);
   }
 
   useEffect(() => { if (clear === '1') clearCanvasState(); }, [clear]);
@@ -343,7 +343,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     if (canUndo && previousImage && currentImage && previousImage !== currentImage) {
       setShowComparisonSlider(!showComparisonSlider);
       if (!showComparisonSlider) {
-        setSliderPosition(0.5); // Reset to middle when opening
+        setSliderPosition(0.1);
       }
     }
   };
@@ -366,6 +366,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const shownImage = currentImage;
 
   const closePromptModal = () => {
+    if (loading) return;
     setShowPromptModal(false);
     Keyboard.dismiss();
   };
@@ -431,18 +432,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       <View style={styles.canvasContainer}>
         {shownImage ? (
           showComparisonSlider && previousImage ? (
-            // Comparison view - HORIZONTAL
+            // Comparison view - HORIZONTAL (Previous LEFT, Current RIGHT)
             <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-              {/* Previous image (left side - full) */}
+              {/* Current/New image (right side - full background) */}
               <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
                 <Image
-                  source={{ uri: previousImage }}
+                  source={{ uri: currentImage }}
                   style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
                   resizeMode="contain"
                 />
               </View>
 
-              {/* Current image (right side) with horizontal clip */}
+              {/* Previous/Old image (left side) with horizontal clip */}
               <View style={[
                 styles.imageWrapper,
                 {
@@ -459,7 +460,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   height: '100%',
                 }}>
                   <Image
-                    source={{ uri: currentImage }}
+                    source={{ uri: previousImage }}
                     style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
                     resizeMode="contain"
                   />
@@ -482,6 +483,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   <MaterialIcons name="compare" size={24} color="#ffffff" />
                 </View>
               </View>
+
+              {/* Labels with conditional visibility */}
+              <View style={styles.labelContainer}>
+                {/* BEFORE label - show only if slider > 30% */}
+                {sliderPosition > 0.3 && (
+                  <View style={[styles.label, { top: 10, left: 10 }]}>
+                    <Text style={styles.labelText}>BEFORE</Text>
+                  </View>
+                )}
+
+                {/* AFTER label - show only if slider < 70% */}
+                {sliderPosition < 0.7 && (
+                  <View style={[styles.label, { top: 10, right: 10 }]}>
+                    <Text style={styles.labelText}>AFTER</Text>
+                  </View>
+                )}
+              </View>
             </View>
           ) : (
             <Image
@@ -496,6 +514,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         ) : (
           <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]} />
         )}
+
 
         {loading && (
           <View style={{
@@ -518,6 +537,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <TouchableOpacity
               style={[styles.bottomActionButton, showSuggestions && { backgroundColor: "#232325" }]}
               onPress={() => setShowSuggestions(s => !s)}
+              disabled={loading} // Disable when loading
             >
               <Ionicons
                 name="bulb-outline"
@@ -532,7 +552,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 !canShowSlider && { opacity: 0.3 }
               ]}
               onPress={toggleComparisonSlider}
-              disabled={!canShowSlider}
+              disabled={!canShowSlider || loading} // Disable when loading
             >
               <MaterialIcons
                 name="compare"
@@ -540,18 +560,32 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 color={showComparisonSlider ? "#ffffff" : (isDarkMode ? '#ffffff' : '#000000')}
               />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.bottomActionButton}>
+            <TouchableOpacity
+              style={styles.bottomActionButton}
+              disabled={loading} // Disable when loading
+            >
               <MaterialIcons name="dashboard" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.bottomActionButton} onPress={() => setShowAISidebar(!showAISidebar)}>
+            <TouchableOpacity
+              style={styles.bottomActionButton}
+              onPress={() => setShowAISidebar(!showAISidebar)}
+              disabled={loading} // Disable when loading
+            >
               <MaterialIcons name="tune" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
             </TouchableOpacity>
           </View>
-          <View style={styles.inputBarWrapper}>
-            <TouchableOpacity style={styles.micButton}>
+          <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
+            <TouchableOpacity
+              style={styles.micButton}
+              disabled={loading} // Disable when loading
+            >
               <MaterialIcons name="mic" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.uploadButton} onPress={handlePickImage}>
+            <TouchableOpacity
+              style={styles.uploadButton}
+              onPress={handlePickImage}
+              disabled={loading} // Disable when loading
+            >
               <MaterialIcons name="image" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
             </TouchableOpacity>
             <TouchableOpacity
@@ -560,6 +594,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 referenceImageForStyle && { backgroundColor: '#1a73e8', borderRadius: 12, padding: 6 }
               ]}
               onPress={handlePickReferenceImage}
+              disabled={loading} // Disable when loading
             >
               <MaterialIcons
                 name="photo-library"
@@ -567,12 +602,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 color={referenceImageForStyle ? '#ffffff' : (isDarkMode ? '#ffffff' : '#666')}
               />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.inputBar}
+            <TouchableOpacity
+              style={styles.inputBar}
               activeOpacity={1}
               onPress={() => setShowPromptModal(true)}
+              disabled={loading} // Disable when loading
             >
               <Text style={{ color: isDarkMode ? '#888' : '#888', fontSize: 15 }}>
-                {promptText.length > 0 ? promptText : (referenceImageForStyle ? 'Reference selected' : 'Ask Photoshop')}
+                {loading ? 'Processing...' : (promptText.length > 0 ? promptText : (referenceImageForStyle ? 'Reference selected' : 'Ask Photoshop'))}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -581,7 +618,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 (canSendButton || referenceImageForStyle) ? styles.sendButtonActive : null
               ]}
               onPress={() => setShowPromptModal(true)}
-              disabled={!(canSendButton || referenceImageForStyle)}
+              disabled={!(canSendButton || referenceImageForStyle) || loading} // Disable when loading
             >
               <MaterialIcons name="send" size={20} color="#ffffff" />
             </TouchableOpacity>
@@ -647,44 +684,57 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   </View>
                 )}
 
-                <View style={styles.inputContainer}>
-                  <TouchableOpacity style={styles.micButton}>
+                <View style={[styles.inputContainer, loading && { opacity: 0.6 }]}>
+                  <TouchableOpacity
+                    style={styles.micButton}
+                    disabled={loading} // Disable when loading
+                  >
                     <MaterialIcons name="mic" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.uploadButton} onPress={handlePickImage}>
+                  <TouchableOpacity
+                    style={styles.uploadButton}
+                    onPress={handlePickImage}
+                    disabled={loading} // Disable when loading
+                  >
                     <MaterialIcons name="image" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
                   </TouchableOpacity>
                   <TextInput
                     style={[
                       styles.textInput,
                       isDarkMode ? styles.textInputDark : styles.textInputLight,
-                      referenceImageForStyle && { color: '#666' }
+                      referenceImageForStyle && { color: '#666' },
+                      loading && { color: '#999' } // Dim text when loading
                     ]}
-                    placeholder={referenceImageForStyle ? "Text input disabled" : "Ask Photoshop"}
+                    placeholder={loading ? "Processing..." : (referenceImageForStyle ? "Text input disabled" : "Ask Photoshop")}
                     placeholderTextColor={isDarkMode ? '#666' : '#999'}
                     value={promptText}
                     onChangeText={setPromptText}
                     multiline
                     maxLength={500}
                     onSubmitEditing={() => {
-                      if (canSendButton && !referenceImageForStyle) handleSend();
+                      if (canSendButton && !referenceImageForStyle && !loading) handleSend();
                     }}
                     blurOnSubmit={false}
                     returnKeyType="send"
-                    autoFocus={!referenceImageForStyle}
-                    editable={!referenceImageForStyle}
+                    autoFocus={!referenceImageForStyle && !loading}
+                    editable={!referenceImageForStyle && !loading} // Disable when loading
                   />
                   <TouchableOpacity
                     style={[
                       styles.sendButton,
-                      (canSendButton || referenceImageForStyle) ? styles.sendButtonActive : null
+                      (canSendButton || referenceImageForStyle) && !loading ? styles.sendButtonActive : null
                     ]}
                     onPress={handleSend}
-                    disabled={!(canSendButton || referenceImageForStyle)}
+                    disabled={!(canSendButton || referenceImageForStyle) || loading} // Disable when loading
                   >
-                    <MaterialIcons name="send" size={20} color="#ffffff" />
+                    {loading ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <MaterialIcons name="send" size={20} color="#ffffff" />
+                    )}
                   </TouchableOpacity>
                 </View>
+
 
                 {!!errorMsg && (
                   <Text style={styles.errorText}>
