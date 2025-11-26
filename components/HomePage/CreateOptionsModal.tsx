@@ -14,35 +14,43 @@ const options = [
     icon: <MaterialIcons name="add" size={24} color="#ffffff" />,
     title: 'Create a new canvas',
     subtitle: 'Start with a blank canvas',
-    mode: 'manual', // Manual mode
+    mode: 'manual',
   },
   {
     id: 'photos',
     icon: <MaterialIcons name="photo-library" size={24} color="#ffffff" />,
     title: 'Add from Photos',
     subtitle: 'Start with an image from your camera roll',
-    mode: 'manual', // Manual mode
+    mode: 'manual',
   },
   {
     id: 'camera',
     icon: <MaterialIcons name="camera-alt" size={24} color="#ffffff" />,
     title: 'Camera',
     subtitle: 'Capture a new photo with your camera',
-    mode: 'manual', // Manual mode
+    mode: 'manual',
   },
   {
     id: 'generate',
     icon: <MaterialIcons name="auto-fix-high" size={24} color="#ffffff" />,
     title: 'Generate image',
     subtitle: 'Use a prompt to start with a generated image',
-    mode: 'ai', // AI mode
+    mode: 'ai',
+    showChevron: true,
   },
   {
     id: 'files',
     icon: <MaterialIcons name="insert-drive-file" size={24} color="#ffffff" />,
     title: 'Add from files',
     subtitle: 'Start with a file from your device',
-    mode: 'manual', // Manual mode
+    mode: 'manual',
+  },
+  {
+    id: 'stock',
+    icon: <MaterialIcons name="photo-library" size={24} color="#ffffff" />,
+    title: 'Add from Adobe Stock',
+    subtitle: 'Start with an image from Adobe Stock',
+    mode: 'manual',
   },
 ];
 
@@ -64,17 +72,14 @@ export default function CreateOptionsModal({ visible, onClose, onSelectOption }:
           onPress={onClose}
         />
         
-        <View style={[
-          styles.modalContainer,
-          isDarkMode ? styles.modalContainerDark : styles.modalContainerLight
-        ]}>
+        <View style={styles.modalContainer}>
           {/* Header */}
           <View style={styles.header}>
-            <Text style={[styles.title, isDarkMode ? styles.textDark : styles.textLight]}>
+            <Text style={styles.title}>
               Create new
             </Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#1a1a1a'} />
+              <MaterialIcons name="close" size={24} color="#ffffff" />
             </TouchableOpacity>
           </View>
 
@@ -83,31 +88,27 @@ export default function CreateOptionsModal({ visible, onClose, onSelectOption }:
             {options.map((option, index) => (
               <TouchableOpacity
                 key={option.id}
-                style={[
-                  styles.optionItem,
-                  isDarkMode ? styles.optionItemDark : styles.optionItemLight,
-                ]}
+                style={styles.optionItem}
                 onPress={() => {
                   onSelectOption(option.id);
                   onClose();
                 }}
                 activeOpacity={0.7}
               >
-                <View style={[
-                  styles.iconContainer,
-                  isDarkMode ? styles.iconContainerDark : styles.iconContainerLight
-                ]}>
+                <View style={styles.iconContainer}>
                   {option.icon}
                 </View>
                 <View style={styles.textContainer}>
-                  <Text style={[styles.optionTitle, isDarkMode ? styles.textDark : styles.textLight]}>
+                  <Text style={styles.optionTitle}>
                     {option.title}
                   </Text>
-                  <Text style={[styles.optionSubtitle, isDarkMode ? styles.textSecondaryDark : styles.textSecondaryLight]}>
+                  <Text style={styles.optionSubtitle}>
                     {option.subtitle}
                   </Text>
                 </View>
-                <MaterialIcons name="chevron-right" size={24} color={isDarkMode ? '#666' : '#999'} />
+                {option.showChevron && (
+                  <MaterialIcons name="chevron-right" size={24} color="#666666" />
+                )}
               </TouchableOpacity>
             ))}
           </View>
@@ -121,91 +122,64 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
   },
   backdropTouchable: {
     flex: 1,
   },
   modalContainer: {
+    backgroundColor: '#1c1c1e',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingBottom: 30,
-  },
-  modalContainerLight: {
-    backgroundColor: '#ffffff',
-  },
-  modalContainerDark: {
-    backgroundColor: '#1a1a1a',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(128, 128, 128, 0.2)',
+    paddingVertical: 18,
+    borderBottomWidth: 0,
   },
   title: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '600',
+    color: '#ffffff',
   },
   closeButton: {
     padding: 4,
   },
   optionsList: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 8,
   },
   optionItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  optionItemLight: {
-    backgroundColor: '#f5f5f5',
-  },
-  optionItemDark: {
-    backgroundColor: '#2a2a2a',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    backgroundColor: '#1c1c1e',
   },
   iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
-  },
-  iconContainerLight: {
-    backgroundColor: '#1a73e8',
-  },
-  iconContainerDark: {
-    backgroundColor: '#1a73e8',
+    marginRight: 16,
+    backgroundColor: '#2c2c2e',
   },
   textContainer: {
     flex: 1,
   },
   optionTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '500',
-    marginBottom: 2,
-  },
-  optionSubtitle: {
-    fontSize: 12,
-  },
-  textLight: {
-    color: '#1a1a1a',
-  },
-  textDark: {
+    marginBottom: 3,
     color: '#ffffff',
   },
-  textSecondaryLight: {
-    color: '#666666',
-  },
-  textSecondaryDark: {
-    color: '#999999',
+  optionSubtitle: {
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#8e8e93',
   },
 });

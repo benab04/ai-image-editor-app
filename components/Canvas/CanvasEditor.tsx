@@ -1,38 +1,31 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, TextInput, TouchableOpacity, Dimensions, useColorScheme, Image,
-  Text, Keyboard, Platform, Animated, Modal, BackHandler, ActivityIndicator, ScrollView, TouchableWithoutFeedback, StyleSheet, PanResponder
+  Text, Keyboard, Platform, Animated, Modal, BackHandler, ActivityIndicator,
+  ScrollView, TouchableWithoutFeedback, StyleSheet, PanResponder
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
-import axios from 'axios';
+import { captureRef } from 'react-native-view-shot';
+import ViewShot from 'react-native-view-shot';
 import ReplicationModal from './ReplicationModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import SmartSuggestions from './SmartSuggestions';
 import { useEditor } from '../../contexts/EditorContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
-import { readAsStringAsync } from 'expo-file-system/legacy';
-
-
-const API_BASE = 'http://10.145.35.211:8001';
-const STYLE_TRANSFER_ENDPOINT = '/api/style-transfer-by-text';
-
+import { useDoodle } from '../../contexts/DoodleContext';
+import { StyleTransferByTextandImageService, ChatMessage } from '../../services/StyleTransferByTextandImageService';
+import { DoodleService } from '../../services/DoodleService';
+import DrawingCanvas, { PathData } from './DrawingCanvas';
+import DoodleOnlyCanvas from './DoodleOnlyCanvas';
+import ShareButton from './ShareButton';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
-
-
-type ChatMessage = {
-  from: 'user' | 'ai';
-  text: string;
-};
-
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
   const [promptText, setPromptText] = useState<string>('');
@@ -46,20 +39,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [canSendButton, setCanSendButton] = useState(false);
   const [showComparisonSlider, setShowComparisonSlider] = useState(false);
 
-  // Image history: previousImage, currentImage
   const [previousImage, setPreviousImage] = useState<string | null>(null);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
   const [hasRedoAvailable, setHasRedoAvailable] = useState(false);
-
-  // Reference image for style transfer (can be set multiple times)
   const [referenceImageForStyle, setReferenceImageForStyle] = useState<string | null>(null);
-
-  // Comparison slider position (0 to 1, where 0.5 is middle)
   const [sliderPosition, setSliderPosition] = useState(0.1);
+
+  // Drawing states - FIXED: No default selection
+  const [selectedTool, setSelectedTool] = useState<string | null>(null);
+  const [drawingColor, setDrawingColor] = useState<string | null>(null);
+  const [currentDrawingPaths, setCurrentDrawingPaths] = useState<PathData[]>([]);
+  const [pendingDoodle, setPendingDoodle] = useState<PathData[] | null>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const chatAppearAnim = useRef(new Animated.Value(0)).current;
   const chatScrollRef = useRef<ScrollView | null>(null);
+  const canvasRef = useRef<any>(null);
+  const doodleOnlyRef = useRef<any>(null);
 
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -80,58 +76,300 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const { initialMode } = useCanvas();
 
-  const toBase64 = async (uri: string): Promise<string> => {
-    try {
-      if (uri.startsWith('data:')) {
-        const parts = uri.split(',');
-        if (parts.length > 1) {
-          return parts[1];
-        }
-      }
 
-      const base64String = await readAsStringAsync(uri, {
-        encoding: 'base64'
-      });
-      return base64String;
-    } catch (error) {
-      console.error('Error reading file:', error);
-      throw new Error('Failed to read image file');
-    }
-  };
+  const { clearAllState } = useEditor();
+  const { clearCameraFlow } = useCameraFlow();
+  const { clearCanvasData } = useCanvas();
+  const { clearAllDoodle } = useDoodle();
 
-  const canUndo = previousImage !== null && previousImage !== currentImage;
-  const canRedo = hasRedoAvailable;
+  // Doodle context
+  const {
+    originalImage,
+    setOriginalImage,
+    addDoodle,
+    undoDoodle,
+    redoDoodle,
+    clearDoodleHistory,
+    canUndoDoodle,
+    canRedoDoodle,
+    getCurrentPaths,
+    doodleHistory,
+    currentDoodleIndex
+  } = useDoodle();
+
+  // FIXED: Undo/Redo availability
+  const canUndo = canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
+  const canRedo = hasRedoAvailable || canRedoDoodle;
 
   const handleUndo = () => {
-    if (canUndo && previousImage) {
+    console.log('🔙 Undo pressed - canUndoDoodle:', canUndoDoodle, 'currentIndex:', currentDoodleIndex);
+
+    // Doodle undo (when we have doodle history)
+    if (canUndoDoodle) {
+      const previousPaths = undoDoodle();
+      console.log('🔙 Undo doodle result:', previousPaths ? previousPaths.length : 'null');
+
+      if (previousPaths !== null) {
+        setCurrentDrawingPaths(previousPaths);
+      } else {
+        // At the first doodle - keep it visible
+        setCurrentDrawingPaths(getCurrentPaths());
+      }
+    }
+    // Regular image undo
+    else if (previousImage && currentImage !== previousImage) {
       setHasRedoAvailable(true);
       setCurrentImage(previousImage);
-      setShowComparisonSlider(false); // Disable slider when images are the same
+      setShowComparisonSlider(false);
     }
   };
 
   const handleRedo = () => {
-    if (canRedo && currentImage) {
+    console.log('🔜 Redo pressed - canRedoDoodle:', canRedoDoodle);
+
+    // Doodle redo
+    if (canRedoDoodle) {
+      const nextPaths = redoDoodle();
+      console.log('🔜 Redo doodle result:', nextPaths ? nextPaths.length : 'null');
+
+      if (nextPaths !== null) {
+        setCurrentDrawingPaths(nextPaths);
+      }
+    }
+    // Regular image redo
+    else if (canRedo && hasRedoAvailable && canvasImage) {
       setPreviousImage(currentImage);
+      setCurrentImage(canvasImage);
       setHasRedoAvailable(false);
     }
   };
 
+  const handleToolSelect = (toolId: string, color?: string) => {
+    console.log('🎨 Tool selected:', toolId, 'Color:', color);
+
+    // Deselect tool if clicking the same tool again or empty string
+    if (toolId === '' || !toolId || selectedTool === toolId) {
+      console.log('🎨 Deselecting tool');
+      setSelectedTool(null);
+      setDrawingColor(null);
+      return;
+    }
+
+    setSelectedTool(toolId);
+
+    // Load existing paths when selecting draw/erase
+    if (toolId === 'draw' || toolId === 'erase') {
+      const existingPaths = getCurrentPaths();
+      console.log('🎨 Loading existing paths:', existingPaths.length);
+      setCurrentDrawingPaths(existingPaths);
+    }
+  };
+
+  // Handle color selection - FIXED: Properly enable drawing with color
+  const handleColorSelect = (color: string) => {
+    console.log('🎨 Color selected:', color);
+    setDrawingColor(color);
+    setSelectedTool('draw');
+
+    // Load existing paths
+    const existingPaths = getCurrentPaths();
+    console.log('🎨 Loading existing paths for drawing:', existingPaths.length);
+    setCurrentDrawingPaths(existingPaths);
+  };
+
+  // Handle doodle path changes - accumulate paths
+  const handlePathsChange = (paths: PathData[]) => {
+    console.log('📝 Paths changed:', paths.length);
+    setCurrentDrawingPaths(paths);
+    setPendingDoodle(paths);
+    setCanSendButton(paths.length > 0);
+  };
+
+  // Handle drawing complete - save to history
+  const handleDrawingComplete = (newPaths: PathData[]) => {
+    console.log('✅ Drawing complete, total paths:', newPaths.length);
+
+    if (newPaths.length > 0) {
+      // Add to doodle history
+      addDoodle(newPaths);
+      setPendingDoodle(null);
+      console.log('✅ Added to doodle history, new index:', currentDoodleIndex + 1);
+    }
+  };
+
+  // Capture canvas with doodle as image (Composite: Background + Doodle)
+  const captureDoodleImage = async (): Promise<string | null> => {
+    try {
+      if (!canvasRef.current) {
+        console.error('❌ Canvas ref is not available');
+        return null;
+      }
+
+      console.log('📸 Attempting to capture canvas...');
+
+      // Wait a bit for the view to be fully rendered
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      // Use ViewShot's capture method with proper type check
+      const viewShotRef = canvasRef.current;
+      if (viewShotRef && viewShotRef.capture) {
+        const uri = await viewShotRef.capture();
+        console.log('✅ Captured composite image:', uri.substring(0, 100));
+        return uri;
+      } else {
+        console.error('❌ ViewShot capture method not available');
+        return currentImage;
+      }
+    } catch (error) {
+      console.error('❌ Error capturing composite:', error);
+      // Return current image as fallback
+      console.log('⚠️ Using current image as fallback for composite');
+      return currentImage;
+    }
+  };
+
+  // Capture just the doodle layer (no background)
+  const captureDoodleOnly = async (): Promise<string | null> => {
+    try {
+      if (!doodleOnlyRef.current) {
+        console.error('❌ Doodle-only ref is not available');
+        return null;
+      }
+
+      console.log('📸 Attempting to capture doodle-only...');
+
+      // Wait a bit for the view to be fully rendered
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      // Use ViewShot's capture method with proper type check
+      const viewShotRef = doodleOnlyRef.current;
+      if (viewShotRef && viewShotRef.capture) {
+        const uri = await viewShotRef.capture();
+        console.log('✅ Captured doodle-only image:', uri.substring(0, 100));
+        return uri;
+      } else {
+        console.error('❌ ViewShot capture method not available');
+        return null;
+      }
+    } catch (error) {
+      console.error('❌ Error capturing doodle-only:', error);
+      return null;
+    }
+  };
+
+  // Send doodle to API for processing
+  const handleSendDoodle = async () => {
+    if (!currentImage || currentDrawingPaths.length === 0) return;
+
+    setLoading(true);
+    setErrorMsg(null);
+    Keyboard.dismiss();
+
+    try {
+      console.log('📸 Capturing all three images...');
+
+      // 1. Capture composite image (background + doodle overlay)
+      const compositeImageUri = await captureDoodleImage();
+      if (!compositeImageUri) {
+        throw new Error('Failed to capture composite image');
+      }
+
+      // 2. Capture doodle-only image (just doodle on white background)
+      let doodleOnlyImageUri = await captureDoodleOnly();
+
+      // If doodle-only capture failed, create a placeholder or use composite
+      if (!doodleOnlyImageUri) {
+        console.warn('⚠️ Doodle-only capture failed, using composite as fallback');
+        doodleOnlyImageUri = compositeImageUri; // Use composite as fallback
+      }
+
+      // 3. Original image (clean background)
+      const originalImg = originalImage || currentImage;
+
+      console.log('✅ All three images captured successfully');
+      console.log('  📦 Original:', originalImg.substring(0, 50));
+      console.log('  📦 Composite:', compositeImageUri.substring(0, 50));
+      console.log('  📦 Doodle-only:', doodleOnlyImageUri.substring(0, 50));
+
+      setChatMessages(msgs => [...msgs, { from: "user", text: 'Processing doodle...' }]);
+
+      // Send all three images to API
+      const result = await DoodleService.processDoodle(
+        originalImg,        // Clean original image
+        compositeImageUri,  // Background + doodle overlay
+        doodleOnlyImageUri  // Just the doodle on white background (or composite as fallback)
+      );
+
+      if (result.success && result.imageUri) {
+        console.log('✅ Doodle processed successfully');
+
+        // Save previous state
+        setPreviousImage(currentImage);
+        setCurrentImage(result.imageUri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(result.imageUri);
+        addToHistory(result.imageUri);
+
+        // Update original image for next doodle operations
+        setOriginalImage(result.imageUri);
+
+        // Clear doodle state but keep the drawing tool active if selected
+        setCurrentDrawingPaths([]);
+        clearDoodleHistory();
+        setPendingDoodle(null);
+        setCanSendButton(false);
+
+        setChatMessages(msgs => [
+          ...msgs,
+          { from: 'ai', text: 'Doodle processed successfully!' }
+        ]);
+
+        setShowPromptModal(false);
+      } else {
+        const errMessage = result.errorMessage || "Could not process doodle.";
+        setErrorMsg(errMessage);
+        setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+      }
+    } catch (err: any) {
+      const errMessage = err.message || "Doodle processing failed. Please try again.";
+      console.error('❌ Error processing doodle:', err);
+      setErrorMsg(errMessage);
+      setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+    }
+
+    setLoading(false);
+  };
+
+  // FIXED: Save original image when loaded from gallery
   useEffect(() => {
     if (canvasImage && canvasImage !== currentImage) {
-      // Only update if it's a different image (from external source)
-      console.log('Canvas image changed from external source');
+      console.log('🖼️ Canvas image changed from external source');
+
+      // Save as original for doodle operations (FIRST TIME ONLY)
+      if (!originalImage) {
+        console.log('💾 Saving original image for doodle operations');
+        setOriginalImage(canvasImage);
+      }
+
       setPreviousImage(currentImage);
       setCurrentImage(canvasImage);
       setHasRedoAvailable(false);
+
+      // Clear doodle history for new image
+      clearDoodleHistory();
+      setCurrentDrawingPaths([]);
+      setPendingDoodle(null);
     }
   }, [canvasImage]);
 
   useEffect(() => {
     const hasText = promptText.trim().length > 0;
     const hasReference = referenceImageForStyle !== null;
-    setCanSendButton((hasText || hasReference) && !loading);
-  }, [promptText, loading, referenceImageForStyle]);
+    const hasDoodle = currentDrawingPaths.length > 0;
+
+    setCanSendButton(((hasText || hasReference) || hasDoodle) && !loading);
+  }, [promptText, loading, referenceImageForStyle, currentDrawingPaths]);
 
   function clearCanvasState() {
     setCurrentImage(null);
@@ -147,10 +385,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setReferenceImageForStyle(null);
     setShowComparisonSlider(false);
     setSliderPosition(0.1);
+    setSelectedTool(null);
+    setDrawingColor(null);
+    setCurrentDrawingPaths([]);
+    setPendingDoodle(null);
+    setOriginalImage(null);
+    clearDoodleHistory();
   }
 
   useEffect(() => { if (clear === '1') clearCanvasState(); }, [clear]);
-  useEffect(() => { if (initialMode) setEditorMode(initialMode); }, [initialMode]);
+  useEffect(() => { if (initialMode) (initialMode); }, [initialMode]);
 
   useEffect(() => {
     const kShowListener = Keyboard.addListener(
@@ -164,22 +408,38 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     return () => { kShowListener.remove(); kHideListener.remove(); }
   }, []);
 
+  // FIXED: Save original image when camera image is loaded
   useEffect(() => {
     if (cameraImage) {
-      console.log('Camera image received');
+      console.log('📷 Camera image received');
+
+      // Save as original FIRST
+      console.log('💾 Saving camera image as original');
+      setOriginalImage(cameraImage);
+
       setPreviousImage(currentImage);
       setCurrentImage(cameraImage);
       setHasRedoAvailable(false);
       setReferenceImage(cameraImage);
       addToHistory(cameraImage);
       setCameraImage(null);
+
+      clearDoodleHistory();
+      setCurrentDrawingPaths([]);
+      setPendingDoodle(null);
     }
   }, [cameraImage]);
 
+  // Handle Android back button
   useEffect(() => {
-    const onBackPress = () => { setShowLeaveModal(true); return true; };
-    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
-    return () => sub.remove();
+    const backAction = () => {
+      setShowLeaveModal(true);
+      return true; // Prevent default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+
+    return () => backHandler.remove();
   }, []);
 
   useEffect(() => {
@@ -205,22 +465,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handleSend = async () => {
     if (!canSendButton) return;
 
-    const userPrompt = promptText.trim();
-    if (!userPrompt && !referenceImageForStyle) return;
-
-    if (!currentImage) {
-      setChatMessages(msgs => [
-        ...msgs,
-        { from: 'ai', text: 'Please upload or capture an image first to apply edits.' }
-      ]);
+    // Check if we have a pending doodle to send
+    if (currentDrawingPaths.length > 0) {
+      await handleSendDoodle();
       return;
     }
 
-    // CRITICAL FIX: Store current image as previous BEFORE API call
-    const imageBeforeEdit = currentImage;
+    const userPrompt = promptText.trim();
+    if (!userPrompt && !referenceImageForStyle) return;
 
     setLoading(true);
     setErrorMsg(null);
+    Keyboard.dismiss();
 
     setPromptText('');
 
@@ -228,81 +484,118 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setChatMessages(msgs => [...msgs, { from: "user", text: userPrompt }]);
     }
 
+    if (currentImage) {
+      await handleImageEditing(userPrompt);
+    } else {
+      await handleCanvasGeneration(userPrompt);
+    }
+
+    setLoading(false);
+  };
+
+  const handleImageEditing = async (userPrompt: string) => {
+    if (!currentImage) return;
+
+    const imageBeforeEdit = currentImage;
+    let result;
+
     try {
-      const imgBase64 = await toBase64(currentImage);
-
-      let response;
-
       if (referenceImageForStyle) {
-        // Style transfer by image
-        const refBase64 = await toBase64(referenceImageForStyle);
         setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
-
-        response = await axios.post(API_BASE + '/api/style-transfer-by-image', {
-          source_image: imgBase64,
-          target_image: refBase64
-        });
-
-        // Clear reference after use, so it can be used again
+        result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle);
         setReferenceImageForStyle(null);
-      } else {
-        // Style transfer by text
-        response = await axios.post(API_BASE + STYLE_TRANSFER_ENDPOINT, {
-          source_image: imgBase64,
-          prompt: userPrompt
-        });
+      } else if (userPrompt) {
+        result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt);
       }
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      if (result && result.success && result.imageUri) {
+        console.log('✅ Image editing successful');
 
-      if (resultBase64 && typeof resultBase64 === "string") {
-        if (resultBase64.startsWith('data:')) {
-          resultBase64 = resultBase64.split(',')[1];
-        }
-
-        const imageUri = `data:image/png;base64,${resultBase64}`;
-
-        console.log('✅ Setting previous image:', imageBeforeEdit ? 'YES' : 'NO');
-        console.log('✅ Setting current image to new result');
-
-        // Store the image before edit as previous for undo
         setPreviousImage(imageBeforeEdit);
-        setCurrentImage(imageUri);
+        setCurrentImage(result.imageUri);
         setHasRedoAvailable(false);
 
-        setCanvasImage(imageUri);
-        addToHistory(imageUri);
+        setCanvasImage(result.imageUri);
+        addToHistory(result.imageUri);
+
+        // Update original for doodle
+        setOriginalImage(result.imageUri);
 
         setChatMessages(msgs =>
           [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
         );
 
         setShowPromptModal(false);
-        Keyboard.dismiss();
       } else {
-        let errMessage = "Could not process image.";
-        if (response.data && response.data.detail && response.data.detail[0]?.msg)
-          errMessage = response.data.detail[0].msg;
+        const errMessage = result?.errorMessage || "Could not process image.";
         setErrorMsg(errMessage);
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
       }
     } catch (err: any) {
-      let errMessage = "Image editing failed. Please try again.";
-      console.error('Error during style transfer:', err);
-      if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg)
-        errMessage = err.response.data.detail[0].msg;
+      const errMessage = "Image editing failed. Please try again.";
       setErrorMsg(errMessage);
       setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
     }
-    setLoading(false);
+  };
+
+  const handleCanvasGeneration = async (userPrompt: string) => {
+    if (!userPrompt) {
+      setChatMessages(msgs => [
+        ...msgs,
+        { from: 'ai', text: 'Please provide a prompt to generate an image.' }
+      ]);
+      return;
+    }
+
+    try {
+      const result = await StyleTransferByTextandImageService.canvasOperation(userPrompt);
+
+      if (result.success && result.imageUri) {
+        console.log('✅ Generated new image from canvas');
+
+        setPreviousImage(null);
+        setCurrentImage(result.imageUri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(result.imageUri);
+        addToHistory(result.imageUri);
+
+        setOriginalImage(result.imageUri);
+        clearDoodleHistory();
+
+        setChatMessages(msgs =>
+          [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
+        );
+
+        setShowPromptModal(false);
+      } else {
+        const errMessage = result.errorMessage || "Could not generate image.";
+        setErrorMsg(errMessage);
+        setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+      }
+    } catch (err: any) {
+      const errMessage = "Image generation failed. This feature is coming soon!";
+      setErrorMsg(errMessage);
+      setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+    }
   };
 
   const handleImageSelected = async (imageUri: string) => {
+    console.log('🖼️ Image selected from picker');
+
+    // Save as original FIRST
+    console.log('💾 Saving selected image as original');
+    setOriginalImage(imageUri);
+
     setReferenceImage(imageUri);
-    setPreviousImage(currentImage); // Store current as previous
+    setPreviousImage(currentImage);
     setCurrentImage(imageUri);
     setHasRedoAvailable(false);
     addToHistory(imageUri);
+
+    clearDoodleHistory();
+    setCurrentDrawingPaths([]);
+    setPendingDoodle(null);
   };
 
   const handlePickImage = async () => {
@@ -312,7 +605,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 1
     });
@@ -326,7 +619,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 1
     });
@@ -340,7 +633,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const toggleComparisonSlider = () => {
-    if (canUndo && previousImage && currentImage && previousImage !== currentImage) {
+    if (previousImage && currentImage && previousImage !== currentImage) {
       setShowComparisonSlider(!showComparisonSlider);
       if (!showComparisonSlider) {
         setSliderPosition(0.1);
@@ -348,9 +641,28 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   };
 
-  const switchToManualMode = () => { router.replace({ pathname: '/manual-editor', params: {} }); };
-  const handleLeave = () => { clearCanvasState(); setShowLeaveModal(false); router.replace('/home'); };
-  const handleSaveAndLeave = () => { clearCanvasState(); setShowLeaveModal(false); router.replace('/home'); };
+  const switchToManualMode = () => {
+    setEditorMode('manual');
+    router.push('/manual-editor');
+  };
+
+  const handleLeave = () => {
+    clearAllState();
+    clearCameraFlow();
+    clearCanvasData();
+    clearAllDoodle();
+    setShowLeaveModal(false);
+    router.replace('/home');
+  };
+
+  const handleSaveAndLeave = () => {
+    clearAllState();
+    clearCameraFlow();
+    clearCanvasData();
+    clearAllDoodle();
+    setShowLeaveModal(false);
+    router.replace('/home');
+  };
 
   const getCanvasDimensions = () => {
     const [widthStr, heightStr] = dimensions.split(' x ');
@@ -371,7 +683,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     Keyboard.dismiss();
   };
 
-  // Pan responder for the slider
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -388,16 +699,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     })
   ).current;
 
+  const canShowSlider = previousImage && currentImage && previousImage !== currentImage;
 
-  const canShowSlider = canUndo && previousImage && currentImage && previousImage !== currentImage;
-
-  // Debug log
-  useEffect(() => {
-    console.log('🔍 Debug - Previous Image:', previousImage ? 'EXISTS' : 'NULL');
-    console.log('🔍 Debug - Current Image:', currentImage ? 'EXISTS' : 'NULL');
-    console.log('🔍 Debug - Can Undo:', canUndo);
-    console.log('🔍 Debug - Can Show Slider:', canShowSlider);
-  }, [previousImage, currentImage, canUndo, canShowSlider]);
+  // FIXED: Determine if drawing is enabled
+  const isDrawingEnabled = (selectedTool === 'draw' || selectedTool === 'erase') && drawingColor !== null;
 
   return (
     <SafeAreaView style={[
@@ -405,6 +710,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       isDarkMode ? styles.containerDark : styles.containerLight
     ]}>
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
+
+      {/* Top Bar */}
       <View style={[styles.topBar, isDarkMode ? styles.topBarDark : styles.topBarLight]}>
         <TouchableOpacity style={styles.iconButton} onPress={() => setShowLeaveModal(true)}>
           <MaterialIcons name="arrow-back" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
@@ -418,23 +725,29 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <MaterialIcons name="auto-awesome" size={16} color="#ffffff" />
             <Text style={styles.modeButtonText}>AI</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconButton} onPress={handleUndo} disabled={!canUndo}>
-            <MaterialIcons name="undo" size={20} color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'} />
+          <TouchableOpacity
+            style={[styles.iconButton, !canUndo && styles.iconButtonDisabled]}
+            onPress={handleUndo}
+            disabled={!canUndo || loading}
+          >
+            <MaterialIcons name="undo" size={24} color={canUndo && !loading ? (isDarkMode ? '#ffffff' : '#000000') : '#666'} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconButton} onPress={handleRedo} disabled={!canRedo}>
-            <MaterialIcons name="redo" size={20} color={canRedo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'} />
+          <TouchableOpacity
+            style={[styles.iconButton, !canRedo && styles.iconButtonDisabled]}
+            onPress={handleRedo}
+            disabled={!canRedo || loading}
+          >
+            <MaterialIcons name="redo" size={24} color={canRedo && !loading ? (isDarkMode ? '#ffffff' : '#000000') : '#666'} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconButton}><MaterialIcons name="download" size={20} color={isDarkMode ? '#ffffff' : '#000000'} /></TouchableOpacity>
-          <TouchableOpacity style={styles.iconButton}><MaterialIcons name="share" size={20} color={isDarkMode ? '#ffffff' : '#000000'} /></TouchableOpacity>
+          <ShareButton canvasRef={canvasRef} isDarkMode={isDarkMode} />
         </View>
       </View>
 
+      {/* Canvas Container */}
       <View style={styles.canvasContainer}>
         {shownImage ? (
           showComparisonSlider && previousImage ? (
-            // Comparison view - HORIZONTAL (Previous LEFT, Current RIGHT)
             <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-              {/* Current/New image (right side - full background) */}
               <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
                 <Image
                   source={{ uri: currentImage }}
@@ -502,27 +815,52 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </View>
             </View>
           ) : (
-            <Image
-              key={shownImage}
-              source={{ uri: shownImage }}
-              style={[styles.referenceImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
-              resizeMode="contain"
-              onError={() => console.log('Image failed to load')}
-              onLoad={() => console.log('Image shown on canvas')}
-            />
+            <ViewShot
+              ref={canvasRef}
+              options={{ format: 'png', quality: 1.0 }}
+              style={{ position: 'relative', width: canvasDimensions.width, height: canvasDimensions.height }}
+            >
+              <Image
+                key={shownImage}
+                source={{ uri: shownImage }}
+                style={[styles.referenceImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
+                resizeMode="contain"
+                onError={() => console.log('Image failed to load')}
+                onLoad={() => console.log('Image shown on canvas')}
+              />
+
+              {/* Drawing Canvas Overlay - Show when tool selected OR paths exist */}
+              {shownImage && (isDrawingEnabled || currentDrawingPaths.length > 0) && (
+                <DrawingCanvas
+                  baseImageUri={shownImage}
+                  canvasWidth={canvasDimensions.width}
+                  canvasHeight={canvasDimensions.height}
+                  drawingColor={drawingColor || '#000000'}
+                  isEraser={selectedTool === 'erase'}
+                  enabled={isDrawingEnabled && !loading}
+                  onPathsChange={handlePathsChange}
+                  existingPaths={currentDrawingPaths}
+                  onDrawingComplete={handleDrawingComplete}
+                />
+              )}
+            </ViewShot>
           )
         ) : (
-          <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]} />
+          <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
+            <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text>
+          </View>
         )}
-
 
         {loading && (
           <View style={{
             ...StyleSheet.absoluteFillObject,
             backgroundColor: 'rgba(0,0,0,0.30)',
-            justifyContent: 'center', alignItems: 'center', zIndex: 10,
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 10,
           }}>
             <ActivityIndicator size="large" color="#1a73e8" />
+            <Text style={{ color: '#ffffff', marginTop: 10 }}>Processing...</Text>
           </View>
         )}
 
@@ -531,13 +869,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       </View>
 
+      {/* Bottom Bar */}
       {!showPromptModal && (
         <View style={styles.bottomBar}>
           <View style={styles.bottomActions}>
             <TouchableOpacity
-              style={[styles.bottomActionButton, showSuggestions && { backgroundColor: "#232325" }]}
+              style={[styles.bottomActionButton, showSuggestions && { backgroundColor: "#232325", borderRadius: 12 }]}
               onPress={() => setShowSuggestions(s => !s)}
-              disabled={loading} // Disable when loading
+              disabled={loading}
             >
               <Ionicons
                 name="bulb-outline"
@@ -552,7 +891,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 !canShowSlider && { opacity: 0.3 }
               ]}
               onPress={toggleComparisonSlider}
-              disabled={!canShowSlider || loading} // Disable when loading
+              disabled={!canShowSlider || loading}
             >
               <MaterialIcons
                 name="compare"
@@ -562,30 +901,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.bottomActionButton}
-              disabled={loading} // Disable when loading
+              disabled={loading}
             >
               <MaterialIcons name="dashboard" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.bottomActionButton}
               onPress={() => setShowAISidebar(!showAISidebar)}
-              disabled={loading} // Disable when loading
+              disabled={loading}
             >
               <MaterialIcons name="tune" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
             </TouchableOpacity>
           </View>
           <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
-            <TouchableOpacity
-              style={styles.micButton}
-              disabled={loading} // Disable when loading
-            >
+            <TouchableOpacity style={styles.micButton} disabled={loading}>
               <MaterialIcons name="mic" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.uploadButton}
-              onPress={handlePickImage}
-              disabled={loading} // Disable when loading
-            >
+            <TouchableOpacity style={styles.uploadButton} onPress={handlePickImage} disabled={loading}>
               <MaterialIcons name="image" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
             </TouchableOpacity>
             <TouchableOpacity
@@ -594,7 +926,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 referenceImageForStyle && { backgroundColor: '#1a73e8', borderRadius: 12, padding: 6 }
               ]}
               onPress={handlePickReferenceImage}
-              disabled={loading} // Disable when loading
+              disabled={loading}
             >
               <MaterialIcons
                 name="photo-library"
@@ -606,19 +938,27 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               style={styles.inputBar}
               activeOpacity={1}
               onPress={() => setShowPromptModal(true)}
-              disabled={loading} // Disable when loading
+              disabled={loading}
             >
               <Text style={{ color: isDarkMode ? '#888' : '#888', fontSize: 15 }}>
-                {loading ? 'Processing...' : (promptText.length > 0 ? promptText : (referenceImageForStyle ? 'Reference selected' : 'Ask Photoshop'))}
+                {loading ? 'Processing...' :
+                  currentDrawingPaths.length > 0 ? `Send doodle` :
+                    (promptText.length > 0 ? promptText : (referenceImageForStyle ? 'Reference selected' : 'Ask Photoshop'))}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                (canSendButton || referenceImageForStyle) ? styles.sendButtonActive : null
+                (canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) ? styles.sendButtonActive : null
               ]}
-              onPress={() => setShowPromptModal(true)}
-              disabled={!(canSendButton || referenceImageForStyle) || loading} // Disable when loading
+              onPress={() => {
+                if (currentDrawingPaths.length > 0) {
+                  handleSend();
+                } else {
+                  setShowPromptModal(true);
+                }
+              }}
+              disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
             >
               <MaterialIcons name="send" size={20} color="#ffffff" />
             </TouchableOpacity>
@@ -636,96 +976,60 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <TouchableWithoutFeedback onPress={closePromptModal}>
           <View style={styles.promptOverlay}>
             <TouchableWithoutFeedback>
-              <View style={[
-                styles.promptPanel,
-                {
-                  paddingBottom: Math.max(insets.bottom, 12),
-                }
-              ]}>
+              <View style={styles.promptPanel}>
                 {chatMessages.length > 0 && (
-                  <Animated.View
-                    style={{
-                      maxHeight: screenHeight * 0.4,
-                      opacity: chatAppearAnim,
-                      transform: [{ translateY: chatAppearAnim.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) }]
-                    }}>
-                    <ScrollView
-                      ref={chatScrollRef}
-                      style={styles.chatScroll}
-                      contentContainerStyle={styles.chatScrollContent}
-                      onContentSizeChange={() => chatScrollRef.current?.scrollToEnd({ animated: true })}
-                      keyboardShouldPersistTaps="handled"
-                      showsVerticalScrollIndicator={false}
-                    >
-                      {chatMessages.map((msg, idx) => (
-                        <View key={idx} style={[styles.chatBubble, msg.from === 'user' ? styles.chatBubbleUser : styles.chatBubbleAI]}>
-                          <Text style={[styles.chatText, msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI]}>{msg.text}</Text>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </Animated.View>
+                  <ScrollView
+                    ref={chatScrollRef}
+                    style={styles.chatScroll}
+                    contentContainerStyle={styles.chatScrollContent}
+                  >
+                    {chatMessages.map((msg, idx) => (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.chatBubble,
+                          msg.from === 'user' ? styles.chatBubbleUser : styles.chatBubbleAI,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chatText,
+                            msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI,
+                          ]}
+                        >
+                          {msg.text}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
                 )}
+
+                {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
                 {referenceImageForStyle && (
                   <View style={styles.referenceImagePreview}>
-                    <Image
-                      source={{ uri: referenceImageForStyle }}
-                      style={styles.referenceImageThumbnail}
-                    />
-                    <Text style={styles.referenceImageLabel}>
-                      Reference image selected. Tap send to apply style transfer.
-                    </Text>
-                    <TouchableOpacity
-                      style={styles.removeReferenceButton}
-                      onPress={removeReferenceImage}
-                    >
-                      <MaterialIcons name="close" size={20} color="#ffffff" />
+                    <Image source={{ uri: referenceImageForStyle }} style={styles.referenceImageThumbnail} />
+                    <Text style={styles.referenceImageLabel}>Reference Image</Text>
+                    <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
+                      <MaterialIcons name="close" size={16} color="#ffffff" />
                     </TouchableOpacity>
                   </View>
                 )}
 
-                <View style={[styles.inputContainer, loading && { opacity: 0.6 }]}>
-                  <TouchableOpacity
-                    style={styles.micButton}
-                    disabled={loading} // Disable when loading
-                  >
-                    <MaterialIcons name="mic" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.uploadButton}
-                    onPress={handlePickImage}
-                    disabled={loading} // Disable when loading
-                  >
-                    <MaterialIcons name="image" size={24} color={isDarkMode ? '#ffffff' : '#666'} />
-                  </TouchableOpacity>
+                <View style={styles.inputContainer}>
                   <TextInput
-                    style={[
-                      styles.textInput,
-                      isDarkMode ? styles.textInputDark : styles.textInputLight,
-                      referenceImageForStyle && { color: '#666' },
-                      loading && { color: '#999' } // Dim text when loading
-                    ]}
-                    placeholder={loading ? "Processing..." : (referenceImageForStyle ? "Text input disabled" : "Ask Photoshop")}
-                    placeholderTextColor={isDarkMode ? '#666' : '#999'}
+                    style={[styles.textInput, isDarkMode ? styles.textInputDark : styles.textInputLight]}
+                    placeholder={currentDrawingPaths.length > 0 ? "Add instructions (optional)" : "Describe your edit..."}
+                    placeholderTextColor="#888"
                     value={promptText}
                     onChangeText={setPromptText}
                     multiline
-                    maxLength={500}
-                    onSubmitEditing={() => {
-                      if (canSendButton && !referenceImageForStyle && !loading) handleSend();
-                    }}
-                    blurOnSubmit={false}
-                    returnKeyType="send"
-                    autoFocus={!referenceImageForStyle && !loading}
-                    editable={!referenceImageForStyle && !loading} // Disable when loading
+                    editable={!loading}
                   />
                   <TouchableOpacity
-                    style={[
-                      styles.sendButton,
-                      (canSendButton || referenceImageForStyle) && !loading ? styles.sendButtonActive : null
-                    ]}
+                    style={[styles.sendButton, canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0 ? styles.sendButtonActive : null]}
                     onPress={handleSend}
-                    disabled={!(canSendButton || referenceImageForStyle) || loading} // Disable when loading
+                    disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
                   >
                     {loading ? (
                       <ActivityIndicator size="small" color="#ffffff" />
@@ -734,61 +1038,131 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     )}
                   </TouchableOpacity>
                 </View>
-
-
-                {!!errorMsg && (
-                  <Text style={styles.errorText}>
-                    {errorMsg}
-                  </Text>
-                )}
               </View>
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
       </Modal>
 
-      {showAISidebar && <AIToolsSidebar visible={showAISidebar} onClose={() => setShowAISidebar(false)} />}
-      {showReplicationModal && <ReplicationModal visible={showReplicationModal} onClose={() => setShowReplicationModal(false)} onImageSelected={handleImageSelected} />}
-      {showSuggestions && (
-        <SmartSuggestions
-          visible={showSuggestions}
-          onClose={() => setShowSuggestions(false)}
-        />
-      )}
+      {showAISidebar &&
+        <AIToolsSidebar
+          visible={showAISidebar}
+          onClose={() => {
+            setShowAISidebar(false);
+          }}
+          onToolSelect={handleToolSelect}
+          selectedTool={selectedTool}
+          onColorSelect={handleColorSelect}
+        />}
 
-      <Modal visible={showLeaveModal} animationType="fade" transparent onRequestClose={() => setShowLeaveModal(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{
-            width: 300, backgroundColor: isDarkMode ? '#232325' : '#fff',
-            borderRadius: 20, padding: 30, alignItems: 'center'
-          }}>
-            <Text style={{
-              fontSize: 18, fontWeight: 'bold', color: isDarkMode ? '#fff' : '#222',
-              marginBottom: 20, textAlign: 'center'
-            }}>
-              Are you sure you want to leave?{'\n'}Current work will be discarded.
-            </Text>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-around', width: '100%' }}>
-              <TouchableOpacity
-                onPress={handleLeave}
-                style={{ flex: 1, marginHorizontal: 4, backgroundColor: '#e84545', paddingVertical: 10, borderRadius: 14, alignItems: 'center' }}>
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Exit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSaveAndLeave}
-                style={{ flex: 1, marginHorizontal: 4, backgroundColor: '#1a73e8', paddingVertical: 10, borderRadius: 14, alignItems: 'center' }}>
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Save & Exit</Text>
-              </TouchableOpacity>
-            </View>
+      {showReplicationModal && <ReplicationModal visible={showReplicationModal} onClose={() => setShowReplicationModal(false)} onImageSelected={handleImageSelected} />}
+      {showSuggestions && <SmartSuggestions visible={showSuggestions} onClose={() => setShowSuggestions(false)} />}
+
+      {/* Leave Modal */}
+      {/* Leave Modal */}
+      <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
+        <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
+          <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' }}>
+            <TouchableWithoutFeedback>
+              <View style={{
+                backgroundColor: isDarkMode ? '#1a1a1a' : '#ffffff',
+                borderRadius: 16,
+                padding: 24,
+                width: '85%',
+                maxWidth: 400,
+                position: 'relative'
+              }}>
+                {/* Close button in top-right */}
+                <TouchableOpacity
+                  style={{
+                    position: 'absolute',
+                    top: 16,
+                    right: 16,
+                    padding: 4,
+                    zIndex: 1,
+                  }}
+                  onPress={() => setShowLeaveModal(false)}
+                >
+                  <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
+                </TouchableOpacity>
+
+                <Text style={{
+                  fontSize: 18,
+                  fontWeight: 'bold',
+                  color: isDarkMode ? '#ffffff' : '#000000',
+                  marginBottom: 12,
+                  marginTop: 8
+                }}>
+                  Leave Editor?
+                </Text>
+                <Text style={{
+                  fontSize: 14,
+                  color: isDarkMode ? '#cccccc' : '#666666',
+                  marginBottom: 24
+                }}>
+                  Do you want to save your work before leaving?
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 12,
+                      borderRadius: 8,
+                      backgroundColor: '#e84545',
+                      alignItems: 'center'
+                    }}
+                    onPress={handleLeave}
+                  >
+                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '600' }}>Exit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 12,
+                      borderRadius: 8,
+                      backgroundColor: '#1a73e8',
+                      alignItems: 'center'
+                    }}
+                    onPress={handleSaveAndLeave}
+                  >
+                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '600' }}>Save & Exit</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
           </View>
-        </View>
+        </TouchableWithoutFeedback>
       </Modal>
+
+
+      {/* Hidden canvas for capturing doodle-only image */}
+      {currentDrawingPaths.length > 0 && (
+        <ViewShot
+          ref={doodleOnlyRef}
+          options={{ format: 'png', quality: 1.0 }}
+          style={{
+            position: 'absolute',
+            left: -10000, // Off-screen 
+            top: -10000,
+            width: canvasDimensions.width,
+            height: canvasDimensions.height
+          }}
+        >
+          <DoodleOnlyCanvas
+            canvasWidth={canvasDimensions.width}
+            canvasHeight={canvasDimensions.height}
+            paths={currentDrawingPaths}
+          />
+        </ViewShot>
+      )}
     </SafeAreaView>
   );
 }
 
-// [Styles remain the same - use the previous styles object]
 const styles = StyleSheet.create({
+  iconButtonDisabled: {
+    opacity: 0.3,
+  },
   promptPanel: {
     backgroundColor: '#19191b',
     borderTopLeftRadius: 20,
@@ -1057,18 +1431,18 @@ const styles = StyleSheet.create({
   },
   sliderHandle: {
     position: 'absolute',
-    width: 44,  // Changed from height
-    flexDirection: 'column',  // Changed from 'row'
+    width: 44,
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
-    top: 0,  // Add this
+    top: 0,
   },
   sliderLine: {
     position: 'absolute',
-    top: 0,  // Changed from left
-    bottom: 0,  // Changed from right
-    width: 3,  // Changed from height: 2
+    top: 0,
+    bottom: 0,
+    width: 3,
     backgroundColor: '#1a73e8',
   },
   sliderCircle: {

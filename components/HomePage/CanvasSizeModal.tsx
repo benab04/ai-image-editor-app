@@ -5,11 +5,12 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { useCanvas } from '../../contexts/CanvasContext';
+import { useEditor } from '../../contexts/EditorContext';
 
 interface CanvasSizeModalProps {
   visible: boolean;
   onClose: () => void;
-  mode?: 'manual' | 'ai'; // Add mode prop
+  mode?: 'manual' | 'ai';
 }
 
 const { height } = Dimensions.get('window');
@@ -79,12 +80,24 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
   const [activeTab, setActiveTab] = useState<TabType>('recent');
   const router = useRouter();
   const { setCanvasData } = useCanvas();
+  const { setEditorMode } = useEditor();
 
   const handleSelectSize = (label: string, size: string) => {
-    setCanvasData(label, size, mode); // Pass mode to context
+    // Set canvas data with the current mode
+    setCanvasData(label, size, mode);
+    
+    // Set the editor mode based on the passed mode
+    setEditorMode(mode);
+    
     onClose();
+    
     setTimeout(() => {
-      router.push('/canvas-editor');
+      // Navigate to the appropriate editor based on mode
+      if (mode === 'manual') {
+        router.push('/manual-editor');
+      } else {
+        router.push('/canvas-editor');
+      }
     }, 20);
   };
 
@@ -238,7 +251,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalContainer: {
-    maxHeight: height * 0.75,
+    height: height * 0.5,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingBottom: 20,
@@ -299,6 +312,7 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     paddingHorizontal: 20,
+    flex: 1,
   },
   platformHeader: {
     flexDirection: 'row',

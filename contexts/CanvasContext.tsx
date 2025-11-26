@@ -5,6 +5,7 @@ interface CanvasContextType {
   dimensions: string;
   initialMode: 'manual' | 'ai';
   setCanvasData: (size: string, dimensions: string, mode: 'manual' | 'ai') => void;
+  clearCanvasData: () => void;
 }
 
 const CanvasContext = createContext<CanvasContextType | undefined>(undefined);
@@ -20,8 +21,15 @@ export function CanvasProvider({ children }: { children: ReactNode }) {
     setInitialMode(mode);
   };
 
+  const clearCanvasData = () => {
+    console.log('Clearing canvas data');
+    setCanvasSize('Instagram Square');
+    setDimensions('1080 x 1080');
+    setInitialMode('manual');
+  };
+
   return (
-    <CanvasContext.Provider value={{ canvasSize, dimensions, initialMode, setCanvasData }}>
+    <CanvasContext.Provider value={{ canvasSize, dimensions, initialMode, setCanvasData, clearCanvasData }}>
       {children}
     </CanvasContext.Provider>
   );

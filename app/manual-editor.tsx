@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme, Image, Dimensions } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme, Image, Dimensions, Modal, BackHandler, TouchableWithoutFeedback } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import { useEditor } from '../contexts/EditorContext';
 import { useCanvas } from '../contexts/CanvasContext';
+import { useCameraFlow } from '../contexts/CameraFlowContext';
+import { useDoodle } from '../contexts/DoodleContext';
+import ShareButton from '../components/Canvas/ShareButton';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -32,13 +35,34 @@ export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const router = useRouter();
-  const { canvasImage, referenceImage, setEditorMode, undo, canUndo } = useEditor();
-  const { canvasSize, dimensions } = useCanvas();
-  
+  const { canvasImage, referenceImage, setEditorMode, undo, canUndo, clearAllState } = useEditor();
+  const { dimensions } = useCanvas();
+
   const [selectedTool, setSelectedTool] = useState<string>('brush');
   const [showToolOptions, setShowToolOptions] = useState(false);
   const [toolSize, setToolSize] = useState(25);
   const [toolOpacity, setToolOpacity] = useState(100);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+
+  const canvasRef = useRef(null);
+
+  const hasImage = !!(canvasImage || referenceImage);
+  const imageUri = canvasImage || referenceImage || '';
+  const { clearCameraFlow } = useCameraFlow();
+  const { clearCanvasData } = useCanvas();
+  const { clearAllDoodle } = useDoodle();
+
+  // Handle Android back button
+  useEffect(() => {
+    const backAction = () => {
+      setShowLeaveModal(true);
+      return true; // Prevent default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+
+    return () => backHandler.remove();
+  }, []);
 
   const handleToolSelect = (toolId: string) => {
     setSelectedTool(toolId);
@@ -49,69 +73,85 @@ export default function ManualEditorScreen() {
     }
   };
 
+  // Switch to AI mode
   const switchToAI = () => {
+    console.log('Switching to AI mode');
     setEditorMode('ai');
-    router.back();
+    router.push('/canvas-editor');
   };
 
-  // Calculate canvas dimensions
   const getCanvasDimensions = () => {
+    if (!dimensions) return { width: screenWidth * 0.7, height: screenHeight * 0.3 };
     const [widthStr, heightStr] = dimensions.split(' x ');
     const width = parseInt(widthStr);
     const height = parseInt(heightStr);
-    
     const maxWidth = screenWidth * 0.9;
     const maxHeight = screenHeight * 0.5;
-    
     const scale = Math.min(maxWidth / width, maxHeight / height, 1);
-    
-    return {
-      width: width * scale,
-      height: height * scale,
-    };
+    return { width: width * scale, height: height * scale };
   };
 
   const canvasDimensions = getCanvasDimensions();
 
+  // Exit without saving - clear state
+  const handleExit = () => {
+    clearAllState();      
+    clearCameraFlow();    
+    clearCanvasData();    
+    clearAllDoodle();
+    setShowLeaveModal(false);
+    router.replace('/home');
+  };
+
+  // Save and exit - clear state (for now both do the same)
+  const handleSaveAndExit = () => {
+    clearAllState();      
+    clearCameraFlow();    
+    clearCanvasData();    
+    clearAllDoodle();
+    setShowLeaveModal(false);
+    router.replace('/home');
+  };
+
   return (
     <SafeAreaView style={[styles.container, isDarkMode ? styles.containerDark : styles.containerLight]} edges={['top']}>
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
-      
+
       {/* Top Navigation Bar */}
       <View style={[styles.topBar, isDarkMode ? styles.topBarDark : styles.topBarLight]}>
-        <TouchableOpacity 
-          style={styles.iconButton} 
-          onPress={() => router.back()}
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={() => setShowLeaveModal(true)}
         >
           <MaterialIcons name="arrow-back" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
         </TouchableOpacity>
 
         <View style={styles.topBarActions}>
-          <TouchableOpacity 
-            style={[styles.modeButton, styles.modeButtonActive]} 
-            onPress={() => {}}
+          <TouchableOpacity
+            style={[styles.modeButton, styles.modeButtonActive]}
+            onPress={() => { }}
           >
             <MaterialIcons name="edit" size={16} color="#ffffff" />
             <Text style={styles.modeButtonText}>Manual</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.modeButton} 
+          <TouchableOpacity
+            style={styles.modeButton}
             onPress={switchToAI}
           >
             <MaterialIcons name="auto-awesome" size={16} color="#ffffff" />
             <Text style={styles.modeButtonText}>AI</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.iconButton} 
+          <TouchableOpacity
+            style={styles.iconButton}
             onPress={undo}
             disabled={!canUndo}
           >
-            <MaterialIcons 
-              name="undo" 
-              size={20} 
-              color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'} 
+            <MaterialIcons
+              name="undo"
+              size={20}
+              color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
             />
           </TouchableOpacity>
 
@@ -119,19 +159,15 @@ export default function ManualEditorScreen() {
             <MaterialIcons name="redo" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.iconButton} onPress={() => console.log('Download')}>
-            <MaterialIcons name="download" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.iconButton} onPress={() => console.log('Share')}>
-            <MaterialIcons name="share" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
-          </TouchableOpacity>
+          <ShareButton canvasRef={canvasRef} isDarkMode={isDarkMode} />
         </View>
       </View>
 
       {/* Canvas Area */}
       <View style={styles.canvasContainer}>
-        <View 
+        <View
+          ref={canvasRef}
+          collapsable={false}
           style={[
             styles.canvas,
             {
@@ -140,12 +176,16 @@ export default function ManualEditorScreen() {
             }
           ]}
         >
-          {(canvasImage || referenceImage) && (
-            <Image 
-              source={{ uri: canvasImage || referenceImage || '' }} 
-              style={styles.referenceImage} 
-              resizeMode="cover" 
+          {hasImage ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={styles.referenceImage}
+              resizeMode="contain"
             />
+          ) : (
+            <View style={styles.emptyCanvas}>
+              <Text style={styles.emptyText}>No image loaded</Text>
+            </View>
           )}
         </View>
 
@@ -216,8 +256,8 @@ export default function ManualEditorScreen() {
         )}
 
         {/* Tools Row */}
-        <ScrollView 
-          horizontal 
+        <ScrollView
+          horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.toolsScroll}
           contentContainerStyle={styles.toolsScrollContent}
@@ -225,22 +265,23 @@ export default function ManualEditorScreen() {
           {tools.map((tool) => (
             <TouchableOpacity
               key={tool.id}
-              style={[
-                styles.toolButton,
-                selectedTool === tool.id && styles.toolButtonActive,
-              ]}
+              style={styles.toolButton}
               onPress={() => handleToolSelect(tool.id)}
               activeOpacity={0.7}
             >
-              <MaterialIcons 
-                name={tool.icon as any} 
-                size={24} 
-                color={selectedTool === tool.id ? '#1a73e8' : (isDarkMode ? '#ffffff' : '#000000')} 
-              />
+              <View style={[
+                styles.toolIconContainer,
+                selectedTool === tool.id && styles.toolIconContainerActive,
+              ]}>
+                <MaterialIcons
+                  name={tool.icon as any}
+                  size={24}
+                  color={selectedTool === tool.id ? '#ffffff' : (isDarkMode ? '#ffffff' : '#000000')}
+                />
+              </View>
               <Text style={[
                 styles.toolText,
                 isDarkMode ? styles.textDark : styles.textLight,
-                selectedTool === tool.id && styles.toolTextActive,
               ]}>
                 {tool.name}
               </Text>
@@ -249,7 +290,10 @@ export default function ManualEditorScreen() {
         </ScrollView>
 
         {/* Bottom Row Tools */}
-        <View style={styles.bottomToolsRow}>
+        <View style={[
+          styles.bottomToolsRow,
+          isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
+        ]}>
           {bottomTools.map((tool) => (
             <TouchableOpacity
               key={tool.id}
@@ -257,10 +301,10 @@ export default function ManualEditorScreen() {
               onPress={() => console.log(tool.name)}
               activeOpacity={0.7}
             >
-              <MaterialIcons 
-                name={tool.icon as any} 
-                size={24} 
-                color={isDarkMode ? '#ffffff' : '#000000'} 
+              <MaterialIcons
+                name={tool.icon as any}
+                size={24}
+                color={isDarkMode ? '#ffffff' : '#000000'}
               />
               <Text style={[styles.bottomToolText, isDarkMode ? styles.textDark : styles.textLight]}>
                 {tool.name}
@@ -269,6 +313,51 @@ export default function ManualEditorScreen() {
           ))}
         </View>
       </View>
+
+      {/* Leave Modal */}
+      <Modal
+        visible={showLeaveModal}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setShowLeaveModal(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={[styles.modalContainer, isDarkMode && styles.modalContainerDark]}>
+                {/* Close button in top-right */}
+                <TouchableOpacity
+                  style={styles.closeButton}
+                  onPress={() => setShowLeaveModal(false)}
+                >
+                  <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
+                </TouchableOpacity>
+
+                <Text style={[styles.modalTitle, isDarkMode && styles.modalTitleDark]}>
+                  Leave Editor?
+                </Text>
+                <Text style={[styles.modalMessage, isDarkMode && styles.modalMessageDark]}>
+                  Do you want to save your work before leaving?
+                </Text>
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity
+                    onPress={handleExit}
+                    style={[styles.modalButton, styles.exitButton]}
+                  >
+                    <Text style={styles.exitButtonText}>Exit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleSaveAndExit}
+                    style={[styles.modalButton, styles.saveButton]}
+                  >
+                    <Text style={styles.saveButtonText}>Save & Exit</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -347,6 +436,15 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 8,
   },
+  emptyCanvas: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyText: {
+    color: '#999',
+    fontSize: 16,
+  },
   zoomIndicator: {
     position: 'absolute',
     bottom: 20,
@@ -412,38 +510,47 @@ const styles = StyleSheet.create({
     height: 30,
   },
   toolsScroll: {
-    maxHeight: 80,
+    maxHeight: 90,
   },
   toolsScrollContent: {
     paddingHorizontal: 12,
-    gap: 8,
+    gap: 12,
+    alignItems: 'center',
   },
   toolButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
     minWidth: 70,
   },
-  toolButtonActive: {
-    backgroundColor: 'rgba(26, 115, 232, 0.1)',
+  toolIconContainer: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: 'transparent',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  toolIconContainerActive: {
+    backgroundColor: '#1a73e8',
   },
   toolText: {
     fontSize: 11,
     marginTop: 4,
   },
-  toolTextActive: {
-    color: '#1a73e8',
-    fontWeight: '600',
-  },
   bottomToolsRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingTop: 12,
+    paddingBottom: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(128, 128, 128, 0.2)',
+  },
+  bottomToolsRowLight: {
+    borderTopColor: 'rgba(0, 0, 0, 0.1)',
+  },
+  bottomToolsRowDark: {
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
   },
   bottomTool: {
     alignItems: 'center',
@@ -460,5 +567,73 @@ const styles = StyleSheet.create({
   },
   textDark: {
     color: '#ffffff',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 24,
+    width: '85%',
+    maxWidth: 400,
+    position: 'relative',
+  },
+  modalContainerDark: {
+    backgroundColor: '#1a1a1a',
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    padding: 4,
+    zIndex: 1,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#000000',
+    marginBottom: 12,
+    marginTop: 8,
+  },
+  modalTitleDark: {
+    color: '#ffffff',
+  },
+  modalMessage: {
+    fontSize: 14,
+    color: '#666666',
+    marginBottom: 24,
+  },
+  modalMessageDark: {
+    color: '#cccccc',
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  modalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  exitButton: {
+    backgroundColor: '#e84545',
+  },
+  exitButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  saveButton: {
+    backgroundColor: '#1a73e8',
+  },
+  saveButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

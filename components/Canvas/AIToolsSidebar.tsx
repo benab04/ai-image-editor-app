@@ -1,61 +1,107 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import ColorPickerModal from './ColorPickerModal';
 
 interface AIToolsSidebarProps {
   visible: boolean;
   onClose: () => void;
+  onToolSelect: (toolId: string, color?: string) => void;
+  selectedTool: string | null;
+  onColorSelect: (color: string) => void;
 }
-
-const { height: screenHeight } = Dimensions.get('window');
 
 const aiTools = [
   { id: 'select', name: 'Select', icon: 'near-me' },
-  { id: 'crop', name: 'Crop', icon: 'crop' },
-  { id: 'smart-lasso', name: 'Smart Lasso', icon: 'gesture' },
-  { id: 'add-text', name: 'Add Text', icon: 'text-fields' },
-  { id: 'brightness', name: 'Brightness', icon: 'wb-sunny' },
-  { id: 'contrast', name: 'Contrast', icon: 'contrast' },
-  { id: 'saturation', name: 'Saturation', icon: 'water-drop' },
-  { id: 'color', name: 'Color', icon: 'palette' },
-  { id: 'sharpen', name: 'Sharpen', icon: 'details' },
-  { id: 'blur', name: 'Blur', icon: 'blur-on' },
-  { id: 'blend', name: 'Blend', icon: 'layers' },
+  { id: 'draw', name: 'Draw', icon: 'brush' },
   { id: 'erase', name: 'Erase', icon: 'auto-fix-off' },
+  { id: 'add-text', name: 'Text', icon: 'text-fields' },
+  { id: 'crop', name: 'Crop', icon: 'crop' },
+  { id: 'smart-lasso', name: 'Lasso', icon: 'gesture' },
+  { id: 'color', name: 'Color', icon: 'palette' },
+  { id: 'brightness', name: 'Bright', icon: 'wb-sunny' },
 ];
 
-export default function AIToolsSidebar({ visible, onClose }: AIToolsSidebarProps) {
+export default function AIToolsSidebar({ 
+  visible, 
+  onClose, 
+  onToolSelect,
+  selectedTool,
+  onColorSelect 
+}: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
-  const [selectedTool, setSelectedTool] = useState<string>('saturation');
+  const [showColorPicker, setShowColorPicker] = useState(false);
 
   if (!visible) return null;
 
-  // Height for exactly 7 items visible (each item ~72px)
-  const itemHeight = 72;
-  const visibleItems = 7;
-  const sidebarHeight = itemHeight * visibleItems;
+  const handleToolPress = (toolId: string) => {
+    console.log('🔧 Tool pressed:', toolId, 'Currently selected:', selectedTool);
+    
+    if (toolId === 'draw') {
+      // If draw is already selected, deselect it
+      if (selectedTool === 'draw') {
+        console.log('🔧 Deselecting draw tool');
+        onToolSelect(''); // Deselect
+        onClose(); // Close sidebar
+        return;
+      }
+      
+      // For draw tool, show color picker
+      console.log('🎨 Opening color picker for draw tool');
+      setShowColorPicker(true);
+      // Don't close sidebar yet - wait for color selection
+    } else if (toolId === 'erase') {
+      // Toggle erase tool
+      if (selectedTool === 'erase') {
+        console.log('🔧 Deselecting erase tool');
+        onToolSelect(''); // Deselect
+      } else {
+        console.log('🔧 Selecting erase tool');
+        onToolSelect('erase');
+      }
+      onClose(); // Close sidebar
+    } else if (toolId === 'color') {
+      // Color tool also opens color picker
+      console.log('🎨 Opening color picker from color tool');
+      setShowColorPicker(true);
+    } else {
+      // Other tools
+      onToolSelect(toolId);
+      onClose();
+    }
+  };
+
+  const handleColorSelect = (color: string) => {
+    console.log('🎨 Color selected in sidebar:', color);
+    onColorSelect(color);
+    setShowColorPicker(false);
+    onClose(); // Close sidebar after color selection
+  };
+
+  const handleColorPickerClose = () => {
+    console.log('🎨 Color picker closed without selection');
+    setShowColorPicker(false);
+    // Don't close sidebar - let user choose another option
+  };
 
   return (
     <>
-      {/* Backdrop */}
+      {/* Invisible backdrop to close sidebar when tapping outside */}
       <TouchableOpacity 
         style={styles.backdrop} 
         activeOpacity={1}
-        onPress={onClose}
+        onPress={() => {
+          console.log('🔧 Closing sidebar from backdrop');
+          onClose();
+          setShowColorPicker(false);
+        }}
       />
 
-      {/* Sidebar - Shows 6 icons, scrollable for rest */}
       <View style={[
         styles.sidebar,
-        isDarkMode ? styles.sidebarDark : styles.sidebarLight,
-        { 
-          height: sidebarHeight,
-          top: '50%',
-          marginTop: -(sidebarHeight / 2), // Center vertically
-        }
+        isDarkMode ? styles.sidebarDark : styles.sidebarLight
       ]}>
-        {/* Scrollable Tools List */}
         <ScrollView 
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.toolsList}
@@ -67,8 +113,7 @@ export default function AIToolsSidebar({ visible, onClose }: AIToolsSidebarProps
                 styles.toolItem,
                 selectedTool === tool.id && styles.toolItemActive,
               ]}
-              onPress={() => setSelectedTool(tool.id)}
-              activeOpacity={0.7}
+              onPress={() => handleToolPress(tool.id)}
             >
               <View style={[
                 styles.iconContainer,
@@ -76,86 +121,81 @@ export default function AIToolsSidebar({ visible, onClose }: AIToolsSidebarProps
               ]}>
                 <MaterialIcons 
                   name={tool.icon as any} 
-                  size={20} 
-                  color='#ffffff'
+                  size={24} 
+                  color={selectedTool === tool.id ? '#1a73e8' : '#ffffff'}
                 />
               </View>
-              <Text style={[
-                styles.toolName,
-                selectedTool === tool.id && styles.toolNameActive,
-              ]}>
-                {tool.name}
-              </Text>
+              <Text style={styles.toolName}>{tool.name}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
+
+      <ColorPickerModal
+        visible={showColorPicker}
+        onClose={handleColorPickerClose}
+        onColorSelect={handleColorSelect}
+        selectedColor={null}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    ...StyleSheet.absoluteFillObject,
     zIndex: 998,
   },
   sidebar: {
     position: 'absolute',
-    right: 0,
-    width: 80,
-    borderTopLeftRadius: 12,
-    borderBottomLeftRadius: 12,
-    zIndex: 1000,
+    right: 16,
+    top: '20%',
+    bottom: '25%',
+    width: 70,
+    borderRadius: 35,
+    zIndex: 999,
+    overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: -2, height: 0 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 10,
   },
   sidebarLight: {
-    backgroundColor: 'rgba(26, 26, 26, 0.95)',
+    backgroundColor: 'rgba(30, 30, 30, 0.95)',
   },
   sidebarDark: {
-    backgroundColor: 'rgba(26, 26, 26, 0.95)',
+    backgroundColor: 'rgba(30, 30, 30, 0.95)',
   },
   toolsList: {
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    gap: 8,
+    paddingVertical: 16,
+    alignItems: 'center',
+    gap: 16,
   },
   toolItem: {
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 8,
-    height: 64,
-  },
-  toolItemActive: {
-    backgroundColor: 'rgba(26, 115, 232, 0.2)',
+    justifyContent: 'center',
+    width: 60,
   },
   iconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 4,
+    backgroundColor: 'transparent',
   },
   iconContainerActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#fff',
+  },
+  toolItemActive: {
+    // Optional scaling or transform if needed
   },
   toolName: {
     fontSize: 10,
+    color: '#ccc',
+    marginTop: 4,
     textAlign: 'center',
-    color: '#ffffff',
-  },
-  toolNameActive: {
-    color: '#1a73e8',
-    fontWeight: '600',
+    fontWeight: '500'
   },
 });
