@@ -68,7 +68,7 @@ export class DoodleService {
         doodle_image: doodleBase64,          // Base64 encoded doodle on canvas
         composite_image: compositeBase64     // Base64 encoded image + doodle
       }, {
-        timeout: 60000, // 60 second timeout
+        timeout: 300000, // 5 minutes (300 seconds) timeout
         headers: {
           'Content-Type': 'application/json'
         }
@@ -114,10 +114,12 @@ export class DoodleService {
       let errMessage = "Doodle processing failed. Please try again.";
       console.error('❌ Error during doodle processing:', err);
 
-      if (err.code === 'ECONNABORTED') {
-        errMessage = "Request timeout. The server took too long to respond.";
+      if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+        errMessage = "Request timeout after 5 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
       } else if (err.response?.status === 500) {
         errMessage = "Server error. Please try again later.";
+      } else if (err.response?.status === 503) {
+        errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
       } else if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg) {
         errMessage = err.response.data.detail[0].msg;
       } else if (err.response?.data && err.response.data.error) {

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
 const API_BASE = 'http://10.145.35.211:8001';
+const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {
   from: 'user' | 'ai';
@@ -38,6 +39,16 @@ export class StyleTransferByTextandImageService {
   }
 
   /**
+   * Handle timeout errors consistently
+   */
+  private static handleTimeout(err: any): string {
+    if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+      return "Request timeout after 5 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
+    }
+    return "";
+  }
+
+  /**
    * Style transfer using text prompt
    */
   static async styleTransferByText(
@@ -50,6 +61,11 @@ export class StyleTransferByTextandImageService {
       const response = await axios.post(`${API_BASE}/api/style-transfer-by-text`, {
         source_image: imgBase64,
         prompt: prompt.trim()
+      }, {
+        timeout: TIMEOUT_DURATION,
+        headers: {
+          'Content-Type': 'application/json'
+        }
       });
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
@@ -75,11 +91,23 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      let errMessage = "Image editing failed. Please try again.";
-      console.error('Error during style transfer by text:', err);
-      if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg) {
-        errMessage = err.response.data.detail[0].msg;
+      let errMessage = this.handleTimeout(err);
+      
+      if (!errMessage) {
+        errMessage = "Image editing failed. Please try again.";
+        console.error('Error during style transfer by text:', err);
+        
+        if (err.response?.status === 500) {
+          errMessage = "Server error. Please try again later.";
+        } else if (err.response?.status === 503) {
+          errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
+        } else if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg) {
+          errMessage = err.response.data.detail[0].msg;
+        } else if (err.response?.data && err.response.data.error) {
+          errMessage = err.response.data.error;
+        }
       }
+      
       return {
         success: false,
         errorMessage: errMessage
@@ -101,6 +129,11 @@ export class StyleTransferByTextandImageService {
       const response = await axios.post(`${API_BASE}/api/style-transfer-by-image`, {
         source_image: sourceBase64,
         target_image: refBase64
+      }, {
+        timeout: TIMEOUT_DURATION,
+        headers: {
+          'Content-Type': 'application/json'
+        }
       });
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
@@ -126,11 +159,23 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      let errMessage = "Style transfer failed. Please try again.";
-      console.error('Error during style transfer by image:', err);
-      if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg) {
-        errMessage = err.response.data.detail[0].msg;
+      let errMessage = this.handleTimeout(err);
+      
+      if (!errMessage) {
+        errMessage = "Style transfer failed. Please try again.";
+        console.error('Error during style transfer by image:', err);
+        
+        if (err.response?.status === 500) {
+          errMessage = "Server error. Please try again later.";
+        } else if (err.response?.status === 503) {
+          errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
+        } else if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg) {
+          errMessage = err.response.data.detail[0].msg;
+        } else if (err.response?.data && err.response.data.error) {
+          errMessage = err.response.data.error;
+        }
       }
+      
       return {
         success: false,
         errorMessage: errMessage
@@ -151,6 +196,11 @@ export class StyleTransferByTextandImageService {
       const response = await axios.post(`${API_BASE}/api/canvas-generate`, {
         prompt: prompt.trim(),
         canvas_data: canvasData || {}
+      }, {
+        timeout: TIMEOUT_DURATION,
+        headers: {
+          'Content-Type': 'application/json'
+        }
       });
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
@@ -172,10 +222,22 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      console.error('Error during canvas operation:', err);
+      let errMessage = this.handleTimeout(err);
+      
+      if (!errMessage) {
+        errMessage = "Canvas operation failed. This feature is coming soon!";
+        console.error('Error during canvas operation:', err);
+        
+        if (err.response?.status === 500) {
+          errMessage = "Server error. Please try again later.";
+        } else if (err.response?.status === 503) {
+          errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
+        }
+      }
+      
       return {
         success: false,
-        errorMessage: "Canvas operation failed. This feature is coming soon!"
+        errorMessage: errMessage
       };
     }
   }
@@ -191,6 +253,11 @@ export class StyleTransferByTextandImageService {
 
       const response = await axios.post(`${API_BASE}/api/remove-background`, {
         source_image: imgBase64
+      }, {
+        timeout: TIMEOUT_DURATION,
+        headers: {
+          'Content-Type': 'application/json'
+        }
       });
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
@@ -212,10 +279,22 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      console.error('Error during background removal:', err);
+      let errMessage = this.handleTimeout(err);
+      
+      if (!errMessage) {
+        errMessage = "Background removal failed.";
+        console.error('Error during background removal:', err);
+        
+        if (err.response?.status === 500) {
+          errMessage = "Server error. Please try again later.";
+        } else if (err.response?.status === 503) {
+          errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
+        }
+      }
+      
       return {
         success: false,
-        errorMessage: "Background removal failed."
+        errorMessage: errMessage
       };
     }
   }
@@ -233,6 +312,11 @@ export class StyleTransferByTextandImageService {
       const response = await axios.post(`${API_BASE}/api/remove-object`, {
         source_image: imgBase64,
         mask: maskData
+      }, {
+        timeout: TIMEOUT_DURATION,
+        headers: {
+          'Content-Type': 'application/json'
+        }
       });
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
@@ -254,10 +338,22 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      console.error('Error during object removal:', err);
+      let errMessage = this.handleTimeout(err);
+      
+      if (!errMessage) {
+        errMessage = "Object removal failed.";
+        console.error('Error during object removal:', err);
+        
+        if (err.response?.status === 500) {
+          errMessage = "Server error. Please try again later.";
+        } else if (err.response?.status === 503) {
+          errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
+        }
+      }
+      
       return {
         success: false,
-        errorMessage: "Object removal failed."
+        errorMessage: errMessage
       };
     }
   }

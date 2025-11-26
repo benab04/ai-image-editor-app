@@ -1,0 +1,356 @@
+import AntDesign from '@expo/vector-icons/AntDesign';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import React, { useState } from 'react';
+import { Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+
+interface AspectRatioModalProps {
+  visible: boolean;
+  onClose: () => void;
+  onAspectRatioSelect: (label: string, size: string) => void;
+}
+
+const { height } = Dimensions.get('window');
+
+type TabType = 'recent' | 'social' | 'other';
+
+const socialPlatforms = [
+  {
+    name: 'Instagram',
+    icon: <AntDesign name="instagram" size={20} color="#E4405F" />,
+    options: [
+      { label: 'Square', size: '1080 x 1080', icon: '□' },
+      { label: 'Story', size: '1080 x 1920', icon: '▯' },
+      { label: 'Portrait', size: '1080 x 1350', icon: '▯' },
+      { label: 'Landscape', size: '1080 x 566', icon: '▭' },
+      { label: 'Profile Photo', size: '320 x 320', icon: '○' },
+    ]
+  },
+  {
+    name: 'X / Twitter',
+    icon: <AntDesign name="twitter" size={20} color="#ffffff" />,
+    options: [
+      { label: 'Post', size: '1200 x 675', icon: '▭' },
+      { label: 'Header', size: '1500 x 500', icon: '▭' },
+      { label: 'Profile Photo', size: '400 x 400', icon: '○' },
+    ]
+  },
+  {
+    name: 'Facebook',
+    icon: <FontAwesome name="facebook" size={20} color="#1877F2" />,
+    options: [
+      { label: 'Story', size: '1080 x 1920', icon: '▯' },
+      { label: 'Post - Portrait', size: '1200 x 1500', icon: '▯' },
+      { label: 'Post - Landscape', size: '1200 x 630', icon: '▭' },
+      { label: 'Profile Photo', size: '180 x 180', icon: '○' },
+    ]
+  },
+  {
+    name: 'YouTube',
+    icon: <AntDesign name="youtube" size={20} color="#FF0000" />,
+    options: [
+      { label: 'Thumbnail', size: '1280 x 720', icon: '▭' },
+      { label: 'Banner', size: '2560 x 1440', icon: '▭' },
+      { label: 'Profile Photo', size: '800 x 800', icon: '○' },
+    ]
+  },
+];
+
+const recentOptions = [
+  { label: 'Instagram Square', size: '1080 x 1080', icon: '□' },
+  { label: 'Instagram Story', size: '1080 x 1920', icon: '▯' },
+  { label: 'Facebook Post', size: '1200 x 1500', icon: '▯' },
+];
+
+const otherOptions = [
+  { label: 'Custom', size: '1920 x 1080', icon: '▭' },
+  { label: 'A4', size: '2480 x 3508', icon: '▯' },
+  { label: 'Letter', size: '2550 x 3300', icon: '▯' },
+  { label: 'Square 1:1', size: '2000 x 2000', icon: '□' },
+  { label: '16:9', size: '1920 x 1080', icon: '▭' },
+  { label: '4:3', size: '1600 x 1200', icon: '▭' },
+];
+
+export default function AspectRatioModal({ visible, onClose, onAspectRatioSelect }: AspectRatioModalProps) {
+  const colorScheme = useColorScheme();
+  const isDarkMode = colorScheme === 'dark';
+  const [activeTab, setActiveTab] = useState<TabType>('recent');
+
+  const handleSelectSize = (label: string, size: string) => {
+    onAspectRatioSelect(label, size);
+    onClose();
+  };
+
+  const renderOptions = (options: any[], showPlatformName = false, platformName = '', platformIcon?: any) => {
+    return (
+      <View>
+        {showPlatformName && (
+          <View style={styles.platformHeader}>
+            {platformIcon}
+            <Text style={[styles.platformName, isDarkMode ? styles.textDark : styles.textLight]}>
+              {platformName}
+            </Text>
+          </View>
+        )}
+        {options.map((item, index) => (
+          <TouchableOpacity
+            key={index}
+            style={[
+              styles.optionItem,
+              isDarkMode ? styles.optionItemDark : styles.optionItemLight,
+            ]}
+            onPress={() => handleSelectSize(item.label, item.size)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.optionLeft}>
+              <Text style={styles.iconShape}>{item.icon}</Text>
+              <View style={styles.optionTextContainer}>
+                <Text style={[styles.optionLabel, isDarkMode ? styles.textDark : styles.textLight]}>
+                  {item.label}
+                </Text>
+                <Text style={[styles.optionSize, isDarkMode ? styles.textSecondaryDark : styles.textSecondaryLight]}>
+                  {item.size}
+                </Text>
+              </View>
+            </View>
+            <MaterialIcons name="more-vert" size={20} color={isDarkMode ? '#666' : '#999'} />
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <View style={styles.overlay}>
+        <TouchableOpacity
+          style={styles.backdropTouchable}
+          activeOpacity={1}
+          onPress={onClose}
+        />
+
+        <View style={[
+          styles.modalContainer,
+          isDarkMode ? styles.modalContainerDark : styles.modalContainerLight
+        ]}>
+          <View style={styles.header}>
+            <Text style={[styles.title, isDarkMode ? styles.textDark : styles.textLight]}>
+              Change aspect ratio
+            </Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#1a1a1a'} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.tabsContainer}>
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                activeTab === 'recent' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
+              ]}
+              onPress={() => setActiveTab('recent')}
+            >
+              <Text style={[
+                styles.tabText,
+                activeTab === 'recent'
+                  ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
+                  : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
+              ]}>
+                Recent
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                activeTab === 'social' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
+              ]}
+              onPress={() => setActiveTab('social')}
+            >
+              <Text style={[
+                styles.tabText,
+                activeTab === 'social'
+                  ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
+                  : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
+              ]}>
+                Social
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                activeTab === 'other' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
+              ]}
+              onPress={() => setActiveTab('other')}
+            >
+              <Text style={[
+                styles.tabText,
+                activeTab === 'other'
+                  ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
+                  : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
+              ]}>
+                Other
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.contentContainer} showsVerticalScrollIndicator={false}>
+            {activeTab === 'recent' && renderOptions(recentOptions)}
+
+            {activeTab === 'social' && (
+              <View>
+                {socialPlatforms.map((platform, idx) => (
+                  <View key={idx}>
+                    {renderOptions(platform.options, true, platform.name, platform.icon)}
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {activeTab === 'other' && renderOptions(otherOptions)}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'transparent',
+  },
+  backdropTouchable: {
+    flex: 1,
+  },
+  modalContainer: {
+    height: height * 0.5,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 20,
+  },
+  modalContainerLight: {
+    backgroundColor: '#ffffff',
+  },
+  modalContainerDark: {
+    backgroundColor: '#1a1a1a',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  closeButton: {
+    padding: 4,
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    marginBottom: 15,
+    gap: 8,
+  },
+  tab: {
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: 'transparent',
+  },
+  tabActiveLight: {
+    backgroundColor: '#1a73e8',
+  },
+  tabActiveDark: {
+    backgroundColor: '#1a73e8',
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  tabTextActiveLight: {
+    color: '#ffffff',
+  },
+  tabTextActiveDark: {
+    color: '#ffffff',
+  },
+  tabTextInactiveLight: {
+    color: '#666666',
+  },
+  tabTextInactiveDark: {
+    color: '#999999',
+  },
+  contentContainer: {
+    paddingHorizontal: 20,
+    flex: 1,
+  },
+  platformHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 16,
+    marginBottom: 12,
+    gap: 8,
+  },
+  platformName: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  optionItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  optionItemLight: {
+    backgroundColor: '#f5f5f5',
+  },
+  optionItemDark: {
+    backgroundColor: '#2a2a2a',
+  },
+  optionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  iconShape: {
+    fontSize: 20,
+    marginRight: 12,
+    color: '#888',
+  },
+  optionTextContainer: {
+    flex: 1,
+  },
+  optionLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+    marginBottom: 2,
+  },
+  optionSize: {
+    fontSize: 12,
+  },
+  textLight: {
+    color: '#1a1a1a',
+  },
+  textDark: {
+    color: '#ffffff',
+  },
+  textSecondaryLight: {
+    color: '#666666',
+  },
+  textSecondaryDark: {
+    color: '#999999',
+  },
+});

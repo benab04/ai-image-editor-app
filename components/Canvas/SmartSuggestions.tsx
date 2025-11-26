@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, TouchableWithoutFeedback } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const suggestions = [
@@ -15,67 +15,81 @@ type SmartSuggestionsProps = {
 
 export default function SmartSuggestions({ visible, onClose }: SmartSuggestionsProps) {
   if (!visible) return null;
+  
   return (
-    <View style={styles.panelContainer}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Smart Suggestions</Text>
-        <TouchableOpacity onPress={onClose}>
-          <MaterialIcons name="close" size={22} color="#fff" />
-        </TouchableOpacity>
+    <>
+      {/* Transparent backdrop for tap-outside-to-close */}
+      <TouchableWithoutFeedback onPress={onClose}>
+        <View style={styles.backdrop} />
+      </TouchableWithoutFeedback>
+      
+      {/* Panel */}
+      <View style={styles.panelContainer}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Smart Suggestions</Text>
+          <TouchableOpacity onPress={onClose}>
+            <MaterialIcons name="close" size={22} color="#fff" />
+          </TouchableOpacity>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.suggestionsRow}
+        >
+          {suggestions.map((s) => (
+            <View style={styles.suggestionBox} key={s.id}>
+              <View
+                style={[
+                  styles.suggestionDot,
+                  s.level === 'High'
+                    ? { backgroundColor: '#1dd75b' }
+                    : s.level === 'Medium'
+                    ? { backgroundColor: '#ffc300' }
+                    : { backgroundColor: '#888' },
+                ]}
+              />
+              <Text style={styles.suggestionTitle}>{s.title}</Text>
+              <View style={styles.suggestionMeta}>
+                <Text style={[
+                  styles.suggestionLevel,
+                  s.level === 'High'
+                    ? { color: '#1dd75b' }
+                    : s.level === 'Medium'
+                    ? { color: '#ffc300' }
+                    : { color: '#999' }
+                ]}>
+                  {s.level}
+                </Text>
+                <Text style={styles.suggestionTime}>{s.time}</Text>
+              </View>
+              <View style={styles.suggestionButtons}>
+                <TouchableOpacity style={styles.suggestionPreview}>
+                  <Text style={styles.suggestionPreviewText}>Preview</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.suggestionApply}>
+                  <Text style={styles.suggestionApplyText}>Apply</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.suggestionsRow}
-      >
-        {suggestions.map((s) => (
-          <View style={styles.suggestionBox} key={s.id}>
-            <View
-              style={[
-                styles.suggestionDot,
-                s.level === 'High'
-                  ? { backgroundColor: '#1dd75b' }
-                  : s.level === 'Medium'
-                  ? { backgroundColor: '#ffc300' }
-                  : { backgroundColor: '#888' },
-              ]}
-            />
-            <Text style={styles.suggestionTitle}>{s.title}</Text>
-            <View style={styles.suggestionMeta}>
-              <Text style={[
-                styles.suggestionLevel,
-                s.level === 'High'
-                  ? { color: '#1dd75b' }
-                  : s.level === 'Medium'
-                  ? { color: '#ffc300' }
-                  : { color: '#999' }
-              ]}>
-                {s.level}
-              </Text>
-              <Text style={styles.suggestionTime}>{s.time}</Text>
-            </View>
-            <View style={styles.suggestionButtons}>
-              <TouchableOpacity style={styles.suggestionPreview}>
-                <Text style={styles.suggestionPreviewText}>Preview</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.suggestionApply}>
-                <Text style={styles.suggestionApplyText}>Apply</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
-    </View>
+    </>
   );
 }
 
 const { width } = Dimensions.get('window');
 const styles = StyleSheet.create({
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'transparent',
+    zIndex: 39,
+  },
   panelContainer: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 66, // Adjust for your bottom bar/input
+    bottom: 180, // Moved up above the bottom bar
     backgroundColor: '#232325',
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,

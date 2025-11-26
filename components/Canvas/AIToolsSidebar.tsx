@@ -12,14 +12,20 @@ interface AIToolsSidebarProps {
 }
 
 const aiTools = [
-  { id: 'select', name: 'Select', icon: 'near-me' },
-  { id: 'draw', name: 'Draw', icon: 'brush' },
-  { id: 'erase', name: 'Erase', icon: 'auto-fix-off' },
-  { id: 'add-text', name: 'Text', icon: 'text-fields' },
-  { id: 'crop', name: 'Crop', icon: 'crop' },
-  { id: 'smart-lasso', name: 'Lasso', icon: 'gesture' },
-  { id: 'color', name: 'Color', icon: 'palette' },
-  { id: 'brightness', name: 'Bright', icon: 'wb-sunny' },
+  { id: 'select', name: 'Select', icon: 'near-me', isFixed: true },
+  { id: 'crop', name: 'Crop', icon: 'crop', isFixed: true },
+  { id: 'smart-lasso', name: 'Smart Lasso', icon: 'gesture', isFixed: true },
+  { id: 'add-text', name: 'Add Text', icon: 'text-fields', isFixed: false },
+  { id: 'brightness', name: 'Brightness', icon: 'wb-sunny', isFixed: false },
+  { id: 'contrast', name: 'Contrast', icon: 'filter-b-and-w', isFixed: false },
+  { id: 'saturation', name: 'Saturation', icon: 'water-drop', isFixed: false },
+  { id: 'color', name: 'Color', icon: 'palette', isFixed: false },
+  { id: 'sharpen', name: 'Sharpen', icon: 'auto-fix-high', isFixed: false },
+  { id: 'blur', name: 'Blur', icon: 'blur-on', isFixed: false },
+  { id: 'blend', name: 'Blend', icon: 'layers', isFixed: false },
+  { id: 'erase', name: 'Erase', icon: 'auto-fix-off', isFixed: false },
+  { id: 'draw', name: 'Draw', icon: 'brush', isFixed: false },
+  { id: 'zoom', name: 'Zoom', icon: 'zoom-in', isFixed: false },
 ];
 
 export default function AIToolsSidebar({ 
@@ -27,13 +33,16 @@ export default function AIToolsSidebar({
   onClose, 
   onToolSelect,
   selectedTool,
-  onColorSelect 
+  onColorSelect
 }: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const [showColorPicker, setShowColorPicker] = useState(false);
 
   if (!visible) return null;
+
+  const fixedTools = aiTools.filter(tool => tool.isFixed);
+  const scrollableTools = aiTools.filter(tool => !tool.isFixed);
 
   const handleToolPress = (toolId: string) => {
     console.log('🔧 Tool pressed:', toolId, 'Currently selected:', selectedTool);
@@ -87,26 +96,45 @@ export default function AIToolsSidebar({
 
   return (
     <>
-      {/* Invisible backdrop to close sidebar when tapping outside */}
-      <TouchableOpacity 
-        style={styles.backdrop} 
-        activeOpacity={1}
-        onPress={() => {
-          console.log('🔧 Closing sidebar from backdrop');
-          onClose();
-          setShowColorPicker(false);
-        }}
-      />
-
       <View style={[
         styles.sidebar,
         isDarkMode ? styles.sidebarDark : styles.sidebarLight
       ]}>
+        {/* Fixed top 3 tools */}
+        <View style={styles.fixedToolsContainer}>
+          {fixedTools.map((tool) => (
+            <TouchableOpacity
+              key={tool.id}
+              style={[
+                styles.toolItem,
+                selectedTool === tool.id && styles.toolItemActive,
+              ]}
+              onPress={() => handleToolPress(tool.id)}
+            >
+              <View style={[
+                styles.iconContainer,
+                selectedTool === tool.id && styles.iconContainerActive,
+              ]}>
+                <MaterialIcons 
+                  name={tool.icon as any} 
+                  size={24} 
+                  color={selectedTool === tool.id ? '#1a73e8' : '#ffffff'}
+                />
+              </View>
+              <Text style={styles.toolName}>{tool.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Divider */}
+        <View style={styles.divider} />
+
+        {/* Scrollable tools */}
         <ScrollView 
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.toolsList}
         >
-          {aiTools.map((tool) => (
+          {scrollableTools.map((tool) => (
             <TouchableOpacity
               key={tool.id}
               style={[
@@ -142,21 +170,20 @@ export default function AIToolsSidebar({
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 998,
-  },
   sidebar: {
     position: 'absolute',
-    right: 16,
+    right: 0, // Changed from 16 to 0 to stick to edge
     top: '20%',
-    bottom: '25%',
+    bottom: '5%', // Changed from 25% to 5% - increases height by 20%
     width: 70,
-    borderRadius: 35,
-    zIndex: 999,
+    borderTopLeftRadius: 35,
+    borderBottomLeftRadius: 35,
+    borderTopRightRadius: 0, // Remove right radius since it's against edge
+    borderBottomRightRadius: 0, // Remove right radius since it's against edge
+    zIndex: 99, // Changed from 999 to 99 so toggle button (zIndex: 100) appears above it
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: -4, height: 0 }, // Shadow on left side only
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 10,
@@ -166,6 +193,17 @@ const styles = StyleSheet.create({
   },
   sidebarDark: {
     backgroundColor: 'rgba(30, 30, 30, 0.95)',
+  },
+  fixedToolsContainer: {
+    paddingVertical: 16,
+    alignItems: 'center',
+    gap: 16,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    marginHorizontal: 12,
+    marginVertical: 8,
   },
   toolsList: {
     paddingVertical: 16,
