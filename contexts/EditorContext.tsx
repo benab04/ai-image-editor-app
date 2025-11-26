@@ -13,15 +13,21 @@ interface EditorContextType {
   addToHistory: (imageUri: string) => void;
   undo: () => void;
   canUndo: boolean;
+  clearAllState: () => void;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
 
 export function EditorProvider({ children }: { children: ReactNode }) {
-  const [editorMode, setEditorMode] = useState<EditorMode>('ai');
+  const [editorMode, setEditorModeState] = useState<EditorMode>('ai');
   const [canvasImage, setCanvasImage] = useState<string | null>(null);
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [editHistory, setEditHistory] = useState<string[]>([]);
+
+  const setEditorMode = (mode: EditorMode) => {
+    console.log('Switching editor mode to:', mode);
+    setEditorModeState(mode);
+  };
 
   const addToHistory = (imageUri: string) => {
     setEditHistory(prev => [...prev, imageUri]);
@@ -37,6 +43,15 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Clear all editor state
+  const clearAllState = () => {
+    console.log('Clearing all editor state');
+    setCanvasImage(null);
+    setReferenceImage(null);
+    setEditHistory([]);
+    setEditorModeState('ai');
+  };
+
   return (
     <EditorContext.Provider
       value={{
@@ -50,6 +65,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         addToHistory,
         undo,
         canUndo: editHistory.length > 1,
+        clearAllState,
       }}
     >
       {children}

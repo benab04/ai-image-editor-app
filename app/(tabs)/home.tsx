@@ -6,12 +6,12 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
-import CameraScreen from '../../components/HomePage/CameraModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
 import PhotoPicker from '../../components/HomePage/PhotoPicker';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import { useCanvas } from '../../contexts/CanvasContext';
+import { useEditor } from '../../contexts/EditorContext';
 
 const demoData = [
   { id: '1', uri: 'https://i.pravatar.cc/300?img=1', name: 'IMG_1479', date: '12/11/25, 11:3AM' },
@@ -24,9 +24,10 @@ export default function HomeScreen() {
   const [projects, setProjects] = useState(demoData);
   const colorScheme = useColorScheme();
   const { setCanvasData } = useCanvas();
+  const { setEditorMode } = useEditor();
   const router = useRouter();
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
-  const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai'); // Track mode
+  const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
 
   async function fetchProjects() {
     try {
@@ -42,8 +43,18 @@ export default function HomeScreen() {
   }, []);
 
   const handleGenerateImage = () => {
-    setCanvasModalMode('ai'); // AI mode for generate image
+    setCanvasModalMode('ai');
     setShowCanvasSizeModal(true);
+  };
+
+  const handleNewBlankCanvas = () => {
+    setCanvasModalMode('manual');
+    setShowCanvasSizeModal(true);
+  };
+
+  // New: Dummy handler for Adobe Stock button
+  const handleAdobeStock = () => {
+    // Currently does nothing
   };
 
   return (
@@ -72,18 +83,17 @@ export default function HomeScreen() {
         {/* Action Buttons */}
         <View style={styles.actionButtons}>
           <PhotoPicker />
+
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={() => {
-              setCanvasModalMode('manual');
-              setShowCanvasSizeModal(true);
-            }}
+            onPress={handleNewBlankCanvas}
           >
             <View style={styles.iconCircle}>
               <MaterialIcons name="insert-drive-file" size={28} color="#ffffff" />
             </View>
             <Text style={styles.actionText}>New blank{'\n'}canvas</Text>
           </TouchableOpacity>
+
           <TouchableOpacity
             style={styles.actionButton}
             onPress={handleGenerateImage}
@@ -93,8 +103,18 @@ export default function HomeScreen() {
             </View>
             <Text style={styles.actionText}>Generate{'\n'}an image</Text>
           </TouchableOpacity>
-        </View>
 
+          {/* New Adobe Stock Button */}
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleAdobeStock}
+          >
+            <View style={styles.iconCircle}>
+              <MaterialIcons name="photo-library" size={28} color="#ffffff" />
+            </View>
+            <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Previous Projects Section */}
         <View style={styles.projectsSection}>

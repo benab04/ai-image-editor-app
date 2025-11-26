@@ -1,19 +1,114 @@
 import React, { useState } from 'react';
-import { StyleSheet, TouchableOpacity, View, Animated } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, Image, Alert } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import CreateOptionsModal from './CreateOptionsModal';
 import CanvasSizeModal from './CanvasSizeModal';
 import { useRouter } from 'expo-router';
 import CameraModal from './CameraModal';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
+import { useCanvas } from '../../contexts/CanvasContext';
+import PermissionModal from '../PermissionModal';
 
 export default function FloatingPlusButton() {
   const [showCamera, setShowCamera] = useState(false);
   const { setCameraImage } = useCameraFlow();
+  const { setCanvasData } = useCanvas();
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('manual');
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
   const router = useRouter();
+
+  async function checkPermissionAndOpen() {
+    const { status } = await ImagePicker.getMediaLibraryPermissionsAsync();
+    if (status === 'granted') {
+      openImagePicker();
+    } else if (status === 'undetermined') {
+      setShowPermissionModal(true);
+    } else {
+      setShowPermissionModal(true);
+    }
+  }
+
+  async function handleAllow() {
+    setShowPermissionModal(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status === 'granted') {
+      openImagePicker();
+    }
+  }
+
+  function handleDeny() {
+    setShowPermissionModal(false);
+  }
+
+  async function openImagePicker() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      quality: 1,
+    });
+
+    if (!result.canceled) {
+      const uri = result.assets[0].uri;
+      // Get the image's width and height
+      Image.getSize(uri, (width, height) => {
+        setCanvasData('Image', `${width} x ${height}`, 'ai');
+        setCameraImage(uri); // Store image URI for the editor
+        router.push('/canvas-editor');
+      });
+    }
+  }
+
+  async function openFilePicker() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'image/*', // Only allow image files
+        copyToCacheDirectory: true,
+      });
+
+      if (result.canceled) {
+        // User cancelled the picker
+        return;
+      }
+
+      if (result.assets && result.assets.length > 0) {
+        const file = result.assets[0];
+        const uri = file.uri;
+
+        // Check if it's a valid image file
+        const isImage = file.mimeType?.startsWith('image/') || 
+                       uri.match(/\.(jpg|jpeg|png|gif|webp|bmp)$/i);
+
+        if (!isImage) {
+          Alert.alert('Invalid File', 'Please select an image file.');
+          return;
+        }
+
+        // Get the image's width and height
+        Image.getSize(
+          uri,
+          (width, height) => {
+            setCanvasData(file.name || 'Image', `${width} x ${height}`, 'ai');
+            setCameraImage(uri); // Store image URI for the editor
+            router.push('/canvas-editor');
+          },
+          (error) => {
+            console.error('Error getting image size:', error);
+            // Fallback: use default dimensions
+            setCanvasData(file.name || 'Image', '1920 x 1080', 'ai');
+            setCameraImage(uri);
+            router.push('/canvas-editor');
+          }
+        );
+      }
+    } catch (error) {
+      console.error('Error picking file:', error);
+      Alert.alert('Error', 'Failed to pick file. Please try again.');
+    }
+  }
 
   const handleOptionSelect = (option: string) => {
     if (option === 'canvas') {
@@ -25,17 +120,18 @@ export default function FloatingPlusButton() {
       setCanvasModalMode('ai');
       setShowCanvasSizeModal(true);
     } else if (option === 'photos') {
-      // Handle photos option - AI mode
-      setCanvasModalMode('ai');
-      // You can add photo picker logic here
+      // Handle photos option - Use same logic as PhotoPicker component
+      checkPermissionAndOpen();
     } else if (option === 'camera') {
       // Handle camera option - AI mode
       setShowCamera(true);
       setCanvasModalMode('ai');
     } else if (option === 'files') {
-      // Handle files option - AI mode
-      setCanvasModalMode('ai');
-      // You can add file picker logic here
+      // Handle files option - Open file picker
+      openFilePicker();
+    } else if (option === 'stock') {
+      // Handle Adobe Stock option
+      // Add your Adobe Stock logic here
     }
   };
 
@@ -60,6 +156,7 @@ export default function FloatingPlusButton() {
         onClose={() => setShowCanvasSizeModal(false)}
         mode={canvasModalMode}
       />
+
       <CameraModal
         visible={showCamera}
         onClose={() => setShowCamera(false)}
@@ -71,6 +168,13 @@ export default function FloatingPlusButton() {
         }}
       />
 
+      <PermissionModal
+        visible={showPermissionModal}
+        onAllow={handleAllow}
+        onDeny={handleDeny}
+        title="Photos2030 needs permissions for accessing camera. You've already granted permission to another Expo experience. Allow Photos2030 to also use it?"
+        message=""
+      />
     </>
   );
 }
