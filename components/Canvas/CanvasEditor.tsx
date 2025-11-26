@@ -1,27 +1,39 @@
-import React, { useState, useEffect, useRef } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import axios from 'axios';
+import { readAsStringAsync } from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, TextInput, TouchableOpacity, Dimensions, useColorScheme, Image,
-  Text, Keyboard, Platform, Animated, Modal, BackHandler, ActivityIndicator, ScrollView, TouchableWithoutFeedback, StyleSheet, PanResponder
+  ActivityIndicator,
+  Animated,
+  BackHandler,
+  Dimensions,
+  Image,
+  Keyboard,
+  Modal,
+  PanResponder,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput, TouchableOpacity,
+  TouchableWithoutFeedback,
+  useColorScheme,
+  View
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from 'expo-status-bar';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
-import axios from 'axios';
-import ReplicationModal from './ReplicationModal';
-import AIToolsSidebar from './AIToolsSidebar';
-import SmartSuggestions from './SmartSuggestions';
-import { useEditor } from '../../contexts/EditorContext';
-import { useCanvas } from '../../contexts/CanvasContext';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
-import { readAsStringAsync } from 'expo-file-system/legacy';
+import { useCanvas } from '../../contexts/CanvasContext';
+import { useEditor } from '../../contexts/EditorContext';
+import AIToolsSidebar from './AIToolsSidebar';
+import ReplicationModal from './ReplicationModal';
+import SmartSuggestions from './SmartSuggestions';
 
 
-const API_BASE = 'http://10.145.35.211:8001';
+const API_BASE = 'http://10.145.62.63:8001';
 const STYLE_TRANSFER_ENDPOINT = '/api/style-transfer-by-text';
 
 
