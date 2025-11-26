@@ -26,6 +26,7 @@ import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
+import { useSession } from '../../contexts/SessionContext';
 import { DoodleService } from '../../services/DoodleService';
 import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import AIToolsSidebar from './AIToolsSidebar';
@@ -39,6 +40,8 @@ import SmartSuggestions from './SmartSuggestions';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
+  const { sessionKey, sessionId } = useSession();
+
   const [promptText, setPromptText] = useState<string>('');
   const [showReplicationModal, setShowReplicationModal] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
@@ -480,10 +483,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     try {
       if (referenceImageForStyle) {
         setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
-        result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle);
+        result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle, sessionKey as Uint8Array, sessionId as string);
         setReferenceImageForStyle(null);
       } else if (userPrompt) {
-        result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt);
+        result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt, sessionKey as Uint8Array, sessionId as string);
       }
 
       if (result && result.success && result.imageUri) {
@@ -525,7 +528,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     try {
-      const result = await StyleTransferByTextandImageService.canvasOperation(userPrompt);
+      const result = await StyleTransferByTextandImageService.canvasOperation(userPrompt, sessionKey as Uint8Array, sessionId as string);
 
       if (result.success && result.imageUri) {
         console.log('✅ Generated new image from canvas');

@@ -1,8 +1,8 @@
-import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useColorScheme } from 'react-native';
 import * as NavigationBar from 'expo-navigation-bar';
+import { Tabs } from 'expo-router';
 import { useEffect } from 'react';
+import { useColorScheme } from 'react-native';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -52,6 +52,15 @@ export default function TabLayout() {
           title: 'Learn',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'bulb' : 'bulb-outline'} size={24} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="encrypt"
+        options={{
+          title: 'Encrypt',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'lock-closed' : 'lock-closed-outline'} size={24} color={color} />
           ),
         }}
       />
