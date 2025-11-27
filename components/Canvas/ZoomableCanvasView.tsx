@@ -38,12 +38,14 @@ export default function ZoomableCanvasView({
     }
   );
 
-  // Pinch gesture for zooming
+  // Pinch gesture for zooming - requires 2 fingers
   const pinchGesture = Gesture.Pinch()
     .onUpdate((e) => {
+      'worklet';
       scale.value = Math.max(1, Math.min(savedScale.value * e.scale, 3));
     })
     .onEnd(() => {
+      'worklet';
       savedScale.value = scale.value;
       
       // Reset translation if zoomed back to 100%
@@ -55,14 +57,9 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Pan gesture - ONLY ACTIVE when zoomed in (scale > 1)
+  // Pan gesture - requires 2 fingers for panning when zoomed
   const panGesture = Gesture.Pan()
-    .enabled(true)
-    .onStart(() => {
-      // Check if we're zoomed in before allowing pan
-      'worklet';
-      return scale.value > 1.01;
-    })
+    .minPointers(2)
     .onUpdate((e) => {
       'worklet';
       // Only allow panning if zoomed in
@@ -83,6 +80,7 @@ export default function ZoomableCanvasView({
   const doubleTapGesture = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd(() => {
+      'worklet';
       if (scale.value > 1.01) {
         // Reset to 100%
         scale.value = withTiming(1);
@@ -98,10 +96,10 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Combine gestures - Pinch and double-tap always work, pan only when zoomed
-  const composedGesture = Gesture.Race(
-    doubleTapGesture,
-    Gesture.Simultaneous(pinchGesture, panGesture)
+  // Combine gestures - prioritize zoom gestures
+  const composedGesture = Gesture.Exclusive(
+    Gesture.Simultaneous(pinchGesture, panGesture),
+    doubleTapGesture
   );
 
   const animatedStyle = useAnimatedStyle(() => ({

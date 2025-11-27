@@ -4,6 +4,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import ColorPickerModal from './ColorPickerModal';
 import { useToolContext } from '../../contexts/ToolContext';
+import { BlurView } from 'expo-blur';
 
 interface AIToolsSidebarProps {
   visible: boolean;
@@ -48,7 +49,7 @@ export default function AIToolsSidebar({
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const [showColorPicker, setShowColorPicker] = useState(false);
-  const { setSelectedTool } = useToolContext(); // Use context for setting selected tool
+  const { setSelectedTool } = useToolContext();
 
   if (!visible) return null;
 
@@ -56,23 +57,18 @@ export default function AIToolsSidebar({
   const scrollableTools = aiTools.filter(tool => !tool.isFixed);
 
   const handleToolPress = (toolId: string, category: string) => {
-    // Handle aspect ratio change
     if (toolId === 'change_aspect') {
-      if (onAspectRatioPress) {
-        onAspectRatioPress();
-      }
+      if (onAspectRatioPress) onAspectRatioPress();
       onClose();
       return;
     }
 
-    // Handle sketch_to_image - directly enable drawing mode
     if (toolId === 'sketch_to_image') {
       onToolSelect('sketch_to_image');
       onClose();
       return;
     }
 
-    // Handle add-text tool
     if (toolId === 'add-text') {
       if (selectedTool === 'add-text') {
         setSelectedTool(null);
@@ -80,14 +76,11 @@ export default function AIToolsSidebar({
         onClose();
       } else {
         setSelectedTool('add-text');
-        if (onTextToolPress) {
-          onTextToolPress();
-        }
+        if (onTextToolPress) onTextToolPress();
       }
       return;
     }
 
-    // Handle adjustment tools
     if (category === 'adjustment' && onAdjustmentSelect) {
       const adjustmentType = toolId as 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur';
       onAdjustmentSelect(adjustmentType);
@@ -95,7 +88,6 @@ export default function AIToolsSidebar({
       return;
     }
 
-    // Handle other tools
     if (toolId === 'draw') {
       if (selectedTool === 'draw') {
         setSelectedTool(null);
@@ -135,83 +127,77 @@ export default function AIToolsSidebar({
     onClose();
   };
 
-  // Helper to render icons from correct set
   const renderIcon = (tool: any) => {
     if (tool.buttonType === 'MaterialCommunityIcons') {
       return (
         <MaterialCommunityIcons
           name={tool.icon as any}
-          size={24}
-          color={selectedTool === tool.id ? '#1a73e8' : '#ffffff'}
-        />
-      );
-    } else {
-      return (
-        <MaterialIcons
-          name={tool.icon as any}
-          size={24}
-          color={selectedTool === tool.id ? '#1a73e8' : '#ffffff'}
+          size={22}
+          color={selectedTool === tool.id ? '#ffffff' : '#f5f5f5'}
         />
       );
     }
+    return (
+      <MaterialIcons
+        name={tool.icon as any}
+        size={22}
+        color={selectedTool === tool.id ? '#ffffff' : '#f5f5f5'}
+      />
+    );
   };
+
+  const renderToolButton = (tool: any) => (
+    <TouchableOpacity
+      key={tool.id}
+      style={[
+        styles.toolButton,
+        selectedTool === tool.id && styles.toolButtonActive,
+      ]}
+      onPress={() => handleToolPress(tool.id, tool.category)}
+      activeOpacity={0.8}
+    >
+      {/* <BlurView intensity={10} tint="dark" style={StyleSheet.absoluteFill} /> */}
+      <View style={styles.toolInnerRow}>
+        <View style={styles.iconCircle}>
+          {renderIcon(tool)}
+        </View>
+        <Text
+          style={[
+            styles.toolName,
+            selectedTool === tool.id && styles.toolNameActive,
+          ]}
+          numberOfLines={1}
+        >
+          {tool.name}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
 
   return (
     <>
-      <View style={[
-        styles.sidebar,
-        isDarkMode ? styles.sidebarDark : styles.sidebarLight
-      ]}>
-        {/* Fixed top 3 tools */}
-        <View style={styles.fixedToolsContainer}>
-          {fixedTools.map((tool) => (
-            <TouchableOpacity
-              key={tool.id}
-              style={[
-                styles.toolItem,
-                selectedTool === tool.id && styles.toolItemActive,
-              ]}
-              onPress={() => handleToolPress(tool.id, tool.category)}
-            >
-              <View style={[
-                styles.iconContainer,
-                selectedTool === tool.id && styles.iconContainerActive,
-              ]}>
-                {renderIcon(tool)}
-              </View>
-              <Text style={styles.toolName}>{tool.name}</Text>
-            </TouchableOpacity>
-          ))}
+      <View
+        style={[
+          styles.sidebar,
+          isDarkMode ? styles.sidebarDark : styles.sidebarLight,
+        ]}
+      >
+        {/* Fixed tools */}
+        <View style={styles.section}>
+          {fixedTools.map(renderToolButton)}
         </View>
-        <View style={styles.divider} />
+
+        <View style={styles.sectionDivider} />
 
         {/* Scrollable tools */}
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.toolsList}
+          contentContainerStyle={styles.scrollContent}
         >
-          {scrollableTools.map((tool) => (
-            <TouchableOpacity
-              key={tool.id}
-              style={[
-                styles.toolItem,
-                selectedTool === tool.id && styles.toolItemActive,
-              ]}
-              onPress={() => handleToolPress(tool.id, tool.category)}
-            >
-              <View style={[
-                styles.iconContainer,
-                selectedTool === tool.id && styles.iconContainerActive,
-              ]}>
-                {renderIcon(tool)}
-              </View>
-              <Text style={styles.toolName}>
-                {tool.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {scrollableTools.map(renderToolButton)}
         </ScrollView>
       </View>
+
       <ColorPickerModal
         visible={showColorPicker}
         onClose={handleColorPickerClose}
@@ -226,65 +212,83 @@ const styles = StyleSheet.create({
   sidebar: {
     position: 'absolute',
     right: 0,
-    top: '20%',
-    bottom: '5%',
-    width: 70,
-    borderTopLeftRadius: 35,
-    borderBottomLeftRadius: 35,
+    top: '15%',
+    bottom: '18%',
+    width: 82,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderTopLeftRadius: 26,
+    borderBottomLeftRadius: 26,
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
+    backgroundColor: 'transparent',
     zIndex: 99,
     overflow: 'hidden',
-    shadowColor: '#000',
+    shadowColor: '#000000ff',
     shadowOffset: { width: -4, height: 0 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
     elevation: 10,
+    opacity: 1,
   },
   sidebarLight: {
-    backgroundColor: 'rgba(30, 30, 30, 0.95)',
+    backgroundColor: '#101012',
   },
   sidebarDark: {
-    backgroundColor: 'rgba(30, 30, 30, 0.95)',
+    // backgroundColor: '#575250',
+    backgroundColor: 'blur(10)'
   },
-  fixedToolsContainer: {
-    paddingVertical: 16,
-    alignItems: 'center',
-    gap: 16,
+
+  section: {
+    gap: 10,
+    alignItems: 'stretch',
   },
-  divider: {
+  sectionDivider: {
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    marginHorizontal: 12,
-    marginVertical: 8,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    marginVertical: 10,
   },
-  toolsList: {
-    paddingVertical: 16,
-    alignItems: 'center',
-    gap: 16,
+  scrollContent: {
+    paddingBottom: 10,
+    gap: 10,
   },
-  toolItem: {
+
+  // Each tool card
+  toolButton: {
+    width: '100%',
+    borderRadius: 18,
+    backgroundColor: '#2d2d2d',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  toolButtonActive: {
+    backgroundColor: 'rgba(26,115,232,0.9)',
+  },
+  toolInnerRow: {
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 60,
+    gap: 4,
   },
-  iconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+
+  iconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  iconContainerActive: {
-    backgroundColor: '#fff',
-  },
-  toolItemActive: {},
+
   toolName: {
     fontSize: 10,
-    color: '#ccc',
-    marginTop: 4,
+    color: '#f5f5f5',
     textAlign: 'center',
-    fontWeight: '500'
+    maxWidth: 56,
+  },
+  toolNameActive: {
+    color: '#ffffff',
+    fontWeight: '600',
   },
 });

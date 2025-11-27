@@ -46,6 +46,8 @@ import { AspectRatioService } from '../../services/AspectRatioService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 import TextOverlay, { TextElement } from './TextOverlay';
+import GestureCoordinator from './GestureCoordinator';
+
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
   const { sessionKey, sessionId } = useSession();
@@ -112,7 +114,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle } = useDoodle();
-
+  const [isDragDropActive, setIsDragDropActive] = useState(false);
   // Doodle context
   const {
     originalImage,
@@ -1103,8 +1105,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   // Drag-drop is ALWAYS enabled when an image exists
   // Drag-drop should be DISABLED when drawing/sketching
   const isDragDropEnabled = !!shownImage &&
-    !!actualWidth &&
-    !!actualHeight &&
     selectedTool !== 'sketch_to_image' &&
     selectedTool !== 'draw' &&
     selectedTool !== 'erase' &&
@@ -1170,10 +1170,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       </View>
 
-      {/* Canvas Container */}
       <View style={styles.canvasContainer}>
         {shownImage ? (
           showComparisonSlider && previousImage ? (
+            // Comparison slider mode - KEEP THIS AS IS, IT HAS ITS OWN PANRESPONDER
             <View style={{ position: 'relative' }}>
               <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
                 <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
@@ -1252,21 +1252,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </View>
             </View>
           ) : (
-            <ZoomableCanvasView
-              width={canvasDimensions.width}
-              height={canvasDimensions.height}
-            >
-              {isDragDropEnabled ? (
-                <DragDropSegmentation
-                  imageUri={shownImage}
-                  canvasWidth={canvasDimensions.width}
-                  canvasHeight={canvasDimensions.height}
-                  imageWidth={actualWidth!}
-                  imageHeight={actualHeight!}
-                  onComposeComplete={handleDragDropComplete}
-                  enabled={isDragDropEnabled && !loading}
-                />
-              ) : (
+            // Normal mode - SPLIT into two paths based on tool active
+            isDrawingEnabled || isTextToolActive ? (
+              // PATH 1: Drawing/Text mode - NO GestureCoordinator
+              <View style={{ position: 'relative' }}>
                 <ViewShot
                   ref={canvasRef}
                   options={{ format: 'png', quality: 1.0 }}
@@ -1298,20 +1287,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     ) : null
                   )}
 
-                  {/* Render DragDrop ONLY when NOT drawing and NOT using text tool */}
-                  {!isDrawingEnabled && !isTextToolActive && isDragDropEnabled && (
-                    <DragDropSegmentation
-                      imageUri={shownImage}
-                      canvasWidth={canvasDimensions.width}
-                      canvasHeight={canvasDimensions.height}
-                      imageWidth={actualWidth!}
-                      imageHeight={actualHeight!}
-                      onComposeComplete={handleDragDropComplete}
-                      enabled={isDragDropEnabled && !loading}
-                    />
-                  )}
-
-                  {/* Render DrawingCanvas when drawing is enabled */}
+                  {/* DrawingCanvas */}
                   {shownImage && isDrawingEnabled && (
                     <DrawingCanvas
                       baseImageUri={shownImage}
@@ -1326,7 +1302,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     />
                   )}
 
-                  {/* ADD THIS: Render TextOverlay when text tool is active - MUST be last to be on top */}
+                  {/* TextOverlay */}
                   {shownImage && isTextToolActive && (
                     <TextOverlay
                       enabled={isTextToolActive && !loading}
@@ -1338,12 +1314,69 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   )}
                 </ViewShot>
 
+                {/* Zoom indicator for drawing mode */}
+                <View style={{
+                  position: 'absolute',
+                  bottom: 10,
+                  left: 20,
+                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 16,
+                  zIndex: 100,
+                }}>
+                  <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
+                </View>
+              </View>
+            ) : (
+              // PATH 2: Zoom/Drag-drop mode - WITH GestureCoordinator
+              <GestureCoordinator
+                imageUri={shownImage}
+                canvasWidth={canvasDimensions.width}
+                canvasHeight={canvasDimensions.height}
+                imageWidth={actualWidth || canvasDimensions.width}
+                imageHeight={actualHeight || canvasDimensions.height}
+                onComposeComplete={(newImageUri: any) => {
+                  handleDragDropComplete(newImageUri);
+                }}
+                enabled={isDragDropEnabled && !loading}
+              >
+                <ViewShot
+                  ref={canvasRef}
+                  options={{ format: 'png', quality: 1.0 }}
+                  style={{ width: canvasDimensions.width, height: canvasDimensions.height }}
+                >
+                  <Image
+                    key={shownImage}
+                    source={{ uri: shownImage }}
+                    style={[styles.referenceImage, {
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height
+                    }]}
+                    resizeMode="contain"
+                  />
 
-
-              )}
-            </ZoomableCanvasView>
+                  {/* Render layers */}
+                  {layers.map((layer, index) =>
+                    layer.visible ? (
+                      <Image
+                        key={layer.id}
+                        source={{ uri: layer.uri }}
+                        style={[styles.layerImage, {
+                          width: canvasDimensions.width,
+                          height: canvasDimensions.height,
+                          zIndex: index + 1
+                        }]}
+                        resizeMode="contain"
+                      />
+                    ) : null
+                  )}
+                </ViewShot>
+              </GestureCoordinator>
+            )
           )
         ) : (
+          // No image loaded
           <View style={{ position: 'relative' }}>
             <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
               <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text>
@@ -1364,6 +1397,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
         )}
 
+        {/* Loading overlay */}
         {loading && (
           <View style={{
             ...StyleSheet.absoluteFillObject,
@@ -1377,6 +1411,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
         )}
 
+        {/* Layer controls */}
         {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && (
           <View style={styles.floatingLayerControls}>
             <TouchableOpacity
@@ -1445,74 +1480,77 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
 
           <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
-            <TouchableOpacity
-              style={[
-                styles.micButton,
-                isListening && {
-                  backgroundColor: '#e84545',
-                  borderRadius: 20,
-                  padding: 8
-                }
-              ]}
-              onPress={handleMicPress}
-              disabled={loading}
-            >
-              <MaterialIcons
-                name={isListening ? "mic" : "mic-none"}
-                size={24}
-                color="#ffffff"
-              />
-            </TouchableOpacity>
-            {voiceError && (
-              <Text style={[styles.errorText, { color: '#ff9800' }]}>
-                🎤 {voiceError}
-              </Text>
-            )}
+            <View style={styles.inputBarWrapperInnerDivider}>
 
-            <TouchableOpacity
-              style={[
-                styles.uploadButton,
-                referenceImageForStyle && { backgroundColor: '#1a73e8', borderRadius: 12, padding: 6 }
-              ]}
-              onPress={handlePickReferenceImage}
-              disabled={loading}
-            >
-              <MaterialIcons
-                name="photo-library"
-                size={24}
-                color={referenceImageForStyle ? '#ffffff' : '#ffffff'}
-              />
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.uploadButton,
+                  referenceImageForStyle && { backgroundColor: '#1a73e8', borderRadius: 12, padding: 6 }
+                ]}
+                onPress={handlePickReferenceImage}
+                disabled={loading}
+              >
+                <MaterialIcons
+                  name="add"
+                  size={24}
+                  color={referenceImageForStyle ? '#ffffff' : '#ffffff'}
+                />
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.inputBar}
-              activeOpacity={1}
-              onPress={() => setShowPromptModal(true)}
-              disabled={loading}
-            >
-              <Text style={{ color: '#888', fontSize: 15 }}>
-                {loading ? 'Processing...' :
-                  currentDrawingPaths.length > 0 ? `Send doodle` :
-                    (promptText.length > 0 ? promptText : (referenceImageForStyle ? 'Reference selected' : 'Ask Photoshop'))}
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.micButton,
+                  isListening && {
+                    backgroundColor: '#e84545',
+                    borderRadius: 20,
+                    padding: 8
+                  }
+                ]}
+                onPress={handleMicPress}
+                disabled={loading}
+              >
+                <MaterialIcons
+                  name={isListening ? "mic" : "mic-none"}
+                  size={24}
+                  color="#ffffff"
+                />
+              </TouchableOpacity>
+              {voiceError && (
+                <Text style={[styles.errorText, { color: '#ff9800' }]}>
+                  🎤 {voiceError}
+                </Text>
+              )}
 
-            <TouchableOpacity
-              style={[
-                styles.sendButton,
-                (canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) ? styles.sendButtonActive : null
-              ]}
-              onPress={() => {
-                if (currentDrawingPaths.length > 0) {
-                  handleSend();
-                } else {
-                  setShowPromptModal(true);
-                }
-              }}
-              disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
-            >
-              <MaterialIcons name="send" size={20} color="#ffffff" />
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.inputBar}
+                activeOpacity={1}
+                onPress={() => setShowPromptModal(true)}
+                disabled={loading}
+              >
+                <Text style={{ color: '#888', fontSize: 15 }}>
+                  {loading ? 'Processing...' :
+                    currentDrawingPaths.length > 0 ? `Send doodle` :
+                      (promptText.length > 0 ? promptText : (referenceImageForStyle ? 'Reference selected' : 'Ask Photoshop'))}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.sendButton,
+                  (canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) ? styles.sendButtonActive : null
+                ]}
+                onPress={() => {
+                  if (currentDrawingPaths.length > 0) {
+                    handleSend();
+                  } else {
+                    setShowPromptModal(true);
+                  }
+                }}
+                disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
+              >
+                <MaterialIcons name="send" size={20} color="#ffffff" />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       )}
@@ -1802,11 +1840,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 5,
+    marginRight: 2,
+    marginLeft: 2,
+    marginTop: 8,
+    // paddingVertical: 2,
     backgroundColor: '#1a1a1a',
     borderBottomWidth: 1,
     borderBottomColor: '#333',
+    borderRadius: 50
   },
   iconButton: {
     padding: 8,
@@ -1870,7 +1912,7 @@ const styles = StyleSheet.create({
   },
   floatingLayerControls: {
     position: 'absolute',
-    bottom: 180,
+    bottom: 160,
     right: 16,
     flexDirection: 'column',
     gap: 12,
@@ -1925,7 +1967,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   bottomBar: {
-    backgroundColor: '#19191b',
+    backgroundColor: '#000000ff',
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     paddingBottom: 8,
@@ -1951,15 +1993,15 @@ const styles = StyleSheet.create({
     right: 0,
     top: '45%',
     transform: [{ translateY: -160 }],
-    width: 40,
-    height: 40,
-    borderTopLeftRadius: 20,
-    borderBottomLeftRadius: 20,
+    width: 30,
+    height: 50,
+    borderTopLeftRadius: 12,
+    borderBottomLeftRadius: 12,
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
-    backgroundColor: 'rgba(40, 40, 40, 0.95)',
+    backgroundColor: '#1a1a1a',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderColor: '#303030',
     borderRightWidth: 0,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1969,12 +2011,14 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 8,
     zIndex: 100,
+    borderRightColor: 'transparent',
   },
   aiSidebarToggleOpen: {
-    right: 70,
+    right: 82,
     borderRightWidth: 1,
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
+    backgroundColor: 'transparent',
   },
   inputBarWrapper: {
     flexDirection: 'row',
@@ -1983,10 +2027,21 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginHorizontal: 8,
     gap: 8,
-    backgroundColor: '#232325',
-    borderRadius: 24,
+    backgroundColor: '#1a1a1a',
+    borderTopRightRadius: 24,
+    borderTopLeftRadius: 24,
     marginBottom: 8,
     marginTop: 4,
+  },
+  inputBarWrapperInnerDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    backgroundColor: '#2d2d2d',
+    borderRadius: 24,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   inputBar: {
     flex: 1,
@@ -1994,7 +2049,7 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 8,
     borderRadius: 18,
-    backgroundColor: '#232325',
+    backgroundColor: '#2d2d2d6a',
   },
   micButton: {
     padding: 4,
@@ -2006,7 +2061,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#666',
+    backgroundColor: '#2d2d2d6a',
     justifyContent: 'center',
     alignItems: 'center',
   },

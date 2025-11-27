@@ -37,9 +37,8 @@ interface DragDropSegmentationProps {
 
 const SEGMENT_API = 'https://keshavsharan1234--sam3-fastapi-fastapi-app.modal.run/segment';
 const COMPOSE_API = 'https://vjsreekar--drag-drop-simple-fastapi-app.modal.run/compose';
-const LONG_PRESS_DURATION = 2500;
+const LONG_PRESS_DURATION = 2500; // 2.5 seconds as requested
 
-// Convert canvas coords to actual image pixels (handles resizeMode="contain")
 const toActualCoords = (
   tapX: number,
   tapY: number,
@@ -103,21 +102,19 @@ export default function DragDropSegmentation({
   onComposeComplete,
   enabled,
 }: DragDropSegmentationProps) {
-  // Main states
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [sourceCoords, setSourceCoords] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [showHint, setShowHint] = useState(true); // Show hint initially
 
-  // Refs - use refs for immediate access without waiting for state updates
   const position = useRef(new Animated.ValueXY()).current;
   const initialTouch = useRef<{ x: number; y: number } | null>(null);
   const longPressTimer = useRef<number | null>(null);
-  const isDraggingRef = useRef(false); // ✅ Track drag state immediately without waiting for React state
-  const segmentedObjectRef = useRef<string | null>(null); // ✅ Track segmented object immediately
-  const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null); // ✅ Track source coords immediately
+  const isDraggingRef = useRef(false);
+  const segmentedObjectRef = useRef<string | null>(null);
+  const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Segment object at tap point
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
     try {
       console.log('🎯 Segmenting at:', tapX, tapY);
@@ -157,7 +154,6 @@ export default function DragDropSegmentation({
     }
   };
 
-  // Compose object at new position
   const composeObject = async (
     sourceX: number,
     sourceY: number,
@@ -166,9 +162,6 @@ export default function DragDropSegmentation({
   ) => {
     try {
       console.log('🔄 Composing...');
-      console.log('  Source:', sourceX, sourceY);
-      console.log('  Target:', targetX, targetY);
-
       setComposing(true);
 
       const image_base64 = await uriToBase64(imageUri);
@@ -202,7 +195,7 @@ export default function DragDropSegmentation({
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => enabled && !composing,
-      onMoveShouldSetPanResponder: () => enabled && !composing,
+      onMoveShouldSetPanResponder: () => enabled && !composing && isDraggingRef.current,
 
       onPanResponderGrant: (evt) => {
         if (!enabled || composing) return;
@@ -212,11 +205,14 @@ export default function DragDropSegmentation({
 
         initialTouch.current = { x: locationX, y: locationY };
 
-        // Start long press timer
+        // Hide hint when user starts touching
+        setShowHint(false);
+
+        // Start long press timer (2.5 seconds)
         longPressTimer.current = setTimeout(async () => {
           if (!initialTouch.current) return;
 
-          console.log('⏱️ Long press completed, segmenting...');
+          console.log('⏱️ 2.5 second long press completed, segmenting...');
 
           const extractedUri = await segmentObject(
             initialTouch.current.x,
@@ -224,21 +220,22 @@ export default function DragDropSegmentation({
           );
 
           if (extractedUri) {
-            console.log('✅ Segmentation done, enabling drag');
+            console.log('✅ Segmentation done, drag-drop ACTIVATED');
             
-            // ✅ Store in REFS first for immediate access
+            // Store in refs first for immediate access
             segmentedObjectRef.current = extractedUri;
             sourceCoordsRef.current = { x: initialTouch.current.x, y: initialTouch.current.y };
             isDraggingRef.current = true;
             
-            // Then update state for UI
+            // Update state for UI
             setSegmentedObject(extractedUri);
             setSourceCoords({ x: initialTouch.current.x, y: initialTouch.current.y });
             setIsDragging(true);
             
-            console.log('🎯 isDraggingRef set to TRUE');
-            console.log('🎯 segmentedObjectRef set:', !!segmentedObjectRef.current);
-            console.log('🎯 sourceCoordsRef set:', !!sourceCoordsRef.current);
+            console.log('🎯 Drag-drop mode ACTIVE - user can now drag');
+          } else {
+            console.log('❌ Segmentation failed, resetting');
+            initialTouch.current = null;
           }
         }, LONG_PRESS_DURATION) as unknown as number;
       },
@@ -254,8 +251,8 @@ export default function DragDropSegmentation({
         { 
           useNativeDriver: false,
           listener: (evt) => {
-            if (isDragging) {
-              console.log('🖐️ Dragging...');
+            if (isDraggingRef.current) {
+              console.log('🖐️ Dragging object...');
             }
           }
         }
@@ -263,9 +260,6 @@ export default function DragDropSegmentation({
 
       onPanResponderRelease: async (evt) => {
         console.log('👇 Touch released');
-        console.log('🎯 isDraggingRef:', isDraggingRef.current);
-        console.log('🎯 segmentedObjectRef:', !!segmentedObjectRef.current);
-        console.log('🎯 sourceCoordsRef:', !!sourceCoordsRef.current);
 
         // Clear timer first
         if (longPressTimer.current) {
@@ -273,9 +267,9 @@ export default function DragDropSegmentation({
           longPressTimer.current = null;
         }
 
-        // ✅ Use REFS for immediate check (refs are always up-to-date)
+        // Check if we were actually dragging
         if (!isDraggingRef.current || !sourceCoordsRef.current || !segmentedObjectRef.current) {
-          console.log('⚠️ Not dragging, reset');
+          console.log('⚠️ Not in drag mode, reset (user released before 2.5s)');
           initialTouch.current = null;
           isDraggingRef.current = false;
           segmentedObjectRef.current = null;
@@ -284,17 +278,17 @@ export default function DragDropSegmentation({
           setSegmentedObject(null);
           setSourceCoords(null);
           position.setValue({ x: 0, y: 0 });
+          setShowHint(true); // Show hint again
           return;
         }
 
-        // ✅ Capture from REFS before resetting
+        // Capture from refs before resetting
         const capturedSource = sourceCoordsRef.current;
         const capturedObject = segmentedObjectRef.current;
         
-        console.log('📍 Captured source:', capturedSource);
-        console.log('📍 Captured object exists:', !!capturedObject);
+        console.log('📍 Composing at release position');
         
-        // ✅ IMMEDIATELY reset ALL state (both refs and React state)
+        // Reset state immediately
         isDraggingRef.current = false;
         segmentedObjectRef.current = null;
         sourceCoordsRef.current = null;
@@ -305,7 +299,6 @@ export default function DragDropSegmentation({
         initialTouch.current = null;
 
         const { locationX, locationY } = evt.nativeEvent;
-        console.log('📍 Released at:', locationX, locationY);
 
         // Convert to actual image coordinates
         const actualSource = toActualCoords(
@@ -327,9 +320,6 @@ export default function DragDropSegmentation({
         );
 
         if (actualSource && actualTarget) {
-          console.log('🔄 Calling compose API...');
-          console.log('  actualSource:', actualSource);
-          console.log('  actualTarget:', actualTarget);
           await composeObject(
             actualSource.x,
             actualSource.y,
@@ -341,7 +331,7 @@ export default function DragDropSegmentation({
           onComposeComplete(imageUri);
         }
 
-        console.log('✅ Release handler complete');
+        setShowHint(true); // Show hint again after composition
       },
 
       onPanResponderTerminate: () => {
@@ -350,16 +340,15 @@ export default function DragDropSegmentation({
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
         }
-        // Reset ALL refs
         isDraggingRef.current = false;
         segmentedObjectRef.current = null;
         sourceCoordsRef.current = null;
-        // Reset state
         setIsDragging(false);
         setSegmentedObject(null);
         setSourceCoords(null);
         position.setValue({ x: 0, y: 0 });
         initialTouch.current = null;
+        setShowHint(true);
       },
     })
   ).current;
@@ -401,7 +390,25 @@ export default function DragDropSegmentation({
         )}
       </View>
 
-      {/* Composing overlay - ONLY shown during composition */}
+      {/* Hint overlay - shown when not dragging and not composing */}
+      {showHint && !isDragging && !composing && (
+        <View style={styles.hintOverlay} pointerEvents="none">
+          <View style={styles.hintBox}>
+            <Text style={styles.hintText}>Hold for 2.5s to activate drag & drop</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Active indicator - shown when dragging */}
+      {isDragging && !composing && (
+        <View style={styles.activeOverlay} pointerEvents="none">
+          <View style={styles.activeBox}>
+            <Text style={styles.activeText}>Drag & Drop Active - Release to place</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Composing overlay */}
       {composing && (
         <View style={styles.loadingOverlay} pointerEvents="none">
           <ActivityIndicator size="large" color="#1a73e8" />
@@ -434,6 +441,47 @@ const styles = StyleSheet.create({
   objectImage: {
     width: '100%',
     height: '100%',
+  },
+  hintOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingTop: 20,
+    zIndex: 5,
+  },
+  hintBox: {
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  hintText: {
+    color: '#ffffff',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  activeOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingTop: 20,
+    zIndex: 5,
+  },
+  activeBox: {
+    backgroundColor: 'rgba(26, 115, 232, 0.9)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  activeText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
