@@ -1,12 +1,13 @@
+// ManualToolbar.tsx
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  useColorScheme, Modal, TouchableWithoutFeedback
+  useColorScheme
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
+import CropModal from './Manual Editor Tools/CropModal';
 
-// Tool definitions
 const tools = [
   { id: 'move', name: 'Move', icon: 'open-with' },
   { id: 'select', name: 'Select', icon: 'check-box-outline-blank' },
@@ -31,6 +32,10 @@ interface ManualToolbarProps {
   onAIToolsPress: () => void;
   selectedTool?: string;
   onToolSelect?: (toolId: string, settings: any) => void;
+  // NEW: canvas size + crop callback
+  canvasWidth: number;
+  canvasHeight: number;
+  onCropApply: (crop: { left: number; top: number; right: number; bottom: number }) => void;
 }
 
 export default function ManualToolbar({
@@ -39,6 +44,9 @@ export default function ManualToolbar({
   onAIToolsPress,
   selectedTool: externalSelectedTool,
   onToolSelect,
+  canvasWidth,
+  canvasHeight,
+  onCropApply,
 }: ManualToolbarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -46,23 +54,28 @@ export default function ManualToolbar({
   const [selectedTool, setSelectedTool] = useState<string>('brush');
   const [showToolOptions, setShowToolOptions] = useState(false);
 
-  // Tool-specific settings
   const [brushSize, setBrushSize] = useState(25);
   const [brushOpacity, setBrushOpacity] = useState(100);
   const [eraserSize, setEraserSize] = useState(25);
   const [blurIntensity, setBlurIntensity] = useState(50);
   const [textSize, setTextSize] = useState(16);
 
+  const [cropVisible, setCropVisible] = useState(false);
+
   const currentTool = externalSelectedTool || selectedTool;
 
   const handleToolSelect = (toolId: string) => {
     setSelectedTool(toolId);
 
-    // Show options for specific tools
+    // open crop modal
+    if (toolId === 'crop') {
+      setShowToolOptions(false);
+      setCropVisible(true);
+    }
+
     const toolsWithOptions = ['brush', 'eraser', 'blur', 'text', 'clone'];
     setShowToolOptions(toolsWithOptions.includes(toolId));
 
-    // Notify parent with current settings
     if (onToolSelect) {
       const settings = getToolSettings(toolId);
       onToolSelect(toolId, settings);
@@ -115,8 +128,9 @@ export default function ManualToolbar({
                 maximumValue={100}
                 value={brushSize}
                 onValueChange={(val) => {
-                  setBrushSize(Math.round(val));
-                  if (onToolSelect) onToolSelect('brush', { size: Math.round(val), opacity: brushOpacity });
+                  const v = Math.round(val);
+                  setBrushSize(v);
+                  if (onToolSelect) onToolSelect('brush', { size: v, opacity: brushOpacity });
                 }}
                 minimumTrackTintColor="#1a73e8"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
@@ -135,8 +149,9 @@ export default function ManualToolbar({
                 maximumValue={100}
                 value={brushOpacity}
                 onValueChange={(val) => {
-                  setBrushOpacity(Math.round(val));
-                  if (onToolSelect) onToolSelect('brush', { size: brushSize, opacity: Math.round(val) });
+                  const v = Math.round(val);
+                  setBrushOpacity(v);
+                  if (onToolSelect) onToolSelect('brush', { size: brushSize, opacity: v });
                 }}
                 minimumTrackTintColor="#1a73e8"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
@@ -169,8 +184,9 @@ export default function ManualToolbar({
                 maximumValue={100}
                 value={eraserSize}
                 onValueChange={(val) => {
-                  setEraserSize(Math.round(val));
-                  if (onToolSelect) onToolSelect('eraser', { size: Math.round(val) });
+                  const v = Math.round(val);
+                  setEraserSize(v);
+                  if (onToolSelect) onToolSelect('eraser', { size: v });
                 }}
                 minimumTrackTintColor="#1a73e8"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
@@ -207,8 +223,9 @@ export default function ManualToolbar({
                 maximumValue={100}
                 value={blurIntensity}
                 onValueChange={(val) => {
-                  setBlurIntensity(Math.round(val));
-                  if (onToolSelect) onToolSelect('blur', { intensity: Math.round(val) });
+                  const v = Math.round(val);
+                  setBlurIntensity(v);
+                  if (onToolSelect) onToolSelect('blur', { intensity: v });
                 }}
                 minimumTrackTintColor="#1a73e8"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
@@ -241,8 +258,9 @@ export default function ManualToolbar({
                 maximumValue={72}
                 value={textSize}
                 onValueChange={(val) => {
-                  setTextSize(Math.round(val));
-                  if (onToolSelect) onToolSelect('text', { size: Math.round(val) });
+                  const v = Math.round(val);
+                  setTextSize(v);
+                  if (onToolSelect) onToolSelect('text', { size: v });
                 }}
                 minimumTrackTintColor="#1a73e8"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
@@ -276,14 +294,12 @@ export default function ManualToolbar({
 
   return (
     <View style={[styles.container, isDarkMode ? styles.containerDark : styles.containerLight]}>
-      {/* Tool Options Panel */}
       {showToolOptions && (
         <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
           {renderToolOptions()}
         </View>
       )}
 
-      {/* Tools Scroll Row */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -316,7 +332,6 @@ export default function ManualToolbar({
         ))}
       </ScrollView>
 
-      {/* Bottom Tools Row */}
       <View style={[
         styles.bottomToolsRow,
         isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
@@ -339,6 +354,18 @@ export default function ManualToolbar({
           </TouchableOpacity>
         ))}
       </View>
+
+      {/* Crop modal */}
+      <CropModal
+        visible={cropVisible}
+        onClose={() => setCropVisible(false)}
+        onApplyCrop={(crop) => {
+          onCropApply(crop);
+          setCropVisible(false);
+        }}
+        canvasWidth={canvasWidth}
+        canvasHeight={canvasHeight}
+      />
     </View>
   );
 }

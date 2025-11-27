@@ -3,7 +3,6 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { View, StyleSheet } from 'react-native';
-
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { CanvasProvider } from '../contexts/CanvasContext';
 import { EditorProvider } from '../contexts/EditorContext';
