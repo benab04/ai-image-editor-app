@@ -106,16 +106,26 @@ export default function ManualEditorScreen() {
           </TouchableOpacity>
         </View>
       </View>
-
+      
       {/* Canvas Area */}
       <View style={styles.canvasContainer}>
-        {hasImage
-          ? (<Image source={{ uri: imageUri }} style={[styles.referenceImage, { width: canvasDimensions.width, height: canvasDimensions.height }]} resizeMode="contain" />)
-          : (<View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]} />)
-        }
-        <View style={styles.zoomIndicator}>
-          <Text style={styles.zoomText}>100%</Text>
-        </View>
+        {hasImage ? (
+          <Image
+            source={{ uri: imageUri }}
+            style={[
+              styles.referenceImage,
+              { width: canvasDimensions.width, height: canvasDimensions.height }
+            ]}
+            resizeMode="contain"
+          />
+        ) : (
+          <View
+            style={[
+              styles.canvas,
+              { width: canvasDimensions.width, height: canvasDimensions.height }
+            ]}
+          />
+        )}
       </View>
 
       {/* Tool options panel */}
@@ -218,7 +228,7 @@ export default function ManualEditorScreen() {
           <TouchableOpacity
             key={tool.id}
             style={styles.bottomTool}
-            onPress={() => {}}
+            onPress={() => { }}
             activeOpacity={0.7}
           >
             <MaterialIcons
@@ -279,6 +289,7 @@ export default function ManualEditorScreen() {
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   container: {},
   containerLight: {

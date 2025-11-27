@@ -8,10 +8,10 @@ import { CameraFlowProvider } from '@/contexts/CameraFlowContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { CanvasProvider } from '../contexts/CanvasContext';
-import { DoodleProvider } from '../contexts/DoodleContext';
+import { ImageProvider } from '@/contexts/ImageContext';
 import { EditorProvider } from '../contexts/EditorContext';
+import { DoodleProvider } from '../contexts/DoodleContext';
 import { SessionProvider } from '../contexts/SessionContext';
-
 export const unstable_settings = {
   anchor: '(tabs)',
 };
@@ -27,21 +27,23 @@ export default function RootLayout() {
             <EditorProvider>
               <CameraFlowProvider>
                 <DoodleProvider>
-                  <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-                    <Stack
-                      screenOptions={{
-                        animation: 'slide_from_right',
-                        animationDuration: 200,
-                        contentStyle: { backgroundColor: '#000000' },
-                      }}
-                    >
-                      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                      <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
-                      <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
-                      <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-                    </Stack>
-                    <StatusBar style="light" backgroundColor="#000000" />
-                  </ThemeProvider>
+                  <ImageProvider>
+                    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+                      <Stack
+                        screenOptions={{
+                          animation: 'slide_from_right',
+                          animationDuration: 200,
+                          contentStyle: { backgroundColor: '#000000' },
+                        }}
+                      >
+                        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                        <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
+                        <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
+                        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+                      </Stack>
+                      <StatusBar style="light" backgroundColor="#000000" />
+                    </ThemeProvider>
+                  </ImageProvider>
                 </DoodleProvider>
               </CameraFlowProvider>
             </EditorProvider>

@@ -19,6 +19,10 @@ interface DoodleContextType {
   canRedoDoodle: boolean;
   getCurrentPaths: () => PathData[];
   clearAllDoodle: () => void;
+  
+  // New: For capturing composite image when switching modes
+  capturedCompositeImage: string | null;
+  setCapturedCompositeImage: (image: string | null) => void;
 }
 
 const DoodleContext = createContext<DoodleContextType | undefined>(undefined);
@@ -27,19 +31,18 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
   const [originalImage, setOriginalImage] = useState<string | null>(null);
   const [doodleHistory, setDoodleHistory] = useState<DoodleHistoryItem[]>([]);
   const [currentDoodleIndex, setCurrentDoodleIndex] = useState(-1);
+  const [capturedCompositeImage, setCapturedCompositeImage] = useState<string | null>(null);
 
   const addDoodle = (paths: PathData[]) => {
     console.log('💾 Adding doodle to history. Paths:', paths.length, 'Current index:', currentDoodleIndex);
-    
     const newDoodle: DoodleHistoryItem = {
       paths: [...paths],
       timestamp: Date.now()
     };
-
+    
     // Remove any future history when adding new doodle
     const newHistory = doodleHistory.slice(0, currentDoodleIndex + 1);
     newHistory.push(newDoodle);
-    
     console.log('💾 New history length:', newHistory.length);
     
     setDoodleHistory(newHistory);
@@ -48,29 +51,25 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
 
   const undoDoodle = (): PathData[] | null => {
     console.log('🔙 Undo - Current index:', currentDoodleIndex, 'History length:', doodleHistory.length);
-    
     if (currentDoodleIndex <= 0 || doodleHistory.length === 0) {
       console.log('🔙 Cannot undo - at first doodle or no history');
       return null;
     }
-
+    
     const newIndex = currentDoodleIndex - 1;
     setCurrentDoodleIndex(newIndex);
     console.log('🔙 New index:', newIndex);
-    
     return doodleHistory[newIndex].paths;
   };
 
   const redoDoodle = (): PathData[] | null => {
     console.log('🔜 Redo - Current index:', currentDoodleIndex, 'History length:', doodleHistory.length);
-    
     if (currentDoodleIndex < doodleHistory.length - 1) {
       const newIndex = currentDoodleIndex + 1;
       setCurrentDoodleIndex(newIndex);
       console.log('🔜 New index:', newIndex);
       return doodleHistory[newIndex].paths;
     }
-    
     console.log('🔜 No future history to redo');
     return null;
   };
@@ -86,6 +85,7 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
     setOriginalImage(null);
     setDoodleHistory([]);
     setCurrentDoodleIndex(-1);
+    setCapturedCompositeImage(null);
   };
 
   const getCurrentPaths = (): PathData[] => {
@@ -114,7 +114,9 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
         canUndoDoodle,
         canRedoDoodle,
         getCurrentPaths,
-        clearAllDoodle
+        clearAllDoodle,
+        capturedCompositeImage,
+        setCapturedCompositeImage
       }}
     >
       {children}

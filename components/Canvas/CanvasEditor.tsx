@@ -25,10 +25,11 @@ import ViewShot from 'react-native-view-shot';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useDoodle } from '../../contexts/DoodleContext';
+import { useImage } from '../../contexts/ImageContext';
+import { StyleTransferByTextandImageService, ChatMessage } from '../../services/StyleTransferByTextandImageService';
 import { useEditor } from '../../contexts/EditorContext';
 import { useSession } from '../../contexts/SessionContext';
 import { DoodleService } from '../../services/DoodleService';
-import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
@@ -36,6 +37,12 @@ import DrawingCanvas, { PathData } from './DrawingCanvas';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
 import SmartSuggestions from './SmartSuggestions';
+import ZoomableCanvasView from './ZoomableCanvas';
+import { ComposeService } from '../../services/Composeservice';
+import AdjustmentSliderModal from './AdjustmentSliderModal';
+import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
+import DragDropSegmentation from './DragDropSegmentation';
+import { AspectRatioService } from '../../services/AspectRatioService';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -84,6 +91,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const insets = useSafeAreaInsets();
   const { cameraImage, setCameraImage } = useCameraFlow();
   const { clear } = useLocalSearchParams<{ clear?: string }>();
+  const { sharedImage, setSharedImage } = useImage();
 
   const {
     editorMode,
@@ -114,11 +122,236 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     canRedoDoodle,
     getCurrentPaths,
     doodleHistory,
-    currentDoodleIndex
+    currentDoodleIndex,
+    capturedCompositeImage,
+    setCapturedCompositeImage
   } = useDoodle();
 
   const canUndo = canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
   const canRedo = hasRedoAvailable || canRedoDoodle;
+
+  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
+  const [currentAdjustmentType, setCurrentAdjustmentType] = useState<
+    'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur' | null
+  >(null);
+  const [adjustmentLoading, setAdjustmentLoading] = useState(false);
+  const [originalImageBeforeAdjustment, setOriginalImageBeforeAdjustment] = useState<string | null>(null);
+
+  const handleAdjustmentSelect = (
+    adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur'
+  ) => {
+    console.log('🎨 Adjustment selected:', adjustmentType);
+
+    if (currentImage) {
+      setOriginalImageBeforeAdjustment(currentImage);
+    }
+
+    setCurrentAdjustmentType(adjustmentType);
+    setShowAdjustmentModal(true);
+    setShowAISidebar(false);
+  };
+
+  const handleAdjustImage = async (strength: number) => {
+    if (!originalImageBeforeAdjustment || !currentAdjustmentType) {
+      console.warn('⚠️ No original image or adjustment type');
+      return;
+    }
+
+    setAdjustmentLoading(true);
+
+    try {
+      console.log(`🎨 Adjusting ${currentAdjustmentType} to ${strength}`);
+
+      const result = await ImageAdjustmentService.applyAdjustment(
+        originalImageBeforeAdjustment,
+        currentAdjustmentType,
+        strength
+      );
+
+      if (result.success && result.imageUri) {
+        setCurrentImage(result.imageUri);
+      } else if (result.errorMessage) {
+        console.warn('⚠️', result.errorMessage);
+      }
+    } catch (error: any) {
+      console.error('❌ Error adjusting:', error);
+    }
+
+    setAdjustmentLoading(false);
+  };
+
+  const handleAspectRatioChange = async (label: string, size: string) => {
+    console.log('📐 Changing aspect ratio to:', label, size);
+
+    if (!currentImage) {
+      console.warn('⚠️ No image to change aspect ratio');
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const dimensions = AspectRatioService.parseDimensions(size);
+
+      if (!dimensions) {
+        throw new Error('Invalid dimension format');
+      }
+
+      console.log('📐 Parsed dimensions:', dimensions);
+
+      const result = await AspectRatioService.changeAspectRatio(
+        currentImage,
+        dimensions.width,
+        dimensions.height,
+        'crop'
+      );
+
+      if (result.success && result.imageUri) {
+        console.log('✅ Aspect ratio changed successfully');
+
+        // Save to history for undo
+        setPreviousImage(currentImage);
+        setCurrentImage(result.imageUri);
+        setHasRedoAvailable(false);
+
+        // Update contexts
+        setCanvasImage(result.imageUri);
+        addToHistory(result.imageUri);
+        setOriginalImage(result.imageUri);
+        setCapturedCompositeImage(result.imageUri);
+        setSharedImage(result.imageUri);
+
+        // Update aspect ratio history
+        const newHistory = aspectRatioHistory.slice(0, aspectRatioIndex + 1);
+        newHistory.push(size);
+        setAspectRatioHistory(newHistory);
+        setAspectRatioIndex(newHistory.length - 1);
+
+        setShowAspectRatioModal(false);
+      } else {
+        const errMessage = result.errorMessage || 'Could not change aspect ratio';
+        setErrorMsg(errMessage);
+        console.error('❌ Aspect ratio change failed:', errMessage);
+      }
+    } catch (error: any) {
+      const errMessage = error.message || 'Failed to change aspect ratio';
+      setErrorMsg(errMessage);
+      console.error('❌ Error changing aspect ratio:', error);
+    }
+
+    setLoading(false);
+  };
+
+  const handleAspectRatioPress = () => {
+    if (!currentImage) {
+      alert('Please add an image first before changing aspect ratio');
+      return;
+    }
+    setShowAISidebar(false);
+    setShowAspectRatioModal(true);
+  };
+
+  const handleApplyAdjustment = async (strength: number) => {
+    if (!currentImage || !currentAdjustmentType) {
+      console.warn('⚠️ No image or adjustment type selected');
+      return;
+    }
+
+    setAdjustmentLoading(true);
+    setErrorMsg(null);
+
+    try {
+      console.log(`🎨 Applying ${currentAdjustmentType} with strength ${strength}`);
+
+      const result = await ImageAdjustmentService.applyAdjustment(
+        currentImage,
+        currentAdjustmentType,
+        strength
+      );
+
+      if (result.success && result.imageUri) {
+        console.log('✅ Adjustment applied successfully');
+
+        setPreviousImage(currentImage);
+        setCurrentImage(result.imageUri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(result.imageUri);
+        addToHistory(result.imageUri);
+
+        setOriginalImage(result.imageUri);
+        setCapturedCompositeImage(result.imageUri);
+        setSharedImage(result.imageUri);
+
+        setShowAdjustmentModal(false);
+        setCurrentAdjustmentType(null);
+      } else {
+        const errMessage = result.errorMessage || `Could not apply ${currentAdjustmentType}`;
+        setErrorMsg(errMessage);
+        console.error('❌ Adjustment failed:', errMessage);
+      }
+    } catch (error: any) {
+      const errMessage = error.message || 'Adjustment failed. Please try again.';
+      setErrorMsg(errMessage);
+      console.error('❌ Error applying adjustment:', error);
+    }
+
+    setAdjustmentLoading(false);
+  };
+
+  const handleAdjustmentModalClose = () => {
+    if (currentImage && originalImageBeforeAdjustment && currentImage !== originalImageBeforeAdjustment) {
+      setPreviousImage(originalImageBeforeAdjustment);
+      setHasRedoAvailable(false);
+
+      setCanvasImage(currentImage);
+      addToHistory(currentImage);
+      setOriginalImage(currentImage);
+      setCapturedCompositeImage(currentImage);
+      setSharedImage(currentImage);
+    }
+
+    setOriginalImageBeforeAdjustment(null);
+    setShowAdjustmentModal(false);
+    setCurrentAdjustmentType(null);
+  };
+
+  // Handle drag-drop compose completion
+  const handleDragDropComplete = (newImageUri: string) => {
+    console.log('✅ Drag-drop compose completed');
+
+    setPreviousImage(currentImage);
+    setCurrentImage(newImageUri);
+    setHasRedoAvailable(false);
+
+    setCanvasImage(newImageUri);
+    addToHistory(newImageUri);
+    setOriginalImage(newImageUri);
+    setCapturedCompositeImage(newImageUri);
+    setSharedImage(newImageUri);
+  };
+
+  useEffect(() => {
+    if (capturedCompositeImage && !currentImage) {
+      console.log('🔄 Loading captured composite image from DoodleContext');
+      setCurrentImage(capturedCompositeImage);
+      setPreviousImage(null);
+      setHasRedoAvailable(false);
+
+      setCanvasImage(capturedCompositeImage);
+      addToHistory(capturedCompositeImage);
+      setSharedImage(capturedCompositeImage);
+    }
+  }, [capturedCompositeImage]);
+
+  useEffect(() => {
+    const existingPaths = getCurrentPaths();
+    if (existingPaths.length > 0) {
+      console.log('🎨 Loading existing paths from doodle history:', existingPaths.length);
+      setCurrentDrawingPaths(existingPaths);
+    }
+  }, []);
 
   const handleUndo = () => {
     console.log('🔙 Undo pressed - canUndoDoodle:', canUndoDoodle, 'currentIndex:', currentDoodleIndex);
@@ -228,6 +461,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   };
 
+  const [objectSize, setObjectSize] = useState<{ width: number; height: number } | null>(null);
+
   const captureDoodleOnly = async (): Promise<string | null> => {
     try {
       if (!doodleOnlyRef.current) {
@@ -301,6 +536,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         addToHistory(result.imageUri);
 
         setOriginalImage(result.imageUri);
+        setCapturedCompositeImage(result.imageUri);
+        setSharedImage(result.imageUri);
 
         setCurrentDrawingPaths([]);
         clearDoodleHistory();
@@ -344,6 +581,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       clearDoodleHistory();
       setCurrentDrawingPaths([]);
       setPendingDoodle(null);
+
+      setSharedImage(canvasImage);
     }
   }, [canvasImage]);
 
@@ -379,7 +618,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   }
 
   useEffect(() => { if (clear === '1') clearCanvasState(); }, [clear]);
-  useEffect(() => { if (initialMode) (initialMode); }, [initialMode]);
+  useEffect(() => { if (initialMode) setEditorMode(initialMode); }, [initialMode]);
 
   useEffect(() => {
     const kShowListener = Keyboard.addListener(
@@ -410,6 +649,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       clearDoodleHistory();
       setCurrentDrawingPaths([]);
       setPendingDoodle(null);
+
+      setCapturedCompositeImage(cameraImage);
+      setSharedImage(cameraImage);
     }
   }, [cameraImage]);
 
@@ -500,6 +742,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         addToHistory(result.imageUri);
 
         setOriginalImage(result.imageUri);
+        setCapturedCompositeImage(result.imageUri);
+        setSharedImage(result.imageUri);
 
         setChatMessages(msgs =>
           [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
@@ -543,6 +787,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setOriginalImage(result.imageUri);
         clearDoodleHistory();
 
+        setCapturedCompositeImage(result.imageUri);
+        setSharedImage(result.imageUri);
+
         setChatMessages(msgs =>
           [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
         );
@@ -575,6 +822,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     clearDoodleHistory();
     setCurrentDrawingPaths([]);
     setPendingDoodle(null);
+
+    setCapturedCompositeImage(imageUri);
+    setSharedImage(imageUri);
   };
 
   const handlePickImage = async () => {
@@ -620,7 +870,25 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   };
 
-  const switchToManualMode = () => {
+  const switchToManualMode = async () => {
+    console.log('🔄 Switching to Manual mode');
+
+    if (currentDrawingPaths.length > 0) {
+      console.log('📸 Capturing canvas with doodles before switching');
+      const compositeUri = await captureDoodleImage();
+      if (compositeUri) {
+        console.log('✅ Saved composite to DoodleContext:', compositeUri.substring(0, 50));
+        setCapturedCompositeImage(compositeUri);
+        setCanvasImage(compositeUri);
+        addToHistory(compositeUri);
+        setSharedImage(compositeUri);
+      }
+    } else if (currentImage) {
+      console.log('💾 Saving current image to DoodleContext');
+      setCapturedCompositeImage(currentImage);
+      setSharedImage(currentImage);
+    }
+
     setEditorMode('manual');
     router.push('/manual-editor');
   };
@@ -658,7 +926,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setHasRedoAvailable(false);
   };
 
-  // Layer management functions
   const handleAddLayer = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
@@ -683,6 +950,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setLayers([...layers, newLayer]);
     }
   };
+
+  const [actualWidth, setActualWidth] = useState<number | null>(null);
+  const [actualHeight, setActualHeight] = useState<number | null>(null);
 
   const getCanvasDimensions = () => {
     const currentDimensions = aspectRatioHistory[aspectRatioIndex] || dimensions;
@@ -720,9 +990,35 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     })
   ).current;
 
+  useEffect(() => {
+    if (!shownImage) {
+      setActualWidth(null);
+      setActualHeight(null);
+      return;
+    }
+
+    Image.getSize(
+      shownImage,
+      (w, h) => {
+        setActualWidth(w);
+        setActualHeight(h);
+        console.log('📐 Actual image size:', w, h);
+      },
+      error => {
+        console.warn('Failed to get image size', error);
+        setActualWidth(null);
+        setActualHeight(null);
+      }
+    );
+  }, [shownImage]);
+
+
   const canShowSlider = previousImage && currentImage && previousImage !== currentImage;
 
   const isDrawingEnabled = (selectedTool === 'draw' || selectedTool === 'erase') && drawingColor !== null;
+
+  // Drag-drop is ALWAYS enabled when an image exists
+  const isDragDropEnabled = !!shownImage && !!actualWidth && !!actualHeight;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -787,124 +1083,166 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       <View style={styles.canvasContainer}>
         {shownImage ? (
           showComparisonSlider && previousImage ? (
-            <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-              <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-                <Image
-                  source={{ uri: currentImage }}
-                  style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
-                  resizeMode="contain"
-                />
-              </View>
-
-              <View style={[
-                styles.imageWrapper,
-                {
-                  width: canvasDimensions.width,
-                  height: canvasDimensions.height,
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                }
-              ]}>
-                <View style={{
-                  overflow: 'hidden',
-                  width: canvasDimensions.width * sliderPosition,
-                  height: '100%',
-                }}>
+            <View style={{ position: 'relative' }}>
+              <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
+                <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
                   <Image
-                    source={{ uri: previousImage }}
+                    source={{ uri: currentImage }}
                     style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
                     resizeMode="contain"
                   />
                 </View>
-              </View>
 
-              <View
-                style={[
-                  styles.sliderHandle,
+                <View style={[
+                  styles.imageWrapper,
                   {
-                    left: canvasDimensions.width * sliderPosition - 22,
+                    width: canvasDimensions.width,
                     height: canvasDimensions.height,
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
                   }
-                ]}
-                {...panResponder.panHandlers}
-              >
-                <View style={styles.sliderLine} />
-                <View style={styles.sliderCircle}>
-                  <MaterialIcons name="compare" size={24} color="#ffffff" />
+                ]}>
+                  <View style={{
+                    overflow: 'hidden',
+                    width: canvasDimensions.width * sliderPosition,
+                    height: '100%',
+                  }}>
+                    <Image
+                      source={{ uri: previousImage }}
+                      style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
+                      resizeMode="contain"
+                    />
+                  </View>
+                </View>
+
+                <View
+                  style={[
+                    styles.sliderHandle,
+                    {
+                      left: canvasDimensions.width * sliderPosition - 22,
+                      height: canvasDimensions.height,
+                    }
+                  ]}
+                  {...panResponder.panHandlers}
+                >
+                  <View style={styles.sliderLine} />
+                  <View style={styles.sliderCircle}>
+                    <MaterialIcons name="compare" size={24} color="#ffffff" />
+                  </View>
+                </View>
+
+                <View style={styles.labelContainer}>
+                  {sliderPosition > 0.3 && (
+                    <View style={[styles.label, { top: 10, left: 10 }]}>
+                      <Text style={styles.labelText}>BEFORE</Text>
+                    </View>
+                  )}
+
+                  {sliderPosition < 0.7 && (
+                    <View style={[styles.label, { top: 10, right: 10 }]}>
+                      <Text style={styles.labelText}>AFTER</Text>
+                    </View>
+                  )}
                 </View>
               </View>
 
-              <View style={styles.labelContainer}>
-                {sliderPosition > 0.3 && (
-                  <View style={[styles.label, { top: 10, left: 10 }]}>
-                    <Text style={styles.labelText}>BEFORE</Text>
-                  </View>
-                )}
-
-                {sliderPosition < 0.7 && (
-                  <View style={[styles.label, { top: 10, right: 10 }]}>
-                    <Text style={styles.labelText}>AFTER</Text>
-                  </View>
-                )}
+              <View style={{
+                position: 'absolute',
+                bottom: 10,
+                left: 20,
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 16,
+                zIndex: 100,
+              }}>
+                <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
               </View>
             </View>
           ) : (
-            <View style={{ position: 'relative', width: canvasDimensions.width, height: canvasDimensions.height }}>
-              <ViewShot
-                ref={canvasRef}
-                options={{ format: 'png', quality: 1.0 }}
-                style={{ position: 'relative', width: canvasDimensions.width, height: canvasDimensions.height }}
-              >
-                <Image
-                  key={shownImage}
-                  source={{ uri: shownImage }}
-                  style={[styles.referenceImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
-                  resizeMode="contain"
-                  onError={() => console.log('Image failed to load')}
-                  onLoad={() => console.log('Image shown on canvas')}
+            <ZoomableCanvasView
+              width={canvasDimensions.width}
+              height={canvasDimensions.height}
+            >
+              {isDragDropEnabled ? (
+                <DragDropSegmentation
+                  imageUri={shownImage}
+                  canvasWidth={canvasDimensions.width}
+                  canvasHeight={canvasDimensions.height}
+                  imageWidth={actualWidth!}
+                  imageHeight={actualHeight!}
+                  onComposeComplete={handleDragDropComplete}
+                  enabled={isDragDropEnabled && !loading}
                 />
-
-                {/* Render layers on top of main image */}
-                {layers.map((layer, index) => (
-                  layer.visible && (
-                    <Image
-                      key={layer.id}
-                      source={{ uri: layer.uri }}
-                      style={[
-                        styles.layerImage,
-                        {
-                          width: canvasDimensions.width,
-                          height: canvasDimensions.height,
-                          zIndex: index + 1
-                        }
-                      ]}
-                      resizeMode="contain"
-                    />
-                  )
-                ))}
-
-                {shownImage && (isDrawingEnabled || currentDrawingPaths.length > 0) && (
-                  <DrawingCanvas
-                    baseImageUri={shownImage}
-                    canvasWidth={canvasDimensions.width}
-                    canvasHeight={canvasDimensions.height}
-                    drawingColor={drawingColor || '#000000'}
-                    isEraser={selectedTool === 'erase'}
-                    enabled={isDrawingEnabled && !loading}
-                    onPathsChange={handlePathsChange}
-                    existingPaths={currentDrawingPaths}
-                    onDrawingComplete={handleDrawingComplete}
+              ) : (
+                <ViewShot
+                  ref={canvasRef}
+                  options={{ format: 'png', quality: 1.0 }}
+                  style={{ width: canvasDimensions.width, height: canvasDimensions.height }}
+                >
+                  <Image
+                    key={shownImage}
+                    source={{ uri: shownImage }}
+                    style={[styles.referenceImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
+                    resizeMode="contain"
+                    onError={() => console.log('Image failed to load')}
+                    onLoad={() => console.log('Image shown on canvas')}
                   />
-                )}
-              </ViewShot>
 
+                  {layers.map((layer, index) => (
+                    layer.visible && (
+                      <Image
+                        key={layer.id}
+                        source={{ uri: layer.uri }}
+                        style={[
+                          styles.layerImage,
+                          {
+                            width: canvasDimensions.width,
+                            height: canvasDimensions.height,
+                            zIndex: index + 1
+                          }
+                        ]}
+                        resizeMode="contain"
+                      />
+                    )
+                  ))}
 
-            </View>
+                  {shownImage && (isDrawingEnabled || currentDrawingPaths.length > 0) && (
+                    <DrawingCanvas
+                      baseImageUri={shownImage}
+                      canvasWidth={canvasDimensions.width}
+                      canvasHeight={canvasDimensions.height}
+                      drawingColor={drawingColor || '#000000'}
+                      isEraser={selectedTool === 'erase'}
+                      enabled={isDrawingEnabled && !loading}
+                      onPathsChange={handlePathsChange}
+                      existingPaths={currentDrawingPaths}
+                      onDrawingComplete={handleDrawingComplete}
+                    />
+                  )}
+                </ViewShot>
+              )}
+            </ZoomableCanvasView>
           )
         ) : (
-          <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-            <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text>
+          <View style={{ position: 'relative' }}>
+            <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
+              <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text>
+            </View>
+
+            <View style={{
+              position: 'absolute',
+              bottom: 10,
+              left: 20,
+              backgroundColor: 'rgba(0, 0, 0, 0.7)',
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 16,
+              zIndex: 100,
+            }}>
+              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
+            </View>
           </View>
         )}
 
@@ -921,10 +1259,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
         )}
 
-        {/* Floating Layer Controls - Bottom Right */}
         {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && (
           <View style={styles.floatingLayerControls}>
-            {/* Add Layer Button with Plus Icon */}
             <TouchableOpacity
               style={styles.addLayerFloatingButton}
               onPress={handleAddLayer}
@@ -948,10 +1284,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             </TouchableOpacity>
           </View>
         )}
-
-        <View style={styles.zoomIndicator}>
-          <Text style={styles.zoomText}>100%</Text>
-        </View>
       </View>
 
       {/* Bottom Bar */}
@@ -1049,7 +1381,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
-      {/* AI Tools Sidebar Toggle Button - Fixed positioning */}
       {!showPromptModal && (
         <TouchableOpacity
           style={[
@@ -1176,7 +1507,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                         key={layer.id}
                         style={styles.layerItem}
                         onPress={() => {
-                          // Toggle visibility on tap
                           const newLayers = [...layers];
                           newLayers[index].visible = !newLayers[index].visible;
                           setLayers(newLayers);
@@ -1222,10 +1552,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* AI Tools Sidebar - With tap-outside-to-close */}
+      <AdjustmentSliderModal
+        visible={showAdjustmentModal}
+        onClose={handleAdjustmentModalClose}
+        adjustmentType={currentAdjustmentType}
+        onAdjust={handleAdjustImage}
+        loading={adjustmentLoading}
+      />
+
       {showAISidebar && (
         <>
-          {/* Invisible backdrop to close sidebar when tapping outside */}
           <TouchableWithoutFeedback onPress={() => setShowAISidebar(false)}>
             <View style={styles.sidebarBackdrop} />
           </TouchableWithoutFeedback>
@@ -1236,18 +1572,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onToolSelect={handleToolSelect}
             selectedTool={selectedTool}
             onColorSelect={handleColorSelect}
+            onAdjustmentSelect={handleAdjustmentSelect}
+            onAspectRatioPress={handleAspectRatioPress}
           />
         </>
       )}
 
-      {/* Replication Modal */}
       <ReplicationModal
         visible={showReplicationModal}
         onClose={() => setShowReplicationModal(false)}
         targetImage={currentImage}
       />
 
-      {/* Smart Suggestions */}
       {showSuggestions && (
         <SmartSuggestions
           visible={showSuggestions}
@@ -1255,14 +1591,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         />
       )}
 
-      {/* Aspect Ratio Modal */}
       <AspectRatioModal
         visible={showAspectRatioModal}
         onClose={() => setShowAspectRatioModal(false)}
         onAspectRatioSelect={handleAspectRatioSelect}
       />
 
-      {/* Leave Modal */}
       <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
         <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
           <View style={styles.modalOverlay}>
@@ -1299,7 +1633,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* Hidden canvas for capturing doodle-only image */}
       {currentDrawingPaths.length > 0 && (
         <ViewShot
           ref={doodleOnlyRef}
@@ -1377,7 +1710,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   canvas: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#ffffff',
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1454,20 +1787,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: 'bold',
   },
-  zoomIndicator: {
-    position: 'absolute',
-    bottom: 10,
-    left: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  zoomText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
   bottomBar: {
     backgroundColor: '#19191b',
     borderTopLeftRadius: 18,
@@ -1492,19 +1811,19 @@ const styles = StyleSheet.create({
   },
   aiSidebarToggle: {
     position: 'absolute',
-    right: 0, // Flush with screen edge when closed
-    top: '45%', // Adjusted to be at center-right of canvas area
+    right: 0,
+    top: '45%',
     transform: [{ translateY: -160 }],
     width: 40,
     height: 40,
     borderTopLeftRadius: 20,
     borderBottomLeftRadius: 20,
-    borderTopRightRadius: 0, // No radius on right side
+    borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
     backgroundColor: 'rgba(40, 40, 40, 0.95)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.3)',
-    borderRightWidth: 0, // No border on right side when against edge
+    borderRightWidth: 0,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -1515,8 +1834,8 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   aiSidebarToggleOpen: {
-    right: 70, // Position at left edge of sidebar (sidebar width is 70px)
-    borderRightWidth: 1, // Restore border when not against screen edge
+    right: 70,
+    borderRightWidth: 1,
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
   },
@@ -1850,6 +2169,6 @@ const styles = StyleSheet.create({
   sidebarBackdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'transparent',
-    zIndex: 98, // Below sidebar (99) and toggle button (100)
+    zIndex: 98,
   },
 });

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'http://10.145.62.63:8001';
+const API_BASE = 'http://10.145.35.211:8001';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -10,9 +10,6 @@ export type DoodleServiceResponse = {
 };
 
 export class DoodleService {
-  /**
-   * Convert URI to base64 string
-   */
   static async toBase64(uri: string): Promise<string> {
     try {
       if (uri.startsWith('data:')) {
@@ -21,8 +18,7 @@ export class DoodleService {
           return parts[1];
         }
       }
-
-      // Use legacy API for reading files
+      
       const base64String = await readAsStringAsync(uri, {
         encoding: 'base64'
       });
@@ -33,33 +29,22 @@ export class DoodleService {
       throw new Error('Failed to read image file');
     }
   }
-
-  /**
-   * Process doodle with three images
-   * @param originalImageUri - The original clean image (no doodles)
-   * @param compositeImageUri - The combined image (background + doodle overlay)
-   * @param doodleOnlyImageUri - Just the doodle on white background
-   */
+  
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
     doodleOnlyImageUri: string
   ): Promise<DoodleServiceResponse> {
     try {
-      console.log('🎨 Processing doodle with 3 images...');
-      console.log('📦 Original image URI:', originalImageUri.substring(0, 50) + '...');
-      console.log('📦 Composite image URI:', compositeImageUri.substring(0, 50) + '...');
-      console.log('📦 Doodle-only image URI:', doodleOnlyImageUri.substring(0, 50) + '...');
-
       // Convert all three images to base64
       const originalBase64 = await this.toBase64(originalImageUri);
       const doodleBase64 = await this.toBase64(doodleOnlyImageUri);
       const compositeBase64 = await this.toBase64(compositeImageUri);
 
       console.log('📤 Sending three images to API...');
-      console.log('  📦 original_image base64 length:', originalBase64.length);
-      console.log('  📦 doodle_image base64 length:', doodleBase64.length);
-      console.log('  📦 composite_image base64 length:', compositeBase64.length);
+      // console.log('  📦 original_image base64 length:', originalBase64.length);
+      // console.log('  📦 doodle_image base64 length:', doodleBase64.length);
+      // console.log('  📦 composite_image base64 length:', compositeBase64.length);
 
       // Send to /api/doodle endpoint with correct field names
       const response = await axios.post(`${API_BASE}/api/doodle`, {
@@ -86,8 +71,7 @@ export class DoodleService {
         }
 
         const imageUri = `data:image/png;base64,${cleanBase64}`;
-        console.log('✅ Doodle processed successfully');
-        console.log('📦 Result image base64 length:', cleanBase64.length);
+        // console.log('✅ Doodle processed successfully');
 
         return {
           success: true,

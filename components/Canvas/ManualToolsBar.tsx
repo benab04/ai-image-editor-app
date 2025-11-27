@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme } from 'react-native';
+import {
+  View, Text, StyleSheet, TouchableOpacity, ScrollView,
+  useColorScheme, Modal, TouchableWithoutFeedback
+} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import BottomSheetModal from './BottomSheetModal';
-import LayersContent from './LayersContent';
-import AdjustmentsContent from './AdjustmentsContent';
-import AIToolsContent from './AIToolsContent';
-import { useEditor } from '../../contexts/EditorContext';
 
+// Tool definitions
 const tools = [
   { id: 'move', name: 'Move', icon: 'open-with' },
   { id: 'select', name: 'Select', icon: 'check-box-outline-blank' },
@@ -27,99 +25,265 @@ const bottomTools = [
   { id: 'aitools', name: 'AI Tools', icon: 'auto-awesome' },
 ];
 
-export default function ManualModeToolbar() {
+interface ManualToolbarProps {
+  onLayersPress: () => void;
+  onAdjustPress: () => void;
+  onAIToolsPress: () => void;
+  selectedTool?: string;
+  onToolSelect?: (toolId: string, settings: any) => void;
+}
+
+export default function ManualToolbar({
+  onLayersPress,
+  onAdjustPress,
+  onAIToolsPress,
+  selectedTool: externalSelectedTool,
+  onToolSelect,
+}: ManualToolbarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
-  const insets = useSafeAreaInsets();
-  const { setEditorMode } = useEditor();
+
   const [selectedTool, setSelectedTool] = useState<string>('brush');
   const [showToolOptions, setShowToolOptions] = useState(false);
-  const [toolSize, setToolSize] = useState(25);
-  const [toolOpacity, setToolOpacity] = useState(100);
 
-  // Modal states
-  const [showLayersModal, setShowLayersModal] = useState(false);
-  const [showAdjustmentsModal, setShowAdjustmentsModal] = useState(false);
-  const [showAIToolsModal, setShowAIToolsModal] = useState(false);
+  // Tool-specific settings
+  const [brushSize, setBrushSize] = useState(25);
+  const [brushOpacity, setBrushOpacity] = useState(100);
+  const [eraserSize, setEraserSize] = useState(25);
+  const [blurIntensity, setBlurIntensity] = useState(50);
+  const [textSize, setTextSize] = useState(16);
+
+  const currentTool = externalSelectedTool || selectedTool;
 
   const handleToolSelect = (toolId: string) => {
     setSelectedTool(toolId);
-    if (toolId === 'brush' || toolId === 'eraser' || toolId === 'blur') {
-      setShowToolOptions(true);
-    } else {
-      setShowToolOptions(false);
+
+    // Show options for specific tools
+    const toolsWithOptions = ['brush', 'eraser', 'blur', 'text', 'clone'];
+    setShowToolOptions(toolsWithOptions.includes(toolId));
+
+    // Notify parent with current settings
+    if (onToolSelect) {
+      const settings = getToolSettings(toolId);
+      onToolSelect(toolId, settings);
+    }
+  };
+
+  const getToolSettings = (toolId: string) => {
+    switch (toolId) {
+      case 'brush':
+        return { size: brushSize, opacity: brushOpacity };
+      case 'eraser':
+        return { size: eraserSize };
+      case 'blur':
+        return { intensity: blurIntensity };
+      case 'text':
+        return { size: textSize };
+      default:
+        return {};
     }
   };
 
   const handleBottomToolPress = (toolId: string) => {
-    if (toolId === 'layers') {
-      setShowLayersModal(true);
-    } else if (toolId === 'adjust') {
-      setShowAdjustmentsModal(true);
-    } else if (toolId === 'aitools') {
-      setShowAIToolsModal(true);
-    }
+    if (toolId === 'layers') onLayersPress();
+    else if (toolId === 'adjust') onAdjustPress();
+    else if (toolId === 'aitools') onAIToolsPress();
   };
 
-  return (
-    <View style={[styles.container, isDarkMode ? styles.containerDark : styles.containerLight]}>
-      {showToolOptions && (
-        <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
-          <View style={styles.toolOptionsHeader}>
-            <Text style={[styles.toolOptionsTitle, isDarkMode ? styles.textDark : styles.textLight]}>
-              Tool Options
-            </Text>
-            <TouchableOpacity onPress={() => setShowToolOptions(false)}>
-              <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.sliderContainer}>
-            <View style={styles.sliderHeader}>
-              <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
-                Size
+  const renderToolOptions = () => {
+    switch (currentTool) {
+      case 'brush':
+        return (
+          <>
+            <View style={styles.toolOptionsHeader}>
+              <Text style={[styles.toolOptionsTitle, isDarkMode && styles.textDark]}>
+                Brush - {brushSize}px, {brushOpacity}%
               </Text>
-              <Text style={[styles.sliderValue, isDarkMode ? styles.textDark : styles.textLight]}>
-                {toolSize}px
-              </Text>
+              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
+                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+              </TouchableOpacity>
             </View>
-            <Slider
-              style={styles.slider}
-              minimumValue={5}
-              maximumValue={100}
-              value={toolSize}
-              onValueChange={setToolSize}
-              minimumTrackTintColor="#1a73e8"
-              maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-              thumbTintColor="#1a73e8"
-            />
-          </View>
 
-          {selectedTool !== 'text' && selectedTool !== 'crop' && (
             <View style={styles.sliderContainer}>
               <View style={styles.sliderHeader}>
-                <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
-                  Opacity
-                </Text>
-                <Text style={[styles.sliderValue, isDarkMode ? styles.textDark : styles.textLight]}>
-                  {toolOpacity}%
-                </Text>
+                <Text style={[styles.sliderLabel, isDarkMode && styles.textDark]}>Size</Text>
+                <Text style={[styles.sliderValue, isDarkMode && styles.textDark]}>{brushSize}px</Text>
               </View>
               <Slider
                 style={styles.slider}
-                minimumValue={0}
+                minimumValue={5}
                 maximumValue={100}
-                value={toolOpacity}
-                onValueChange={setToolOpacity}
+                value={brushSize}
+                onValueChange={(val) => {
+                  setBrushSize(Math.round(val));
+                  if (onToolSelect) onToolSelect('brush', { size: Math.round(val), opacity: brushOpacity });
+                }}
                 minimumTrackTintColor="#1a73e8"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
                 thumbTintColor="#1a73e8"
               />
             </View>
-          )}
+
+            <View style={styles.sliderContainer}>
+              <View style={styles.sliderHeader}>
+                <Text style={[styles.sliderLabel, isDarkMode && styles.textDark]}>Opacity</Text>
+                <Text style={[styles.sliderValue, isDarkMode && styles.textDark]}>{brushOpacity}%</Text>
+              </View>
+              <Slider
+                style={styles.slider}
+                minimumValue={0}
+                maximumValue={100}
+                value={brushOpacity}
+                onValueChange={(val) => {
+                  setBrushOpacity(Math.round(val));
+                  if (onToolSelect) onToolSelect('brush', { size: brushSize, opacity: Math.round(val) });
+                }}
+                minimumTrackTintColor="#1a73e8"
+                maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
+                thumbTintColor="#1a73e8"
+              />
+            </View>
+          </>
+        );
+
+      case 'eraser':
+        return (
+          <>
+            <View style={styles.toolOptionsHeader}>
+              <Text style={[styles.toolOptionsTitle, isDarkMode && styles.textDark]}>
+                Eraser - {eraserSize}px
+              </Text>
+              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
+                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.sliderContainer}>
+              <View style={styles.sliderHeader}>
+                <Text style={[styles.sliderLabel, isDarkMode && styles.textDark]}>Size</Text>
+                <Text style={[styles.sliderValue, isDarkMode && styles.textDark]}>{eraserSize}px</Text>
+              </View>
+              <Slider
+                style={styles.slider}
+                minimumValue={5}
+                maximumValue={100}
+                value={eraserSize}
+                onValueChange={(val) => {
+                  setEraserSize(Math.round(val));
+                  if (onToolSelect) onToolSelect('eraser', { size: Math.round(val) });
+                }}
+                minimumTrackTintColor="#1a73e8"
+                maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
+                thumbTintColor="#1a73e8"
+              />
+            </View>
+
+            <Text style={[styles.helpText, isDarkMode && styles.textDark]}>
+              Eraser removes only drawn content, not the background
+            </Text>
+          </>
+        );
+
+      case 'blur':
+        return (
+          <>
+            <View style={styles.toolOptionsHeader}>
+              <Text style={[styles.toolOptionsTitle, isDarkMode && styles.textDark]}>
+                Blur - {blurIntensity}%
+              </Text>
+              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
+                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.sliderContainer}>
+              <View style={styles.sliderHeader}>
+                <Text style={[styles.sliderLabel, isDarkMode && styles.textDark]}>Intensity</Text>
+                <Text style={[styles.sliderValue, isDarkMode && styles.textDark]}>{blurIntensity}%</Text>
+              </View>
+              <Slider
+                style={styles.slider}
+                minimumValue={0}
+                maximumValue={100}
+                value={blurIntensity}
+                onValueChange={(val) => {
+                  setBlurIntensity(Math.round(val));
+                  if (onToolSelect) onToolSelect('blur', { intensity: Math.round(val) });
+                }}
+                minimumTrackTintColor="#1a73e8"
+                maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
+                thumbTintColor="#1a73e8"
+              />
+            </View>
+          </>
+        );
+
+      case 'text':
+        return (
+          <>
+            <View style={styles.toolOptionsHeader}>
+              <Text style={[styles.toolOptionsTitle, isDarkMode && styles.textDark]}>
+                Text - {textSize}px
+              </Text>
+              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
+                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.sliderContainer}>
+              <View style={styles.sliderHeader}>
+                <Text style={[styles.sliderLabel, isDarkMode && styles.textDark]}>Font Size</Text>
+                <Text style={[styles.sliderValue, isDarkMode && styles.textDark]}>{textSize}px</Text>
+              </View>
+              <Slider
+                style={styles.slider}
+                minimumValue={8}
+                maximumValue={72}
+                value={textSize}
+                onValueChange={(val) => {
+                  setTextSize(Math.round(val));
+                  if (onToolSelect) onToolSelect('text', { size: Math.round(val) });
+                }}
+                minimumTrackTintColor="#1a73e8"
+                maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
+                thumbTintColor="#1a73e8"
+              />
+            </View>
+          </>
+        );
+
+      case 'clone':
+        return (
+          <>
+            <View style={styles.toolOptionsHeader}>
+              <Text style={[styles.toolOptionsTitle, isDarkMode && styles.textDark]}>
+                Clone Tool
+              </Text>
+              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
+                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.helpText, isDarkMode && styles.textDark]}>
+              Tap to set source point, then drag to clone
+            </Text>
+          </>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <View style={[styles.container, isDarkMode ? styles.containerDark : styles.containerLight]}>
+      {/* Tool Options Panel */}
+      {showToolOptions && (
+        <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
+          {renderToolOptions()}
         </View>
       )}
 
+      {/* Tools Scroll Row */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -133,30 +297,29 @@ export default function ManualModeToolbar() {
             onPress={() => handleToolSelect(tool.id)}
             activeOpacity={0.7}
           >
-            <View style={[
-              styles.toolIconContainer,
-              selectedTool === tool.id && styles.toolIconContainerActive,
-            ]}>
+            <View
+              style={[
+                styles.toolIconContainer,
+                currentTool === tool.id && styles.toolIconContainerActive,
+              ]}
+            >
               <MaterialIcons
                 name={tool.icon as any}
                 size={24}
-                color={selectedTool === tool.id ? '#ffffff' : (isDarkMode ? '#ffffff' : '#000000')}
+                color={currentTool === tool.id ? '#ffffff' : (isDarkMode ? '#ffffff' : '#000000')}
               />
             </View>
-            <Text style={[
-              styles.toolText,
-              isDarkMode ? styles.textDark : styles.textLight,
-            ]}>
+            <Text style={[styles.toolText, isDarkMode ? styles.textDark : styles.textLight]}>
               {tool.name}
             </Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
+      {/* Bottom Tools Row */}
       <View style={[
         styles.bottomToolsRow,
         isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
-        { paddingBottom: Math.max(insets.bottom, 8) }
       ]}>
         {bottomTools.map((tool) => (
           <TouchableOpacity
@@ -176,41 +339,14 @@ export default function ManualModeToolbar() {
           </TouchableOpacity>
         ))}
       </View>
-
-      {/* Modals */}
-      <BottomSheetModal
-        visible={showLayersModal}
-        onClose={() => setShowLayersModal(false)}
-        title="Layers"
-      >
-        <LayersContent />
-      </BottomSheetModal>
-
-      <BottomSheetModal
-        visible={showAdjustmentsModal}
-        onClose={() => setShowAdjustmentsModal(false)}
-        title="Adjustments"
-      >
-        <AdjustmentsContent />
-      </BottomSheetModal>
-
-      <BottomSheetModal
-        visible={showAIToolsModal}
-        onClose={() => setShowAIToolsModal(false)}
-        title="AI Tools"
-      >
-        <AIToolsContent
-          onClose={() => setShowAIToolsModal(false)}
-          onSwitchToAI={() => setEditorMode('ai')}
-        />
-      </BottomSheetModal>
     </View>
   );
 }
 
-// Keep all existing styles...
 const styles = StyleSheet.create({
-  container: {},
+  container: {
+    paddingBottom: 8,
+  },
   containerLight: {
     backgroundColor: '#ffffff',
   },
@@ -238,6 +374,7 @@ const styles = StyleSheet.create({
   toolOptionsTitle: {
     fontSize: 14,
     fontWeight: '600',
+    color: '#000000',
   },
   sliderContainer: {
     marginBottom: 12,
@@ -249,14 +386,22 @@ const styles = StyleSheet.create({
   },
   sliderLabel: {
     fontSize: 12,
+    color: '#000000',
   },
   sliderValue: {
     fontSize: 12,
     fontWeight: '600',
+    color: '#000000',
   },
   slider: {
     width: '100%',
     height: 30,
+  },
+  helpText: {
+    fontSize: 11,
+    color: '#666666',
+    fontStyle: 'italic',
+    marginTop: 4,
   },
   toolsScroll: {
     maxHeight: 90,
@@ -282,19 +427,18 @@ const styles = StyleSheet.create({
   },
   toolIconContainerActive: {
     backgroundColor: '#1a73e8',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#1976d2',
   },
   toolText: {
     fontSize: 11,
     marginTop: 4,
+    color: '#000000',
   },
   bottomToolsRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     paddingHorizontal: 20,
     paddingTop: 12,
+    paddingBottom: 12,
     borderTopWidth: 1,
   },
   bottomToolsRowLight: {
@@ -312,6 +456,7 @@ const styles = StyleSheet.create({
   bottomToolText: {
     fontSize: 11,
     marginTop: 4,
+    color: '#000000',
   },
   textLight: {
     color: '#1a1a1a',

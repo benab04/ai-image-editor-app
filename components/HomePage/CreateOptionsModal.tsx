@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, useColorScheme } from 'react-native';
+import { Modal, View, Text, StyleSheet, TouchableOpacity, useColorScheme, ScrollView, Dimensions } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 interface CreateOptionsModalProps {
@@ -7,6 +7,8 @@ interface CreateOptionsModalProps {
   onClose: () => void;
   onSelectOption: (option: string) => void;
 }
+
+const { height: screenHeight } = Dimensions.get('window');
 
 const options = [
   {
@@ -83,35 +85,41 @@ export default function CreateOptionsModal({ visible, onClose, onSelectOption }:
             </TouchableOpacity>
           </View>
 
-          {/* Options List */}
-          <View style={styles.optionsList}>
-            {options.map((option, index) => (
-              <TouchableOpacity
-                key={option.id}
-                style={styles.optionItem}
-                onPress={() => {
-                  onSelectOption(option.id);
-                  onClose();
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={styles.iconContainer}>
-                  {option.icon}
-                </View>
-                <View style={styles.textContainer}>
-                  <Text style={styles.optionTitle}>
-                    {option.title}
-                  </Text>
-                  <Text style={styles.optionSubtitle}>
-                    {option.subtitle}
-                  </Text>
-                </View>
-                {option.showChevron && (
-                  <MaterialIcons name="chevron-right" size={24} color="#666666" />
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
+          {/* Options List with ScrollView */}
+          <ScrollView 
+            style={styles.optionsScrollView}
+            showsVerticalScrollIndicator={true}
+            bounces={true}
+          >
+            <View style={styles.optionsList}>
+              {options.map((option, index) => (
+                <TouchableOpacity
+                  key={option.id}
+                  style={styles.optionItem}
+                  onPress={() => {
+                    onSelectOption(option.id);
+                    onClose();
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.iconContainer}>
+                    {option.icon}
+                  </View>
+                  <View style={styles.textContainer}>
+                    <Text style={styles.optionTitle}>
+                      {option.title}
+                    </Text>
+                    <Text style={styles.optionSubtitle}>
+                      {option.subtitle}
+                    </Text>
+                  </View>
+                  {option.showChevron && (
+                    <MaterialIcons name="chevron-right" size={24} color="#666666" />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -132,6 +140,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingBottom: 30,
+    maxHeight: screenHeight * 0.5, // ⭐ Limit to 50% of screen height
   },
   header: {
     flexDirection: 'row',
@@ -149,8 +158,12 @@ const styles = StyleSheet.create({
   closeButton: {
     padding: 4,
   },
+  optionsScrollView: {
+    // ⭐ ScrollView wrapper for scrolling when content exceeds 50%
+  },
   optionsList: {
     paddingTop: 8,
+    paddingBottom: 8, // ⭐ Added padding for better scrolling experience
   },
   optionItem: {
     flexDirection: 'row',
