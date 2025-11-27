@@ -2,7 +2,7 @@ import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import { decryptPayload, encryptPayload, isEncryptedResponse } from '../utils/encryption';
 
-const API_BASE = 'http://10.145.35.211:8001';
+const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {

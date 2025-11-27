@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'http://10.145.35.211:8001';
+const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -18,7 +18,7 @@ export class DoodleService {
           return parts[1];
         }
       }
-      
+
       const base64String = await readAsStringAsync(uri, {
         encoding: 'base64'
       });
@@ -29,7 +29,7 @@ export class DoodleService {
       throw new Error('Failed to read image file');
     }
   }
-  
+
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
