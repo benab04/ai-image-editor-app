@@ -427,6 +427,9 @@ const styles = StyleSheet.create({
   },
   toolIconContainerActive: {
     backgroundColor: '#1a73e8',
+    borderRadius: 25,
+    borderWidth: 2,
+    borderColor: '#ffffff',
   },
   toolText: {
     fontSize: 11,

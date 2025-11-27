@@ -7,15 +7,19 @@ import { Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useC
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
 
+
 interface CanvasSizeModalProps {
   visible: boolean;
   onClose: () => void;
   mode?: 'manual' | 'ai';
 }
 
+
 const { height } = Dimensions.get('window');
 
+
 type TabType = 'recent' | 'social' | 'other';
+
 
 const socialPlatforms = [
   {
@@ -59,11 +63,13 @@ const socialPlatforms = [
   },
 ];
 
+
 const recentOptions = [
   { label: 'Instagram Square', size: '1080 x 1080', icon: '□' },
   { label: 'Instagram Story', size: '1080 x 1920', icon: '▯' },
   { label: 'Facebook Post', size: '1200 x 1500', icon: '▯' },
 ];
+
 
 const otherOptions = [
   { label: 'Custom', size: '1920 x 1080', icon: '▭' },
@@ -74,6 +80,7 @@ const otherOptions = [
   { label: '4:3', size: '1600 x 1200', icon: '▭' },
 ];
 
+
 export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: CanvasSizeModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -81,6 +88,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
   const router = useRouter();
   const { setCanvasData } = useCanvas();
   const { setEditorMode } = useEditor();
+
 
   const handleSelectSize = (label: string, size: string) => {
     // Set canvas data with the current mode
@@ -101,12 +109,15 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
     }, 20);
   };
 
+
   const renderOptions = (options: any[], showPlatformName = false, platformName = '', platformIcon?: any) => {
     return (
       <View>
         {showPlatformName && (
           <View style={styles.platformHeader}>
-            {platformIcon}
+            <View style={styles.platformIconContainer}>
+              {platformIcon}
+            </View>
             <Text style={[styles.platformName, isDarkMode ? styles.textDark : styles.textLight]}>
               {platformName}
             </Text>
@@ -123,7 +134,9 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
             activeOpacity={0.7}
           >
             <View style={styles.optionLeft}>
-              <Text style={styles.iconShape}>{item.icon}</Text>
+              <View style={styles.optionIconContainer}>
+                <Text style={styles.iconShape}>{item.icon}</Text>
+              </View>
               <View style={styles.optionTextContainer}>
                 <Text style={[styles.optionLabel, isDarkMode ? styles.textDark : styles.textLight]}>
                   {item.label}
@@ -140,6 +153,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
     );
   };
 
+
   return (
     <Modal
       visible={visible}
@@ -154,6 +168,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
           onPress={onClose}
         />
 
+
         <View style={[
           styles.modalContainer,
           isDarkMode ? styles.modalContainerDark : styles.modalContainerLight
@@ -166,6 +181,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
               <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#1a1a1a'} />
             </TouchableOpacity>
           </View>
+
 
           <View style={styles.tabsContainer}>
             <TouchableOpacity
@@ -185,6 +201,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
               </Text>
             </TouchableOpacity>
 
+
             <TouchableOpacity
               style={[
                 styles.tab,
@@ -201,6 +218,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
                 Social
               </Text>
             </TouchableOpacity>
+
 
             <TouchableOpacity
               style={[
@@ -220,8 +238,10 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
             </TouchableOpacity>
           </View>
 
+
           <ScrollView style={styles.contentContainer} showsVerticalScrollIndicator={false}>
             {activeTab === 'recent' && renderOptions(recentOptions)}
+
 
             {activeTab === 'social' && (
               <View>
@@ -233,6 +253,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
               </View>
             )}
 
+
             {activeTab === 'other' && renderOptions(otherOptions)}
           </ScrollView>
         </View>
@@ -240,6 +261,7 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
     </Modal>
   );
 }
+
 
 const styles = StyleSheet.create({
   overlay: {
@@ -319,11 +341,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 16,
     marginBottom: 12,
-    gap: 8,
+  },
+  platformIconContainer: {
+    width: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   platformName: {
     fontSize: 15,
     fontWeight: '600',
+    paddingLeft: 5,
   },
   optionItem: {
     flexDirection: 'row',
@@ -345,13 +372,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
   },
+  optionIconContainer: {
+    width: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   iconShape: {
     fontSize: 20,
-    marginRight: 12,
     color: '#888',
   },
   optionTextContainer: {
     flex: 1,
+    paddingLeft: 10,
+  },
+  textLight: {
+    color: '#1a1a1a',
+  },
+  textDark: {
+    color: '#ffffff',
   },
   optionLabel: {
     fontSize: 15,
@@ -360,12 +398,6 @@ const styles = StyleSheet.create({
   },
   optionSize: {
     fontSize: 12,
-  },
-  textLight: {
-    color: '#1a1a1a',
-  },
-  textDark: {
-    color: '#ffffff',
   },
   textSecondaryLight: {
     color: '#666666',

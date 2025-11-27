@@ -12,6 +12,8 @@ interface DrawingCanvasProps {
   onPathsChange: (paths: PathData[]) => void;
   existingPaths: PathData[];
   onDrawingComplete?: (paths: PathData[]) => void;
+  strokeWidth?: number;
+  strokeOpacity?: number;
 }
 
 export interface PathData {
@@ -19,6 +21,7 @@ export interface PathData {
   color: string;
   strokeWidth: number;
   isEraser: boolean;
+  opacity?: number;
 }
 
 export default function DrawingCanvas({
@@ -31,6 +34,8 @@ export default function DrawingCanvas({
   onPathsChange,
   existingPaths,
   onDrawingComplete,
+  strokeWidth = 5,
+  strokeOpacity = 1,
 }: DrawingCanvasProps) {
   const [paths, setPaths] = useState<PathData[]>(existingPaths);
   const [currentPath, setCurrentPath] = useState<string>('');
@@ -57,7 +62,7 @@ export default function DrawingCanvas({
       return;
     }
 
-    console.log('✏️ Touch started - isEraser:', isEraser);
+    console.log('✏️ Touch started - isEraser:', isEraser, 'strokeWidth:', strokeWidth);
     isDrawingRef.current = true;
 
     const touch = event.nativeEvent.touches[0];
@@ -107,8 +112,9 @@ export default function DrawingCanvas({
     const newPath: PathData = {
       path: finalPath,
       color: drawingColor,
-      strokeWidth: isEraser ? 20 : 5,
+      strokeWidth: isEraser ? (strokeWidth * 2) : strokeWidth,
       isEraser: isEraser,
+      opacity: strokeOpacity,
     };
 
     const updatedPaths = [...paths, newPath];
@@ -127,6 +133,8 @@ export default function DrawingCanvas({
       onDrawingComplete(updatedPaths);
     }
   };
+
+  const currentStrokeWidth = isEraser ? (strokeWidth * 2) : strokeWidth;
 
   return (
     <View 
@@ -154,6 +162,18 @@ export default function DrawingCanvas({
               strokeLinejoin="round"
             />
           ))}
+
+          {/* Current eraser path */}
+          {currentPath && isDrawingRef.current && isEraser && currentPath.length > 5 && (
+            <Path
+              d={currentPath}
+              stroke="black"
+              strokeWidth={currentStrokeWidth}
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
         </Mask>
 
         {/* Drawing paths with mask applied */}
@@ -168,6 +188,7 @@ export default function DrawingCanvas({
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
+              opacity={pathData.opacity || 1}
             />
           ))}
           
@@ -176,21 +197,21 @@ export default function DrawingCanvas({
             <Path
               d={currentPath}
               stroke={drawingColor}
-              strokeWidth={5}
+              strokeWidth={currentStrokeWidth}
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
-              opacity={0.8}
+              opacity={strokeOpacity * 0.8}
             />
           )}
         </G>
 
-        {/* Show current eraser path in real-time (semi-transparent) */}
+        {/* Show current eraser path in real-time (semi-transparent red) */}
         {currentPath && isDrawingRef.current && currentPath.length > 5 && isEraser && (
           <Path
             d={currentPath}
             stroke="rgba(255,0,0,0.3)"
-            strokeWidth={20}
+            strokeWidth={currentStrokeWidth}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme } 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import ColorPickerModal from './ColorPickerModal';
-
+import { useToolContext } from '../../contexts/ToolContext';
 
 interface AIToolsSidebarProps {
   visible: boolean;
@@ -13,8 +13,8 @@ interface AIToolsSidebarProps {
   onColorSelect: (color: string) => void;
   onAdjustmentSelect?: (adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur') => void;
   onAspectRatioPress?: () => void;
+  onTextToolPress?: () => void;
 }
-
 
 const aiTools = [
   { id: 'projects', name: 'Projects', icon: 'folder', buttonType: 'MaterialIcons', isFixed: true, category: 'fixed' },
@@ -35,27 +35,25 @@ const aiTools = [
   { id: 'blend', name: 'Blend', icon: 'layers', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
 ];
 
-
-export default function AIToolsSidebar({ 
-  visible, 
-  onClose, 
+export default function AIToolsSidebar({
+  visible,
+  onClose,
   onToolSelect,
   selectedTool,
   onColorSelect,
   onAdjustmentSelect,
-  onAspectRatioPress
+  onAspectRatioPress,
+  onTextToolPress
 }: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const [showColorPicker, setShowColorPicker] = useState(false);
-
+  const { setSelectedTool } = useToolContext(); // Use context for setting selected tool
 
   if (!visible) return null;
 
-
   const fixedTools = aiTools.filter(tool => tool.isFixed);
   const scrollableTools = aiTools.filter(tool => !tool.isFixed);
-
 
   const handleToolPress = (toolId: string, category: string) => {
     // Handle aspect ratio change
@@ -67,17 +65,40 @@ export default function AIToolsSidebar({
       return;
     }
 
+    // Handle sketch_to_image - directly enable drawing mode
+    if (toolId === 'sketch_to_image') {
+      onToolSelect('sketch_to_image');
+      onClose();
+      return;
+    }
+
+    // Handle add-text tool
+    if (toolId === 'add-text') {
+      if (selectedTool === 'add-text') {
+        setSelectedTool(null);
+        onToolSelect('');
+        onClose();
+      } else {
+        setSelectedTool('add-text');
+        if (onTextToolPress) {
+          onTextToolPress();
+        }
+      }
+      return;
+    }
+
     // Handle adjustment tools
     if (category === 'adjustment' && onAdjustmentSelect) {
       const adjustmentType = toolId as 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur';
       onAdjustmentSelect(adjustmentType);
+      setSelectedTool(toolId);
       return;
     }
-
 
     // Handle other tools
     if (toolId === 'draw') {
       if (selectedTool === 'draw') {
+        setSelectedTool(null);
         onToolSelect('');
         onClose();
         return;
@@ -85,29 +106,33 @@ export default function AIToolsSidebar({
       setShowColorPicker(true);
     } else if (toolId === 'erase') {
       if (selectedTool === 'erase') {
+        setSelectedTool(null);
         onToolSelect('');
       } else {
+        setSelectedTool('erase');
         onToolSelect('erase');
       }
       onClose();
     } else if (toolId === 'color') {
       setShowColorPicker(true);
     } else {
+      setSelectedTool(toolId);
       onToolSelect(toolId);
       onClose();
     }
   };
 
-
   const handleColorSelect = (color: string) => {
     onColorSelect(color);
     setShowColorPicker(false);
+    setSelectedTool(null);
     onClose();
   };
 
-
   const handleColorPickerClose = () => {
     setShowColorPicker(false);
+    setSelectedTool(null);
+    onClose();
   };
 
   // Helper to render icons from correct set
@@ -160,9 +185,8 @@ export default function AIToolsSidebar({
         </View>
         <View style={styles.divider} />
 
-
         {/* Scrollable tools */}
-        <ScrollView 
+        <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.toolsList}
         >

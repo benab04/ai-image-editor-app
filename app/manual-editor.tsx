@@ -9,18 +9,21 @@ import {
   Dimensions,
   Modal,
   TouchableWithoutFeedback,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
+import ViewShot from 'react-native-view-shot';
 import { useEditor } from '../contexts/EditorContext';
 import { useCanvas } from '../contexts/CanvasContext';
 import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import ShareButton from '../components/Canvas/ShareButton';
 import ZoomableCanvas from '../components/Canvas/ZoomableCanvas';
+import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualDoodleCanvas';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -42,6 +45,20 @@ const bottomTools = [
   { id: 'aitools', name: 'AI Tools', icon: 'auto-awesome' },
 ];
 
+// Color palette options
+const colorPalette = [
+  '#000000', // Black
+  '#FF0000', // Red
+  '#00FF00', // Green
+  '#0000FF', // Blue
+  '#FFFF00', // Yellow
+  '#FF00FF', // Magenta
+  '#00FFFF', // Cyan
+  '#FFA500', // Orange
+  '#800080', // Purple
+  '#FFFFFF', // White
+];
+
 export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -55,19 +72,23 @@ export default function ManualEditorScreen() {
   const [toolOpacity, setToolOpacity] = useState(100);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [currentImageUri, setCurrentImageUri] = useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string>('#000000');
 
-  const canvasRef = useRef(null);
+  const isDrawingEnabled = selectedTool === 'brush' || selectedTool === 'eraser';
+  const isEraser = selectedTool === 'eraser';
+
+  const canvasRef = useRef<any>(null);
 
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
-  const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage } = useDoodle();
+  const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage, getCurrentPaths } = useDoodle();
 
   // Load image from DoodleContext when entering manual mode
   useEffect(() => {
     console.log('🔄 ManualEditor mounted');
     console.log('  📦 canvasImage:', canvasImage?.substring(0, 50));
     console.log('  📦 capturedCompositeImage:', capturedCompositeImage?.substring(0, 50));
-    
+
     // Priority: capturedCompositeImage > canvasImage > referenceImage
     if (capturedCompositeImage) {
       console.log('✅ Loading captured composite image from DoodleContext');
@@ -88,6 +109,13 @@ export default function ManualEditorScreen() {
   const imageUri = currentImageUri || '';
 
   const handleToolSelect = (toolId: string) => {
+    // Toggle brush if already selected
+    if (toolId === 'brush' && selectedTool === 'brush') {
+      setSelectedTool('move');
+      setShowToolOptions(false);
+      return;
+    }
+
     setSelectedTool(toolId);
     if (toolId === 'brush' || toolId === 'eraser' || toolId === 'blur') {
       setShowToolOptions(true);
@@ -96,18 +124,42 @@ export default function ManualEditorScreen() {
     }
   };
 
-  // Switch to AI mode - save current state if needed
-  const switchToAI = () => {
+  // Switch to AI mode - capture canvas with drawings first
+  const switchToAI = async () => {
     console.log('🔄 Switching to AI mode');
+
+    const currentPaths = getCurrentPaths();
     
-    // If we have a current image, make sure it's saved
-    if (currentImageUri) {
-      console.log('💾 Saving current image to contexts before switching');
+    // If there are drawings, capture the composite
+    if (currentPaths.length > 0 && canvasRef.current) {
+      try {
+        console.log('📸 Capturing canvas with drawings before switching');
+        
+        // Wait a bit for render to complete
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        const uri = await canvasRef.current.capture();
+        console.log('✅ Captured composite:', uri.substring(0, 50));
+        
+        setCapturedCompositeImage(uri);
+        setCanvasImage(uri);
+        addToHistory(uri);
+      } catch (error) {
+        console.error('❌ Error capturing canvas:', error);
+        // Fallback to current image
+        if (currentImageUri) {
+          setCapturedCompositeImage(currentImageUri);
+          setCanvasImage(currentImageUri);
+          addToHistory(currentImageUri);
+        }
+      }
+    } else if (currentImageUri) {
+      console.log('💾 Saving current image to DoodleContext (no drawings)');
+      setCapturedCompositeImage(currentImageUri);
       setCanvasImage(currentImageUri);
       addToHistory(currentImageUri);
-      setCapturedCompositeImage(currentImageUri);
     }
-    
+
     setEditorMode('ai');
     router.push('/canvas-editor');
   };
@@ -164,7 +216,7 @@ export default function ManualEditorScreen() {
         <View style={styles.topBarActions}>
           <TouchableOpacity
             style={[styles.modeButton, styles.modeButtonActive]}
-            onPress={() => {}}
+            onPress={() => { }}
           >
             <MaterialIcons name="edit" size={16} color="#ffffff" />
             <Text style={styles.modeButtonText}>Manual</Text>
@@ -209,12 +261,53 @@ export default function ManualEditorScreen() {
           height={canvasDimensions.height}
           isDarkMode={isDarkMode}
           hasImage={hasImage}
+          isDrawingEnabled={isDrawingEnabled}
         >
-          {/* Empty state when no image */}
+          {/* Base empty state when no image */}
           {!hasImage && (
             <View style={styles.emptyCanvas}>
               <Text style={styles.emptyText}>No image loaded</Text>
             </View>
+          )}
+
+          {/* Wrap everything in ViewShot for capturing */}
+          {hasImage && (
+            <ViewShot
+              ref={canvasRef}
+              options={{ format: 'png', quality: 1 }}
+              style={{ 
+                width: canvasDimensions.width, 
+                height: canvasDimensions.height,
+                position: 'absolute',
+                top: 0,
+                left: 0,
+              }}
+            >
+              {/* Base image */}
+              <Image
+                source={{ uri: imageUri }}
+                style={{
+                  width: canvasDimensions.width,
+                  height: canvasDimensions.height,
+                  borderRadius: 8,
+                }}
+                resizeMode="contain"
+              />
+
+              {/* Doodling layer on top */}
+              <View style={{ position: 'absolute', left: 0, top: 0 }}>
+                <ManualDoodleCanvas
+                  width={canvasDimensions.width}
+                  height={canvasDimensions.height}
+                  baseImageUri={imageUri}
+                  isDrawingEnabled={isDrawingEnabled}
+                  isEraser={isEraser}
+                  color={selectedColor}
+                  brushSize={toolSize}
+                  opacity={toolOpacity}
+                />
+              </View>
+            </ViewShot>
           )}
         </ZoomableCanvas>
       </View>
@@ -232,6 +325,42 @@ export default function ManualEditorScreen() {
                 <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
               </TouchableOpacity>
             </View>
+
+            {/* Color Picker - Only show for brush */}
+            {selectedTool === 'brush' && (
+              <View style={styles.colorPickerContainer}>
+                <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
+                  Color
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.colorScrollView}
+                  contentContainerStyle={styles.colorScrollContent}
+                >
+                  {colorPalette.map((color, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={[
+                        styles.colorOption,
+                        { backgroundColor: color },
+                        selectedColor === color && styles.colorOptionSelected,
+                        color === '#FFFFFF' && styles.colorOptionWhite,
+                      ]}
+                      onPress={() => setSelectedColor(color)}
+                    >
+                      {selectedColor === color && (
+                        <MaterialIcons
+                          name="check"
+                          size={20}
+                          color={color === '#FFFFFF' || color === '#FFFF00' ? '#000000' : '#FFFFFF'}
+                        />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
 
             <View style={styles.sliderContainer}>
               <View style={styles.sliderHeader}>
@@ -488,6 +617,33 @@ const styles = StyleSheet.create({
   toolOptionsTitle: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  colorPickerContainer: {
+    marginBottom: 16,
+  },
+  colorScrollView: {
+    marginTop: 8,
+  },
+  colorScrollContent: {
+    paddingVertical: 4,
+    gap: 12,
+  },
+  colorOption: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  colorOptionSelected: {
+    borderColor: '#1a73e8',
+    borderWidth: 3,
+  },
+  colorOptionWhite: {
+    borderWidth: 1,
+    borderColor: '#ccc',
   },
   sliderContainer: {
     marginBottom: 12,

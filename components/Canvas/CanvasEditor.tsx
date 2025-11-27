@@ -10,8 +10,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { captureRef } from 'react-native-view-shot';
-import ViewShot from 'react-native-view-shot';
+import ViewShot, { captureRef,  } from 'react-native-view-shot';
 import ReplicationModal from './ReplicationModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import SmartSuggestions from './SmartSuggestions';
@@ -32,8 +31,9 @@ import AdjustmentSliderModal from './AdjustmentSliderModal';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
 import DragDropSegmentation from './DragDropSegmentation';
 import { AspectRatioService } from '../../services/AspectRatioService';
-
+import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+import TextOverlay, { TextElement } from './TextOverlay';
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
   const [promptText, setPromptText] = useState<string>('');
@@ -88,6 +88,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     referenceImage,
     setReferenceImage,
     addToHistory,
+    textElements,
+    setTextElements,
   } = useEditor();
 
   const { initialMode } = useCanvas();
@@ -124,6 +126,62 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [adjustmentLoading, setAdjustmentLoading] = useState(false);
   const [originalImageBeforeAdjustment, setOriginalImageBeforeAdjustment] = useState<string | null>(null);
 
+  const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+
+  const [isTextToolActive, setIsTextToolActive] = useState(false);
+
+  const handleTextToolPress = () => {
+    console.log('📝 Text tool activated');
+    setIsTextToolActive(true);
+    setSelectedTool('add-text');
+    setShowAISidebar(false);
+  };
+
+
+  const handleTextsChange = (texts: TextElement[]) => {
+    console.log('📝 Text elements updated:', texts.length);
+    setTextElements(texts);
+  };
+
+  useEffect(() => {
+    return () => {
+      // Cleanup voice recognition on unmount
+      voiceRecognitionService.destroy();
+    };
+  }, []);
+
+  const handleMicPress = async () => {
+    if (isListening) {
+      // Stop listening
+      await voiceRecognitionService.stopListening();
+      setIsListening(false);
+    } else {
+      // Start listening
+      setVoiceError(null);
+      setIsListening(true);
+
+      await voiceRecognitionService.startListening(
+        // onResult - called with partial and final results
+        (text: string) => {
+          console.log('🎤 Transcribed text:', text);
+          setPromptText(text); // Update text in real-time
+        },
+        // onError
+        (error: string) => {
+          console.error('🎤 Voice error:', error);
+          setVoiceError(error);
+          setIsListening(false);
+        },
+        // onEnd
+        () => {
+          console.log('🎤 Voice recognition ended');
+          setIsListening(false);
+        }
+      );
+    }
+  };
+
   const handleAdjustmentSelect = (
     adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur'
   ) => {
@@ -137,6 +195,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setShowAdjustmentModal(true);
     setShowAISidebar(false);
   };
+
+
 
   const handleAdjustImage = async (strength: number) => {
     if (!originalImageBeforeAdjustment || !currentAdjustmentType) {
@@ -377,20 +437,35 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleToolSelect = (toolId: string, color?: string) => {
-    console.log('🎨 Tool selected:', toolId, 'Color:', color);
+    console.log('Tool selected:', toolId, 'Color:', color);
 
-    if (toolId === '' || !toolId || selectedTool === toolId) {
-      console.log('🎨 Deselecting tool');
+    // Toggle off if same tool is clicked again
+    if (selectedTool === toolId) {
+      console.log('Deselecting tool');
       setSelectedTool(null);
       setDrawingColor(null);
+      setIsTextToolActive(false);  
       return;
     }
 
     setSelectedTool(toolId);
 
-    if (toolId === 'draw' || toolId === 'erase') {
+    // Handle sketch_to_image tool
+    if (toolId === 'sketch_to_image') {
+      setDrawingColor('#000000');
+      setIsTextToolActive(false);  
       const existingPaths = getCurrentPaths();
-      console.log('🎨 Loading existing paths:', existingPaths.length);
+      console.log('Loading existing paths for sketch_to_image:', existingPaths.length);
+      setCurrentDrawingPaths(existingPaths);
+    }
+    // Handle draw or erase tools
+    else if (toolId === 'draw' || toolId === 'erase') {
+      setIsTextToolActive(false);  
+      if (color) {
+        setDrawingColor(color);
+      }
+      const existingPaths = getCurrentPaths();
+      console.log('Loading existing paths:', existingPaths.length);
       setCurrentDrawingPaths(existingPaths);
     }
   };
@@ -602,6 +677,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setOriginalImage(null);
     clearDoodleHistory();
     setLayers([]);
+    setTextElements([]);  
+    setIsTextToolActive(false);  
   }
 
   useEffect(() => { if (clear === '1') clearCanvasState(); }, [clear]);
@@ -990,10 +1067,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const canShowSlider = previousImage && currentImage && previousImage !== currentImage;
 
-  const isDrawingEnabled = (selectedTool === 'draw' || selectedTool === 'erase') && drawingColor !== null;
+  const isDrawingEnabled = (
+    selectedTool === 'draw' ||
+    selectedTool === 'erase' ||
+    selectedTool === 'sketch_to_image'
+  ) && (drawingColor !== null || selectedTool === 'erase');
+
 
   // Drag-drop is ALWAYS enabled when an image exists
-  const isDragDropEnabled = !!shownImage && !!actualWidth && !!actualHeight;
+  // Drag-drop should be DISABLED when drawing/sketching
+  const isDragDropEnabled = !!shownImage &&
+    !!actualWidth &&
+    !!actualHeight &&
+    selectedTool !== 'sketch_to_image' &&
+    selectedTool !== 'draw' &&
+    selectedTool !== 'erase' &&
+    selectedTool !== 'add-text';
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -1157,31 +1247,44 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   <Image
                     key={shownImage}
                     source={{ uri: shownImage }}
-                    style={[styles.referenceImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
+                    style={[styles.referenceImage, {
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height
+                    }]}
                     resizeMode="contain"
-                    onError={() => console.log('Image failed to load')}
-                    onLoad={() => console.log('Image shown on canvas')}
                   />
 
-                  {layers.map((layer, index) => (
-                    layer.visible && (
+                  {/* Render layers */}
+                  {layers.map((layer, index) =>
+                    layer.visible ? (
                       <Image
                         key={layer.id}
                         source={{ uri: layer.uri }}
-                        style={[
-                          styles.layerImage,
-                          {
-                            width: canvasDimensions.width,
-                            height: canvasDimensions.height,
-                            zIndex: index + 1
-                          }
-                        ]}
+                        style={[styles.layerImage, {
+                          width: canvasDimensions.width,
+                          height: canvasDimensions.height,
+                          zIndex: index + 1
+                        }]}
                         resizeMode="contain"
                       />
-                    )
-                  ))}
+                    ) : null
+                  )}
 
-                  {shownImage && (isDrawingEnabled || currentDrawingPaths.length > 0) && (
+                  {/* Render DragDrop ONLY when NOT drawing and NOT using text tool */}
+                  {!isDrawingEnabled && !isTextToolActive && isDragDropEnabled && (
+                    <DragDropSegmentation
+                      imageUri={shownImage}
+                      canvasWidth={canvasDimensions.width}
+                      canvasHeight={canvasDimensions.height}
+                      imageWidth={actualWidth!}
+                      imageHeight={actualHeight!}
+                      onComposeComplete={handleDragDropComplete}
+                      enabled={isDragDropEnabled && !loading}
+                    />
+                  )}
+
+                  {/* Render DrawingCanvas when drawing is enabled */}
+                  {shownImage && isDrawingEnabled && (
                     <DrawingCanvas
                       baseImageUri={shownImage}
                       canvasWidth={canvasDimensions.width}
@@ -1194,7 +1297,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       onDrawingComplete={handleDrawingComplete}
                     />
                   )}
+
+                  {/* ADD THIS: Render TextOverlay when text tool is active - MUST be last to be on top */}
+                  {shownImage && isTextToolActive && (
+                    <TextOverlay
+                      enabled={isTextToolActive && !loading}
+                      canvasWidth={canvasDimensions.width}
+                      canvasHeight={canvasDimensions.height}
+                      onTextsChange={handleTextsChange}
+                      existingTexts={textElements}
+                    />
+                  )}
                 </ViewShot>
+
+
+
               )}
             </ZoomableCanvasView>
           )
@@ -1298,9 +1415,29 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
 
           <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
-            <TouchableOpacity style={styles.micButton} disabled={loading}>
-              <MaterialIcons name="mic" size={24} color="#ffffff" />
+            <TouchableOpacity
+              style={[
+                styles.micButton,
+                isListening && {
+                  backgroundColor: '#e84545',
+                  borderRadius: 20,
+                  padding: 8
+                }
+              ]}
+              onPress={handleMicPress}
+              disabled={loading}
+            >
+              <MaterialIcons
+                name={isListening ? "mic" : "mic-none"}
+                size={24}
+                color="#ffffff"
+              />
             </TouchableOpacity>
+            {voiceError && (
+              <Text style={[styles.errorText, { color: '#ff9800' }]}>
+                🎤 {voiceError}
+              </Text>
+            )}
 
             <TouchableOpacity
               style={[
@@ -1543,6 +1680,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onColorSelect={handleColorSelect}
             onAdjustmentSelect={handleAdjustmentSelect}
             onAspectRatioPress={handleAspectRatioPress}
+            onTextToolPress={handleTextToolPress}  
           />
         </>
       )}
