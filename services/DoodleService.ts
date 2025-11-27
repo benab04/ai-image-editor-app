@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'http://10.145.35.211:8001';
+const API_BASE = 'http://10.145.62.63:8001';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -79,7 +79,7 @@ export class DoodleService {
         };
       } else {
         let errMessage = "Could not process doodle - no result image returned.";
-        
+
         if (response.data && response.data.detail && response.data.detail[0]?.msg) {
           errMessage = response.data.detail[0].msg;
         } else if (response.data && response.data.error) {

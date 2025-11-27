@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'http://10.145.35.211:8001';
+const API_BASE = 'http://10.145.62.63:8001';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {
@@ -92,11 +92,11 @@ export class StyleTransferByTextandImageService {
       }
     } catch (err: any) {
       let errMessage = this.handleTimeout(err);
-      
+
       if (!errMessage) {
         errMessage = "Image editing failed. Please try again.";
         console.error('Error during style transfer by text:', err);
-        
+
         if (err.response?.status === 500) {
           errMessage = "Server error. Please try again later.";
         } else if (err.response?.status === 503) {
@@ -107,7 +107,7 @@ export class StyleTransferByTextandImageService {
           errMessage = err.response.data.error;
         }
       }
-      
+
       return {
         success: false,
         errorMessage: errMessage
@@ -160,11 +160,11 @@ export class StyleTransferByTextandImageService {
       }
     } catch (err: any) {
       let errMessage = this.handleTimeout(err);
-      
+
       if (!errMessage) {
         errMessage = "Style transfer failed. Please try again.";
         console.error('Error during style transfer by image:', err);
-        
+
         if (err.response?.status === 500) {
           errMessage = "Server error. Please try again later.";
         } else if (err.response?.status === 503) {
@@ -175,7 +175,7 @@ export class StyleTransferByTextandImageService {
           errMessage = err.response.data.error;
         }
       }
-      
+
       return {
         success: false,
         errorMessage: errMessage
@@ -223,18 +223,18 @@ export class StyleTransferByTextandImageService {
       }
     } catch (err: any) {
       let errMessage = this.handleTimeout(err);
-      
+
       if (!errMessage) {
         errMessage = "Canvas operation failed. This feature is coming soon!";
         console.error('Error during canvas operation:', err);
-        
+
         if (err.response?.status === 500) {
           errMessage = "Server error. Please try again later.";
         } else if (err.response?.status === 503) {
           errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
         }
       }
-      
+
       return {
         success: false,
         errorMessage: errMessage
@@ -280,18 +280,18 @@ export class StyleTransferByTextandImageService {
       }
     } catch (err: any) {
       let errMessage = this.handleTimeout(err);
-      
+
       if (!errMessage) {
         errMessage = "Background removal failed.";
         console.error('Error during background removal:', err);
-        
+
         if (err.response?.status === 500) {
           errMessage = "Server error. Please try again later.";
         } else if (err.response?.status === 503) {
           errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
         }
       }
-      
+
       return {
         success: false,
         errorMessage: errMessage
@@ -339,18 +339,18 @@ export class StyleTransferByTextandImageService {
       }
     } catch (err: any) {
       let errMessage = this.handleTimeout(err);
-      
+
       if (!errMessage) {
         errMessage = "Object removal failed.";
         console.error('Error during object removal:', err);
-        
+
         if (err.response?.status === 500) {
           errMessage = "Server error. Please try again later.";
         } else if (err.response?.status === 503) {
           errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
         }
       }
-      
+
       return {
         success: false,
         errorMessage: errMessage
