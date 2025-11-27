@@ -12,6 +12,7 @@ interface ZoomableCanvasProps {
   hasImage?: boolean;
   children?: React.ReactNode;
   onZoomChange?: (zoom: number) => void;
+  isDrawingEnabled?: boolean;
 }
 
 export default function ZoomableCanvas({ 
@@ -21,7 +22,8 @@ export default function ZoomableCanvas({
   isDarkMode = false,
   hasImage = false,
   children,
-  onZoomChange
+  onZoomChange,
+  isDrawingEnabled = false
 }: ZoomableCanvasProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
   
@@ -44,8 +46,9 @@ export default function ZoomableCanvas({
     }
   );
 
-  // Pinch gesture for zooming
+  // Pinch gesture for zooming - DISABLED when drawing
   const pinchGesture = Gesture.Pinch()
+    .enabled(!isDrawingEnabled)
     .onUpdate((e) => {
       scale.value = Math.max(1, Math.min(savedScale.value * e.scale, 3));
     })
@@ -61,10 +64,10 @@ export default function ZoomableCanvas({
       }
     });
 
-  // Pan gesture - ONLY works when zoomed in, uses 2 fingers to avoid drawing conflicts
+  // Pan gesture - DISABLED when drawing, requires 2 fingers
   const panGesture = Gesture.Pan()
-    .minPointers(2) // Require 2 fingers - won't interfere with 1-finger drawing
-    .enabled(true)
+    .minPointers(2)
+    .enabled(!isDrawingEnabled)
     .onUpdate((e) => {
       'worklet';
       // Only allow panning if zoomed in
@@ -81,9 +84,10 @@ export default function ZoomableCanvas({
       }
     });
 
-  // Double tap gesture for quick zoom
+  // Double tap gesture for quick zoom - DISABLED when drawing
   const doubleTapGesture = Gesture.Tap()
     .numberOfTaps(2)
+    .enabled(!isDrawingEnabled)
     .onEnd(() => {
       if (scale.value > 1.01) {
         // Reset to 100%
@@ -100,7 +104,7 @@ export default function ZoomableCanvas({
       }
     });
 
-  // Combine gestures - pan requires 2 fingers, so won't conflict with drawing
+  // Combine gestures - all disabled when drawing is enabled
   const composedGesture = Gesture.Race(
     doubleTapGesture,
     Gesture.Simultaneous(pinchGesture, panGesture)
@@ -121,15 +125,18 @@ export default function ZoomableCanvas({
         <GestureDetector gesture={composedGesture}>
           <Animated.View style={[{ width, height }, animatedStyle]}>
             {hasImage && imageUri ? (
-              <Image
-                source={{ uri: imageUri }}
-                style={{ 
-                  width, 
-                  height,
-                  borderRadius: 8,
-                }}
-                resizeMode="contain"
-              />
+              <>
+                <Image
+                  source={{ uri: imageUri }}
+                  style={{ 
+                    width, 
+                    height,
+                    borderRadius: 8,
+                  }}
+                  resizeMode="contain"
+                />
+                {children}
+              </>
             ) : (
               <View style={[
                 styles.canvas,

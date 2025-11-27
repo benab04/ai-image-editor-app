@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000';
+const API_BASE = 'https://uditangshu--flux-2-generator-fastapi-app.modal.run'; // not the correct url
+// const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000';
 
 export type DoodleServiceResponse = {
   success: boolean;

@@ -6,6 +6,7 @@ import PermissionModal from '../PermissionModal';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useRouter } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 export default function PhotoPicker() {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
@@ -58,7 +59,7 @@ export default function PhotoPicker() {
     <>
       <TouchableOpacity style={styles.actionButton} onPress={checkPermissionAndOpen}>
         <View style={styles.iconCircle}>
-          <MaterialIcons name="photo-library" size={28} color="#ffffff" />
+          <Ionicons name="image-outline" size={28} color="#ffffff" />
         </View>
         <Text style={styles.actionText}>From your{'\n'}photos</Text>
       </TouchableOpacity>

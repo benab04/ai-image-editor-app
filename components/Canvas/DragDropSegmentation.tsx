@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
-import { ComposeService } from '../../services/Composeservice';
 
 interface SegmentResponse {
   num_masks: number;
@@ -19,6 +18,11 @@ interface SegmentResponse {
   masks_base64: string[];
   overlays_base64: string[];
   message: string;
+}
+
+interface ComposeResponse {
+  image_base64: string;
+  processing_time: number;
 }
 
 interface DragDropSegmentationProps {
@@ -31,19 +35,11 @@ interface DragDropSegmentationProps {
   enabled: boolean;
 }
 
-const API_BASE_URL = 'https://keshavsharan1234--sam3-fastapi-fastapi-app.modal.run';
-const SEGMENT_URL = `${API_BASE_URL}/segment`;
-const LONG_PRESS_DURATION = 2500; // 2.5 seconds
+const SEGMENT_API = 'https://keshavsharan1234--sam3-fastapi-fastapi-app.modal.run/segment';
+const COMPOSE_API = 'https://vjsreekar--drag-drop-simple-fastapi-app.modal.run/compose';
+const LONG_PRESS_DURATION = 2500;
 
-const isWithinThreshold = (
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  threshold: number = 10
-) => Math.abs(x1 - x2) < threshold && Math.abs(y1 - y2) < threshold;
-
-// Canvas coords -> original pixels (resizeMode="contain")
+// Convert canvas coords to actual image pixels (handles resizeMode="contain")
 const toActualCoords = (
   tapX: number,
   tapY: number,
@@ -88,31 +84,12 @@ const toActualCoords = (
   };
 };
 
-// Matrix multiplication for coordinate transformation
-const applyTransformMatrix = (
-  x: number,
-  y: number,
-  matrix: number[][]
-): { x: number; y: number } => {
-  // matrix should be 3x3 for 2D homogeneous coordinates
-  // [a, b, tx]   [x]
-  // [c, d, ty] * [y]
-  // [0, 0, 1 ]   [1]
-  
-  const transformedX = matrix[0][0] * x + matrix[0][1] * y + matrix[0][2];
-  const transformedY = matrix[1][0] * x + matrix[1][1] * y + matrix[1][2];
-  
-  return { x: transformedX, y: transformedY };
-};
+const toDataUri = (base64: string): string =>
+  base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
 
-const toDataUri = (base64: string, mimeType: string = 'image/png'): string =>
-  base64.startsWith('data:') ? base64 : `data:${mimeType};base64,${base64}`;
-
-// Local URI -> raw base64 (no data: prefix)
 const uriToBase64 = async (uri: string): Promise<string> => {
   if (uri.startsWith('data:')) {
-    const parts = uri.split(',');
-    if (parts.length > 1) return parts[1];
+    return uri.split(',')[1];
   }
   return readAsStringAsync(uri, { encoding: 'base64' });
 };
@@ -126,102 +103,61 @@ export default function DragDropSegmentation({
   onComposeComplete,
   enabled,
 }: DragDropSegmentationProps) {
+  // Main states
   const [composing, setComposing] = useState(false);
-  const [segmenting, setSegmenting] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [extractedObject, setExtractedObject] = useState<string | null>(null);
+  const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [sourceCoords, setSourceCoords] = useState<{ x: number; y: number } | null>(null);
-  const [objectSize, setObjectSize] = useState<{ width: number; height: number } | null>(null);
-  const [longPressProgress, setLongPressProgress] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
 
-  const longPressTimer = useRef<number | null>(null);
-  const progressInterval = useRef<number | null>(null);
-  const dragPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  // Refs - use refs for immediate access without waiting for state updates
+  const position = useRef(new Animated.ValueXY()).current;
   const initialTouch = useRef<{ x: number; y: number } | null>(null);
-  const transformMatrix = useRef<number[][]>([
-    [1, 0, 0],
-    [0, 1, 0],
-    [0, 0, 1]
-  ]);
+  const longPressTimer = useRef<number | null>(null);
+  const isDraggingRef = useRef(false); // ✅ Track drag state immediately without waiting for React state
+  const segmentedObjectRef = useRef<string | null>(null); // ✅ Track segmented object immediately
+  const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null); // ✅ Track source coords immediately
 
-  // Call /segment with JSON and base64 image
+  // Segment object at tap point
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
     try {
-      setSegmenting(true);
+      console.log('🎯 Segmenting at:', tapX, tapY);
 
-      const actual = toActualCoords(
-        tapX,
-        tapY,
-        canvasWidth,
-        canvasHeight,
-        imageWidth,
-        imageHeight
-      );
-
+      const actual = toActualCoords(tapX, tapY, canvasWidth, canvasHeight, imageWidth, imageHeight);
       if (!actual) {
-        console.log('❌ Tap outside drawn image, skip');
+        console.log('❌ Tap outside image bounds');
         return null;
       }
-
-      const { x: actualX, y: actualY } = actual;
-      console.log('🎯 Segmenting at display:', tapX, tapY, 'actual:', actualX, actualY);
 
       const image_base64 = await uriToBase64(imageUri);
 
-      const payload = {
-        image_base64,
-        points: [[actualX, actualY]],
-        labels: [1],
-      };
-
-      const response = await axios.post<SegmentResponse>(SEGMENT_URL, payload, {
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      });
-
-      console.log('✅ Segmentation response status:', response.status);
+      const response = await axios.post<SegmentResponse>(
+        SEGMENT_API,
+        {
+          image_base64,
+          points: [[actual.x, actual.y]],
+          labels: [1],
+        },
+        { headers: { 'Content-Type': 'application/json' } }
+      );
 
       const data = response.data;
       if (!data.masks_base64 || data.masks_base64.length === 0) {
-        console.log('❌ No masks returned from /segment');
+        console.log('❌ No masks returned');
         return null;
       }
 
-      // Use the middle mask from the array
       const idx = Math.floor(data.masks_base64.length / 2);
       const maskBase64 = data.masks_base64[idx];
-      console.log('🎨 Using mask index:', idx);
+      console.log('✅ Object segmented successfully');
 
-      const extractedObjectUri = toDataUri(maskBase64);
-      console.log('✅ Object extracted successfully');
-
-      // Calculate object size from image_shape
-      if (data.image_shape && data.image_shape.length >= 2) {
-        const [origH, origW] = data.image_shape;
-        const widthScale = canvasWidth / origW;
-        const heightScale = canvasHeight / origH;
-        setObjectSize({
-          width: (origW * widthScale) / 4,
-          height: (origH * heightScale) / 4,
-        });
-      } else {
-        setObjectSize({ width: 100, height: 100 });
-      }
-
-      return extractedObjectUri;
+      return toDataUri(maskBase64);
     } catch (error: any) {
-      if (error.response) {
-        console.log('❌ /segment error status:', error.response.status);
-        console.log('❌ /segment error body:', JSON.stringify(error.response.data));
-      } else {
-        console.error('❌ Segmentation error:', error.message || error);
-      }
+      console.error('❌ Segmentation error:', error.message);
       return null;
-    } finally {
-      setSegmenting(false);
     }
   };
 
-  // Compose the dragged object to new position using ComposeService
+  // Compose object at new position
   const composeObject = async (
     sourceX: number,
     sourceY: number,
@@ -229,33 +165,34 @@ export default function DragDropSegmentation({
     targetY: number
   ) => {
     try {
-      setComposing(true);
-      console.log('🎨 Starting composition...');
+      console.log('🔄 Composing...');
       console.log('  Source:', sourceX, sourceY);
       console.log('  Target:', targetX, targetY);
 
-      // Apply transformation matrix for final coordinates
-      const transformedTarget = applyTransformMatrix(targetX, targetY, transformMatrix.current);
-      
-      const result = await ComposeService.processCompose(
-        imageUri,
-        sourceX,
-        sourceY,
-        transformedTarget.x,
-        transformedTarget.y
+      setComposing(true);
+
+      const image_base64 = await uriToBase64(imageUri);
+
+      const response = await axios.post<ComposeResponse>(
+        COMPOSE_API,
+        {
+          image_base64,
+          source_x: sourceX,
+          source_y: sourceY,
+          target_x: targetX,
+          target_y: targetY,
+          task: 'harmonization',
+          sample_steps: 50,
+          guidance_scale: 5,
+        },
+        { headers: { 'Content-Type': 'application/json' } }
       );
 
-      if (result.success && result.imageUri) {
-        console.log('✅ Composition successful');
-        onComposeComplete(result.imageUri);
-      } else {
-        console.log('❌ Composition failed:', result.errorMessage);
-        // Fallback to original image
-        onComposeComplete(imageUri);
-      }
+      const composedImageUri = toDataUri(response.data.image_base64);
+      console.log('✅ Composition complete');
+      onComposeComplete(composedImageUri);
     } catch (error: any) {
-      console.error('❌ Composition error:', error.message || error);
-      // Fallback to original image
+      console.error('❌ Composition error:', error.message);
       onComposeComplete(imageUri);
     } finally {
       setComposing(false);
@@ -267,124 +204,113 @@ export default function DragDropSegmentation({
       onStartShouldSetPanResponder: () => enabled && !composing,
       onMoveShouldSetPanResponder: () => enabled && !composing,
 
-      onPanResponderGrant: (evt, gestureState) => {
+      onPanResponderGrant: (evt) => {
         if (!enabled || composing) return;
 
         const { locationX, locationY } = evt.nativeEvent;
         console.log('👆 Touch started at:', locationX, locationY);
 
         initialTouch.current = { x: locationX, y: locationY };
-        setLongPressProgress(0);
 
-        // Start progress animation
-        const startTime = Date.now();
-        progressInterval.current = setInterval(() => {
-          const elapsed = Date.now() - startTime;
-          const progress = Math.min(elapsed / LONG_PRESS_DURATION, 1);
-          setLongPressProgress(progress);
-        }, 50) as unknown as number;
-
-        // Start long press timer (2.5 seconds)
+        // Start long press timer
         longPressTimer.current = setTimeout(async () => {
-          const latest = initialTouch.current;
-          if (!latest) return;
+          if (!initialTouch.current) return;
 
-          if (isWithinThreshold(locationX, locationY, latest.x, latest.y, 15)) {
-            console.log('⏱️ Long press detected (2.5s) - starting segmentation');
+          console.log('⏱️ Long press completed, segmenting...');
+
+          const extractedUri = await segmentObject(
+            initialTouch.current.x,
+            initialTouch.current.y
+          );
+
+          if (extractedUri) {
+            console.log('✅ Segmentation done, enabling drag');
             
-            const extractedUri = await segmentObject(latest.x, latest.y);
-
-            if (extractedUri) {
-              setExtractedObject(extractedUri);
-              setSourceCoords({ x: latest.x, y: latest.y });
-              setDragging(true);
-              dragPosition.setValue({ x: latest.x, y: latest.y });
-              
-              // Initialize identity transformation matrix
-              transformMatrix.current = [
-                [1, 0, 0],
-                [0, 1, 0],
-                [0, 0, 1]
-              ];
-            }
-          } else {
-            console.log('❌ Finger moved too far; not a long press');
+            // ✅ Store in REFS first for immediate access
+            segmentedObjectRef.current = extractedUri;
+            sourceCoordsRef.current = { x: initialTouch.current.x, y: initialTouch.current.y };
+            isDraggingRef.current = true;
+            
+            // Then update state for UI
+            setSegmentedObject(extractedUri);
+            setSourceCoords({ x: initialTouch.current.x, y: initialTouch.current.y });
+            setIsDragging(true);
+            
+            console.log('🎯 isDraggingRef set to TRUE');
+            console.log('🎯 segmentedObjectRef set:', !!segmentedObjectRef.current);
+            console.log('🎯 sourceCoordsRef set:', !!sourceCoordsRef.current);
           }
-          
-          setLongPressProgress(0);
         }, LONG_PRESS_DURATION) as unknown as number;
       },
 
-      onPanResponderMove: (evt, gestureState) => {
-        const { locationX, locationY } = evt.nativeEvent;
-
-        // Cancel long press if finger moves too much before timer completes
-        if (
-          longPressTimer.current &&
-          initialTouch.current &&
-          !dragging &&
-          !isWithinThreshold(
-            locationX,
-            locationY,
-            initialTouch.current.x,
-            initialTouch.current.y,
-            15
-          )
-        ) {
-          console.log('❌ Movement detected, cancelling long press');
-          clearTimeout(longPressTimer.current);
-          longPressTimer.current = null;
-          
-          if (progressInterval.current) {
-            clearInterval(progressInterval.current);
-            progressInterval.current = null;
+      onPanResponderMove: Animated.event(
+        [
+          null,
+          {
+            dx: position.x,
+            dy: position.y,
+          },
+        ],
+        { 
+          useNativeDriver: false,
+          listener: (evt) => {
+            if (isDragging) {
+              console.log('🖐️ Dragging...');
+            }
           }
-          setLongPressProgress(0);
         }
+      ),
 
-        // If dragging, update position using matrix transformation
-        if (dragging && sourceCoords) {
-          // Calculate translation
-          const dx = locationX - sourceCoords.x;
-          const dy = locationY - sourceCoords.y;
-          
-          // Update transformation matrix with translation
-          transformMatrix.current = [
-            [1, 0, dx],
-            [0, 1, dy],
-            [0, 0, 1]
-          ];
-          
-          dragPosition.setValue({ x: locationX, y: locationY });
-        }
-      },
+      onPanResponderRelease: async (evt) => {
+        console.log('👇 Touch released');
+        console.log('🎯 isDraggingRef:', isDraggingRef.current);
+        console.log('🎯 segmentedObjectRef:', !!segmentedObjectRef.current);
+        console.log('🎯 sourceCoordsRef:', !!sourceCoordsRef.current);
 
-      onPanResponderRelease: async (evt, gestureState) => {
-        // Clean up timers
+        // Clear timer first
         if (longPressTimer.current) {
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
         }
-        
-        if (progressInterval.current) {
-          clearInterval(progressInterval.current);
-          progressInterval.current = null;
-        }
-        
-        setLongPressProgress(0);
 
-        if (!dragging || !sourceCoords) {
+        // ✅ Use REFS for immediate check (refs are always up-to-date)
+        if (!isDraggingRef.current || !sourceCoordsRef.current || !segmentedObjectRef.current) {
+          console.log('⚠️ Not dragging, reset');
           initialTouch.current = null;
+          isDraggingRef.current = false;
+          segmentedObjectRef.current = null;
+          sourceCoordsRef.current = null;
+          setIsDragging(false);
+          setSegmentedObject(null);
+          setSourceCoords(null);
+          position.setValue({ x: 0, y: 0 });
           return;
         }
 
-        const { locationX, locationY } = evt.nativeEvent;
-        console.log('👇 Touch released at:', locationX, locationY);
+        // ✅ Capture from REFS before resetting
+        const capturedSource = sourceCoordsRef.current;
+        const capturedObject = segmentedObjectRef.current;
+        
+        console.log('📍 Captured source:', capturedSource);
+        console.log('📍 Captured object exists:', !!capturedObject);
+        
+        // ✅ IMMEDIATELY reset ALL state (both refs and React state)
+        isDraggingRef.current = false;
+        segmentedObjectRef.current = null;
+        sourceCoordsRef.current = null;
+        setIsDragging(false);
+        setSegmentedObject(null);
+        setSourceCoords(null);
+        position.setValue({ x: 0, y: 0 });
+        initialTouch.current = null;
 
-        // Convert source and target to actual image coordinates
+        const { locationX, locationY } = evt.nativeEvent;
+        console.log('📍 Released at:', locationX, locationY);
+
+        // Convert to actual image coordinates
         const actualSource = toActualCoords(
-          sourceCoords.x,
-          sourceCoords.y,
+          capturedSource.x,
+          capturedSource.y,
           canvasWidth,
           canvasHeight,
           imageWidth,
@@ -401,7 +327,9 @@ export default function DragDropSegmentation({
         );
 
         if (actualSource && actualTarget) {
-          // Call compose service with transformed coordinates
+          console.log('🔄 Calling compose API...');
+          console.log('  actualSource:', actualSource);
+          console.log('  actualTarget:', actualTarget);
           await composeObject(
             actualSource.x,
             actualSource.y,
@@ -409,40 +337,28 @@ export default function DragDropSegmentation({
             actualTarget.y
           );
         } else {
-          console.log('⚠️ Invalid coordinates, returning original');
+          console.log('⚠️ Invalid coordinates');
           onComposeComplete(imageUri);
         }
 
-        // Reset state
-        setDragging(false);
-        setExtractedObject(null);
-        setSourceCoords(null);
-        setObjectSize(null);
-        dragPosition.setValue({ x: 0, y: 0 });
-        initialTouch.current = null;
-        transformMatrix.current = [
-          [1, 0, 0],
-          [0, 1, 0],
-          [0, 0, 1]
-        ];
+        console.log('✅ Release handler complete');
       },
 
       onPanResponderTerminate: () => {
+        console.log('⚠️ Gesture terminated');
         if (longPressTimer.current) {
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
         }
-        
-        if (progressInterval.current) {
-          clearInterval(progressInterval.current);
-          progressInterval.current = null;
-        }
-        
-        setLongPressProgress(0);
-        setDragging(false);
-        setExtractedObject(null);
+        // Reset ALL refs
+        isDraggingRef.current = false;
+        segmentedObjectRef.current = null;
+        sourceCoordsRef.current = null;
+        // Reset state
+        setIsDragging(false);
+        setSegmentedObject(null);
         setSourceCoords(null);
-        setObjectSize(null);
+        position.setValue({ x: 0, y: 0 });
         initialTouch.current = null;
       },
     })
@@ -452,9 +368,6 @@ export default function DragDropSegmentation({
     return () => {
       if (longPressTimer.current) {
         clearTimeout(longPressTimer.current);
-      }
-      if (progressInterval.current) {
-        clearInterval(progressInterval.current);
       }
     };
   }, []);
@@ -468,62 +381,19 @@ export default function DragDropSegmentation({
           resizeMode="contain"
         />
 
-        {/* Long press progress indicator */}
-        {longPressProgress > 0 && !dragging && initialTouch.current && (
-          <View
-            style={[
-              styles.progressIndicator,
-              {
-                left: initialTouch.current.x - 30,
-                top: initialTouch.current.y - 30,
-              },
-            ]}
-          >
-            <View style={styles.progressCircle}>
-              <View
-                style={[
-                  styles.progressFill,
-                  {
-                    transform: [{ scale: longPressProgress }],
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        )}
-
-        {/* Source indicator when dragging */}
-        {sourceCoords && dragging && (
-          <View
-            style={[
-              styles.sourceIndicator,
-              {
-                left: sourceCoords.x - 15,
-                top: sourceCoords.y - 15,
-              },
-            ]}
-          />
-        )}
-
         {/* Dragged object */}
-        {dragging && extractedObject && (
+        {isDragging && segmentedObject && (
           <Animated.View
             style={[
               styles.draggedObject,
               {
-                width: objectSize?.width ?? 100,
-                height: objectSize?.height ?? 100,
-                marginLeft: -(objectSize?.width ?? 100) / 2,
-                marginTop: -(objectSize?.height ?? 100) / 2,
-                transform: [
-                  { translateX: dragPosition.x },
-                  { translateY: dragPosition.y },
-                ],
+                transform: position.getTranslateTransform(),
+                opacity: 0.8,
               },
             ]}
           >
             <Image
-              source={{ uri: extractedObject }}
+              source={{ uri: segmentedObject }}
               style={styles.objectImage}
               resizeMode="contain"
             />
@@ -531,13 +401,11 @@ export default function DragDropSegmentation({
         )}
       </View>
 
-      {/* Loading overlay */}
-      {(composing || segmenting) && (
-        <View style={styles.loadingOverlay}>
+      {/* Composing overlay - ONLY shown during composition */}
+      {composing && (
+        <View style={styles.loadingOverlay} pointerEvents="none">
           <ActivityIndicator size="large" color="#1a73e8" />
-          <Text style={styles.loadingText}>
-            {segmenting ? 'Extracting object...' : 'Composing image...'}
-          </Text>
+          <Text style={styles.loadingText}>Composing image...</Text>
         </View>
       )}
     </View>
@@ -556,43 +424,12 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  progressIndicator: {
-    position: 'absolute',
-    width: 60,
-    height: 60,
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 5,
-  },
-  progressCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(26, 115, 232, 0.2)',
-    borderWidth: 3,
-    borderColor: '#1a73e8',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  progressFill: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: 'rgba(26, 115, 232, 0.5)',
-  },
-  sourceIndicator: {
-    position: 'absolute',
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(26, 115, 232, 0.6)',
-    borderWidth: 3,
-    borderColor: '#ffffff',
-    zIndex: 4,
-  },
   draggedObject: {
     position: 'absolute',
-    zIndex: 10,
+    width: 150,
+    height: 150,
+    left: 0,
+    top: 0,
   },
   objectImage: {
     width: '100%',
@@ -607,7 +444,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: '#ffffff',
-    fontSize: 14,
+    fontSize: 16,
     marginTop: 12,
     fontWeight: '600',
   },

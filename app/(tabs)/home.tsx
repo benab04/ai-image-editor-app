@@ -13,14 +13,12 @@ import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
 
-
 const demoData = [
   { id: '1', uri: 'https://i.pravatar.cc/300?img=1', name: 'IMG_1479', date: '12/11/25, 11:3AM' },
   { id: '2', uri: 'https://i.pravatar.cc/300?img=2', name: 'IMG_1284', date: '10/11/25, 9:05 PM' },
   { id: '3', uri: 'https://i.pravatar.cc/300?img=3', name: 'IMG_1285', date: '10/11/25, 9:05 PM' },
   { id: '4', uri: 'https://i.pravatar.cc/300?img=4', name: 'IMG_1286', date: '10/11/25, 9:05 PM' },
 ];
-
 
 export default function HomeScreen() {
   const [projects, setProjects] = useState(demoData);
@@ -31,7 +29,6 @@ export default function HomeScreen() {
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
 
-
   async function fetchProjects() {
     try {
       const response = await axios.get('https://api.example.com/projects');
@@ -41,11 +38,9 @@ export default function HomeScreen() {
     }
   }
 
-
   useEffect(() => {
     // fetchProjects();
   }, []);
-
 
   const handleGenerateImage = () => {
     // Clear any previous state
@@ -55,7 +50,6 @@ export default function HomeScreen() {
     setShowCanvasSizeModal(true);
   };
 
-
   const handleNewBlankCanvas = () => {
     // Clear any previous state
     clearAllState();
@@ -64,17 +58,14 @@ export default function HomeScreen() {
     setShowCanvasSizeModal(true);
   };
 
-
   // New: Dummy handler for Adobe Stock button
   const handleAdobeStock = () => {
     // Currently does nothing
   };
 
-
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-
 
       {/* Header with PS logo and top icons */}
       <View style={styles.topBar}>
@@ -96,46 +87,43 @@ export default function HomeScreen() {
           <Text style={styles.headerTitle}>Let&apos;s get started</Text>
         </View>
 
-
-        {/* Action Buttons */}
         <View style={styles.actionButtons}>
+          {/* From your photos – keep current Adobe-style icon */}
           <PhotoPicker />
 
-
+          {/* New blank canvas – outlined doc */}
           <TouchableOpacity
             style={styles.actionButton}
             onPress={handleNewBlankCanvas}
           >
             <View style={styles.iconCircle}>
-              <MaterialIcons name="insert-drive-file" size={28} color="#ffffff" />
+              <Ionicons name="document-text-outline" size={28} color="#ffffff" />
             </View>
             <Text style={styles.actionText}>New blank{'\n'}canvas</Text>
           </TouchableOpacity>
 
-
+          {/* Generate an image – outlined sparkles */}
           <TouchableOpacity
             style={styles.actionButton}
             onPress={handleGenerateImage}
           >
             <View style={styles.iconCircle}>
-              <MaterialIcons name="auto-awesome" size={28} color="#ffffff" />
+              <Ionicons name="sparkles-outline" size={28} color="#ffffff" />
             </View>
             <Text style={styles.actionText}>Generate{'\n'}an image</Text>
           </TouchableOpacity>
 
-
-          {/* New Adobe Stock Button */}
+          {/* From Adobe Stock – new icon similar to PSD */}
           <TouchableOpacity
             style={styles.actionButton}
             onPress={handleAdobeStock}
           >
             <View style={styles.iconCircle}>
-              <MaterialIcons name="photo-library" size={28} color="#ffffff" />
+              <Ionicons name="images-outline" size={28} color="#ffffff" />
             </View>
             <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
           </TouchableOpacity>
         </View>
-
 
         {/* Previous Projects Section */}
         <View style={styles.projectsSection}>
@@ -144,10 +132,8 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-
       {/* Floating Plus Button */}
       <FloatingPlusButton />
-
 
       {/* Canvas Size Modal */}
       <CanvasSizeModal
@@ -158,7 +144,6 @@ export default function HomeScreen() {
     </SafeAreaView>
   );
 }
-
 
 const styles = StyleSheet.create({
   container: {

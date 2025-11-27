@@ -2,6 +2,15 @@ import React, { createContext, useContext, useState, ReactNode } from 'react';
 
 type EditorMode = 'ai' | 'manual';
 
+export interface TextElement {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: 'white' | 'black';
+  fontSize: number;
+}
+
 interface EditorContextType {
   editorMode: EditorMode;
   setEditorMode: (mode: EditorMode) => void;
@@ -14,6 +23,10 @@ interface EditorContextType {
   undo: () => void;
   canUndo: boolean;
   clearAllState: () => void;
+  
+  // Text elements persistence
+  textElements: TextElement[];
+  setTextElements: (texts: TextElement[]) => void;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -23,6 +36,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const [canvasImage, setCanvasImage] = useState<string | null>(null);
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [editHistory, setEditHistory] = useState<string[]>([]);
+  const [textElements, setTextElements] = useState<TextElement[]>([]);
 
   const setEditorMode = (mode: EditorMode) => {
     console.log('Switching editor mode to:', mode);
@@ -50,6 +64,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     setReferenceImage(null);
     setEditHistory([]);
     setEditorModeState('ai');
+    setTextElements([]); // Clear text elements
   };
 
   return (
@@ -66,6 +81,8 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         undo,
         canUndo: editHistory.length > 1,
         clearAllState,
+        textElements,
+        setTextElements,
       }}
     >
       {children}
