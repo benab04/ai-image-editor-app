@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'http://10.145.62.63:8001';
+const API_BASE = 'http://10.145.35.211:8001';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {
