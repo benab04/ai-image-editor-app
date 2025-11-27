@@ -1,6 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme, Image, Dimensions, Modal, BackHandler, TouchableWithoutFeedback } from 'react-native';
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  useColorScheme,
+  Dimensions,
+  Modal,
+  TouchableWithoutFeedback,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -10,6 +20,7 @@ import { useCanvas } from '../contexts/CanvasContext';
 import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import ShareButton from '../components/Canvas/ShareButton';
+import ZoomableCanvas from '../components/Canvas/ZoomableCanvas';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -35,7 +46,7 @@ export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const router = useRouter();
-  const { canvasImage, referenceImage, setEditorMode, undo, canUndo, clearAllState } = useEditor();
+  const { canvasImage, referenceImage, setEditorMode, undo, canUndo, clearAllState, setCanvasImage, addToHistory } = useEditor();
   const { dimensions } = useCanvas();
 
   const [selectedTool, setSelectedTool] = useState<string>('brush');
@@ -43,26 +54,38 @@ export default function ManualEditorScreen() {
   const [toolSize, setToolSize] = useState(25);
   const [toolOpacity, setToolOpacity] = useState(100);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [currentImageUri, setCurrentImageUri] = useState<string | null>(null);
 
   const canvasRef = useRef(null);
 
-  const hasImage = !!(canvasImage || referenceImage);
-  const imageUri = canvasImage || referenceImage || '';
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
-  const { clearAllDoodle } = useDoodle();
+  const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage } = useDoodle();
 
-  // Handle Android back button
+  // Load image from DoodleContext when entering manual mode
   useEffect(() => {
-    const backAction = () => {
-      setShowLeaveModal(true);
-      return true; // Prevent default back behavior
-    };
+    console.log('🔄 ManualEditor mounted');
+    console.log('  📦 canvasImage:', canvasImage?.substring(0, 50));
+    console.log('  📦 capturedCompositeImage:', capturedCompositeImage?.substring(0, 50));
+    
+    // Priority: capturedCompositeImage > canvasImage > referenceImage
+    if (capturedCompositeImage) {
+      console.log('✅ Loading captured composite image from DoodleContext');
+      setCurrentImageUri(capturedCompositeImage);
+    } else if (canvasImage) {
+      console.log('✅ Loading canvas image from EditorContext');
+      setCurrentImageUri(canvasImage);
+    } else if (referenceImage) {
+      console.log('✅ Loading reference image from EditorContext');
+      setCurrentImageUri(referenceImage);
+    } else {
+      console.log('⚠️ No image available');
+      setCurrentImageUri(null);
+    }
+  }, [capturedCompositeImage, canvasImage, referenceImage]);
 
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
-
-    return () => backHandler.remove();
-  }, []);
+  const hasImage = !!currentImageUri;
+  const imageUri = currentImageUri || '';
 
   const handleToolSelect = (toolId: string) => {
     setSelectedTool(toolId);
@@ -73,9 +96,18 @@ export default function ManualEditorScreen() {
     }
   };
 
-  // Switch to AI mode
+  // Switch to AI mode - save current state if needed
   const switchToAI = () => {
-    console.log('Switching to AI mode');
+    console.log('🔄 Switching to AI mode');
+    
+    // If we have a current image, make sure it's saved
+    if (currentImageUri) {
+      console.log('💾 Saving current image to contexts before switching');
+      setCanvasImage(currentImageUri);
+      addToHistory(currentImageUri);
+      setCapturedCompositeImage(currentImageUri);
+    }
+    
     setEditorMode('ai');
     router.push('/canvas-editor');
   };
@@ -87,17 +119,17 @@ export default function ManualEditorScreen() {
     const height = parseInt(heightStr);
     const maxWidth = screenWidth * 0.9;
     const maxHeight = screenHeight * 0.5;
-    const scale = Math.min(maxWidth / width, maxHeight / height, 1);
-    return { width: width * scale, height: height * scale };
+    const scaleDim = Math.min(maxWidth / width, maxHeight / height, 1);
+    return { width: width * scaleDim, height: height * scaleDim };
   };
 
   const canvasDimensions = getCanvasDimensions();
 
   // Exit without saving - clear state
   const handleExit = () => {
-    clearAllState();      
-    clearCameraFlow();    
-    clearCanvasData();    
+    clearAllState();
+    clearCameraFlow();
+    clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
     router.replace('/home');
@@ -105,16 +137,19 @@ export default function ManualEditorScreen() {
 
   // Save and exit - clear state (for now both do the same)
   const handleSaveAndExit = () => {
-    clearAllState();      
-    clearCameraFlow();    
-    clearCanvasData();    
+    clearAllState();
+    clearCameraFlow();
+    clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
     router.replace('/home');
   };
 
   return (
-    <SafeAreaView style={[styles.container, isDarkMode ? styles.containerDark : styles.containerLight]} edges={['top']}>
+    <SafeAreaView
+      style={[styles.container, isDarkMode ? styles.containerDark : styles.containerLight]}
+      edges={['top']}
+    >
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
 
       {/* Top Navigation Bar */}
@@ -129,7 +164,7 @@ export default function ManualEditorScreen() {
         <View style={styles.topBarActions}>
           <TouchableOpacity
             style={[styles.modeButton, styles.modeButtonActive]}
-            onPress={() => { }}
+            onPress={() => {}}
           >
             <MaterialIcons name="edit" size={16} color="#ffffff" />
             <Text style={styles.modeButtonText}>Manual</Text>
@@ -155,7 +190,10 @@ export default function ManualEditorScreen() {
             />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.iconButton} onPress={() => console.log('Redo')}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => console.log('Redo')}
+          >
             <MaterialIcons name="redo" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
           </TouchableOpacity>
 
@@ -163,36 +201,22 @@ export default function ManualEditorScreen() {
         </View>
       </View>
 
-      {/* Canvas Area */}
+      {/* Canvas Area with ZoomableCanvas */}
       <View style={styles.canvasContainer}>
-        <View
-          ref={canvasRef}
-          collapsable={false}
-          style={[
-            styles.canvas,
-            {
-              width: canvasDimensions.width,
-              height: canvasDimensions.height,
-            }
-          ]}
+        <ZoomableCanvas
+          imageUri={imageUri}
+          width={canvasDimensions.width}
+          height={canvasDimensions.height}
+          isDarkMode={isDarkMode}
+          hasImage={hasImage}
         >
-          {hasImage ? (
-            <Image
-              source={{ uri: imageUri }}
-              style={styles.referenceImage}
-              resizeMode="contain"
-            />
-          ) : (
+          {/* Empty state when no image */}
+          {!hasImage && (
             <View style={styles.emptyCanvas}>
               <Text style={styles.emptyText}>No image loaded</Text>
             </View>
           )}
-        </View>
-
-        {/* Zoom Indicator */}
-        <View style={styles.zoomIndicator}>
-          <Text style={styles.zoomText}>100%</Text>
-        </View>
+        </ZoomableCanvas>
       </View>
 
       {/* Manual Tools Bottom Section */}
@@ -202,7 +226,7 @@ export default function ManualEditorScreen() {
           <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
             <View style={styles.toolOptionsHeader}>
               <Text style={[styles.toolOptionsTitle, isDarkMode ? styles.textDark : styles.textLight]}>
-                Tool Options
+                Options
               </Text>
               <TouchableOpacity onPress={() => setShowToolOptions(false)}>
                 <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
@@ -269,20 +293,24 @@ export default function ManualEditorScreen() {
               onPress={() => handleToolSelect(tool.id)}
               activeOpacity={0.7}
             >
-              <View style={[
-                styles.toolIconContainer,
-                selectedTool === tool.id && styles.toolIconContainerActive,
-              ]}>
+              <View
+                style={[
+                  styles.toolIconContainer,
+                  selectedTool === tool.id && styles.toolIconContainerActive,
+                ]}
+              >
                 <MaterialIcons
                   name={tool.icon as any}
                   size={24}
                   color={selectedTool === tool.id ? '#ffffff' : (isDarkMode ? '#ffffff' : '#000000')}
                 />
               </View>
-              <Text style={[
-                styles.toolText,
-                isDarkMode ? styles.textDark : styles.textLight,
-              ]}>
+              <Text
+                style={[
+                  styles.toolText,
+                  isDarkMode ? styles.textDark : styles.textLight,
+                ]}
+              >
                 {tool.name}
               </Text>
             </TouchableOpacity>
@@ -290,10 +318,12 @@ export default function ManualEditorScreen() {
         </ScrollView>
 
         {/* Bottom Row Tools */}
-        <View style={[
-          styles.bottomToolsRow,
-          isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
-        ]}>
+        <View
+          style={[
+            styles.bottomToolsRow,
+            isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
+          ]}
+        >
           {bottomTools.map((tool) => (
             <TouchableOpacity
               key={tool.id}
@@ -325,7 +355,6 @@ export default function ManualEditorScreen() {
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
               <View style={[styles.modalContainer, isDarkMode && styles.modalContainerDark]}>
-                {/* Close button in top-right */}
                 <TouchableOpacity
                   style={styles.closeButton}
                   onPress={() => setShowLeaveModal(false)}
@@ -420,22 +449,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 20,
   },
-  canvas: {
-    backgroundColor: '#ffffff',
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  referenceImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 8,
-  },
   emptyCanvas: {
     flex: 1,
     justifyContent: 'center',
@@ -444,20 +457,6 @@ const styles = StyleSheet.create({
   emptyText: {
     color: '#999',
     fontSize: 16,
-  },
-  zoomIndicator: {
-    position: 'absolute',
-    bottom: 20,
-    left: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  zoomText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '600',
   },
   toolsSection: {
     paddingBottom: 8,

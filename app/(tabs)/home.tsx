@@ -13,6 +13,7 @@ import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
 
+
 const demoData = [
   { id: '1', uri: 'https://i.pravatar.cc/300?img=1', name: 'IMG_1479', date: '12/11/25, 11:3AM' },
   { id: '2', uri: 'https://i.pravatar.cc/300?img=2', name: 'IMG_1284', date: '10/11/25, 9:05 PM' },
@@ -20,14 +21,16 @@ const demoData = [
   { id: '4', uri: 'https://i.pravatar.cc/300?img=4', name: 'IMG_1286', date: '10/11/25, 9:05 PM' },
 ];
 
+
 export default function HomeScreen() {
   const [projects, setProjects] = useState(demoData);
   const colorScheme = useColorScheme();
   const { setCanvasData } = useCanvas();
-  const { setEditorMode } = useEditor();
+  const { setEditorMode, clearAllState } = useEditor();
   const router = useRouter();
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
+
 
   async function fetchProjects() {
     try {
@@ -38,28 +41,40 @@ export default function HomeScreen() {
     }
   }
 
+
   useEffect(() => {
     // fetchProjects();
   }, []);
 
+
   const handleGenerateImage = () => {
+    // Clear any previous state
+    clearAllState();
     setCanvasModalMode('ai');
+    setEditorMode('ai');
     setShowCanvasSizeModal(true);
   };
 
+
   const handleNewBlankCanvas = () => {
+    // Clear any previous state
+    clearAllState();
     setCanvasModalMode('manual');
+    setEditorMode('manual');
     setShowCanvasSizeModal(true);
   };
+
 
   // New: Dummy handler for Adobe Stock button
   const handleAdobeStock = () => {
     // Currently does nothing
   };
 
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+
 
       {/* Header with PS logo and top icons */}
       <View style={styles.topBar}>
@@ -74,15 +89,18 @@ export default function HomeScreen() {
         </View>
       </View>
 
+
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Let's get started section */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Let&apos;s get started</Text>
         </View>
 
+
         {/* Action Buttons */}
         <View style={styles.actionButtons}>
           <PhotoPicker />
+
 
           <TouchableOpacity
             style={styles.actionButton}
@@ -94,6 +112,7 @@ export default function HomeScreen() {
             <Text style={styles.actionText}>New blank{'\n'}canvas</Text>
           </TouchableOpacity>
 
+
           <TouchableOpacity
             style={styles.actionButton}
             onPress={handleGenerateImage}
@@ -103,6 +122,7 @@ export default function HomeScreen() {
             </View>
             <Text style={styles.actionText}>Generate{'\n'}an image</Text>
           </TouchableOpacity>
+
 
           {/* New Adobe Stock Button */}
           <TouchableOpacity
@@ -116,6 +136,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
+
         {/* Previous Projects Section */}
         <View style={styles.projectsSection}>
           <Text style={styles.sectionTitle}>Previous Projects</Text>
@@ -123,8 +144,10 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
+
       {/* Floating Plus Button */}
       <FloatingPlusButton />
+
 
       {/* Canvas Size Modal */}
       <CanvasSizeModal
@@ -135,6 +158,7 @@ export default function HomeScreen() {
     </SafeAreaView>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {
