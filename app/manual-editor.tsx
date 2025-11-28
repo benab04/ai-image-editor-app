@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -10,10 +11,12 @@ import {
   Modal,
   TouchableWithoutFeedback,
   Image,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ProjectService } from '../services/ProjectService';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import ViewShot from 'react-native-view-shot';
@@ -66,6 +69,11 @@ export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const router = useRouter();
+  const { imageUri: paramImageUri, projectId, projectName } = useLocalSearchParams<{
+    imageUri?: string;
+    projectId?: string;
+    projectName?: string;
+  }>();
   const { 
     canvasImage, 
     referenceImage, 
@@ -85,9 +93,15 @@ export default function ManualEditorScreen() {
   const [toolSize, setToolSize] = useState(25);
   const [toolOpacity, setToolOpacity] = useState(100);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [showSaveNameModal, setShowSaveNameModal] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
   const [currentImageUri, setCurrentImageUri] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('#000000');
   const [showCropModal, setShowCropModal] = useState(false);
+  
+  // Track current project info
+  const [currentProjectId, setCurrentProjectId] = useState<string | undefined>(projectId);
+  const [currentProjectName, setCurrentProjectName] = useState<string | undefined>(projectName);
 
   const isDrawingEnabled = selectedTool === 'brush' || selectedTool === 'eraser';
   const isEraser = selectedTool === 'eraser';
@@ -99,14 +113,20 @@ export default function ManualEditorScreen() {
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage, getCurrentPaths } = useDoodle();
 
-  // Load image from DoodleContext when entering manual mode
+  // Load image from DoodleContext or params when entering manual mode
   useEffect(() => {
     console.log('🔄 ManualEditor mounted');
     console.log('  📦 canvasImage:', canvasImage?.substring(0, 50));
     console.log('  📦 capturedCompositeImage:', capturedCompositeImage?.substring(0, 50));
+    console.log('  📦 paramImageUri:', paramImageUri?.substring(0, 50));
 
-    // Priority: capturedCompositeImage > canvasImage > referenceImage
-    if (capturedCompositeImage) {
+    // Priority: paramImageUri (from project) > capturedCompositeImage > canvasImage > referenceImage
+    if (paramImageUri) {
+      console.log('✅ Loading image from project params');
+      setCurrentImageUri(paramImageUri);
+      setCurrentProjectId(projectId);
+      setCurrentProjectName(projectName);
+    } else if (capturedCompositeImage) {
       console.log('✅ Loading captured composite image from DoodleContext');
       setCurrentImageUri(capturedCompositeImage);
     } else if (canvasImage) {
@@ -119,7 +139,7 @@ export default function ManualEditorScreen() {
       console.log('⚠️ No image available');
       setCurrentImageUri(null);
     }
-  }, [capturedCompositeImage, canvasImage, referenceImage]);
+  }, [capturedCompositeImage, canvasImage, referenceImage, paramImageUri]);
 
   const hasImage = !!currentImageUri;
   const imageUri = currentImageUri || '';
@@ -243,7 +263,14 @@ export default function ManualEditorScreen() {
     }
 
     setEditorMode('ai');
-    router.push('/canvas-editor');
+    // Pass project info when switching to AI mode
+    router.push({
+      pathname: '/canvas-editor',
+      params: {
+        projectId: currentProjectId,
+        projectName: currentProjectName,
+      },
+    });
   };
 
   const getCanvasDimensions = () => {
@@ -269,14 +296,74 @@ export default function ManualEditorScreen() {
     router.replace('/home');
   };
 
-  // Save and exit - clear state (for now both do the same)
+  // Save and exit - save project then clear state
   const handleSaveAndExit = () => {
+    // If it's a new project (no existing ID), ask for project name first
+    if (currentImageUri && !currentProjectId) {
+      setShowLeaveModal(false);
+      setNewProjectName('');
+      setShowSaveNameModal(true);
+      return;
+    }
+    
+    // Otherwise, save directly
+    performSaveAndExit();
+  };
+
+  const performSaveAndExit = async (projectNameOverride?: string) => {
+    // Save project if there's an image
+    if (currentImageUri) {
+      try {
+        // Use provided name, current name, or let ProjectService generate one
+        const nameToUse = projectNameOverride || currentProjectName;
+        
+        // Save as project (in-app storage)
+        const project = await ProjectService.saveProject(
+          currentImageUri,
+          nameToUse,
+          currentProjectId
+        );
+
+        if (project) {
+          console.log('✅ Project saved:', project.name);
+          // Show different message for existing vs new projects
+          if (currentProjectId) {
+            Alert.alert('Success', 'Project saved successfully');
+          } else {
+            Alert.alert('Success', `Project "${project.name}" saved!`);
+          }
+        } else {
+          Alert.alert('Error', 'Failed to save project.');
+          return; // Don't leave if save failed
+        }
+      } catch (error) {
+        console.error('Error saving project:', error);
+        Alert.alert('Error', 'Failed to save project.');
+        return; // Don't leave if save failed
+      }
+    }
+
+    // Clear state and navigate home
     clearAllState();
     clearCameraFlow();
     clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
+    setShowSaveNameModal(false);
     router.replace('/home');
+  };
+
+  const handleConfirmSaveName = () => {
+    if (!newProjectName.trim()) {
+      Alert.alert('Error', 'Please enter a project name');
+      return;
+    }
+    performSaveAndExit(newProjectName.trim());
+  };
+
+  const handleCancelSaveName = () => {
+    setShowSaveNameModal(false);
+    setNewProjectName('');
   };
 
   return (
@@ -650,6 +737,38 @@ export default function ManualEditorScreen() {
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+
+      {/* Save Project Name Modal */}
+      <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSaveName}>
+        <TouchableWithoutFeedback onPress={handleCancelSaveName}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.saveNameModal}>
+                <Text style={styles.saveNameTitle}>Save Project</Text>
+                <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
+                
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newProjectName}
+                  onChangeText={setNewProjectName}
+                  placeholder="Project name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                />
+                
+                <View style={styles.saveNameButtons}>
+                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSaveName}>
+                    <Text style={styles.saveNameCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
+                    <Text style={styles.saveNameConfirmText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -912,6 +1031,72 @@ const styles = StyleSheet.create({
   saveButtonText: {
     color: '#ffffff',
     fontSize: 14,
+    fontWeight: '600',
+  },
+  saveNameModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  saveNameModal: {
+    backgroundColor: '#2a2a2a',
+    borderRadius: 16,
+    padding: 24,
+    width: '85%',
+    maxWidth: 360,
+  },
+  saveNameTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  saveNameSubtitle: {
+    color: '#888',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  saveNameInput: {
+    backgroundColor: '#1a1a1a',
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 16,
+    color: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#3a3a3a',
+    marginBottom: 20,
+  },
+  saveNameButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  saveNameCancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginRight: 8,
+    borderRadius: 10,
+    backgroundColor: '#3a3a3a',
+    alignItems: 'center',
+  },
+  saveNameCancelText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  saveNameConfirmButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginLeft: 8,
+    borderRadius: 10,
+    backgroundColor: '#31a8ff',
+    alignItems: 'center',
+  },
+  saveNameConfirmText: {
+    color: '#ffffff',
+    fontSize: 16,
     fontWeight: '600',
   },
 });

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   BackHandler,
   Dimensions, Image,
@@ -34,6 +35,7 @@ import { useSession } from '../../contexts/SessionContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
+import { ProjectService } from '../../services/ProjectService';
 import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 import AdjustmentSliderModal from './AdjustmentSliderModal';
@@ -61,6 +63,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showReplicationModal, setShowReplicationModal] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [showSaveNameModal, setShowSaveNameModal] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showAspectRatioModal, setShowAspectRatioModal] = useState(false);
@@ -98,8 +102,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { cameraImage, setCameraImage } = useCameraFlow();
-  const { clear } = useLocalSearchParams<{ clear?: string }>();
+  const { clear, imageUri: paramImageUri, projectId, projectName } = useLocalSearchParams<{
+    clear?: string;
+    imageUri?: string;
+    projectId?: string;
+    projectName?: string;
+  }>();
   const { sharedImage, setSharedImage } = useImage();
+
+  // Track current project info
+  const [currentProjectId, setCurrentProjectId] = useState<string | undefined>(projectId);
+  const [currentProjectName, setCurrentProjectName] = useState<string | undefined>(projectName);
 
   const {
     editorMode,
@@ -727,6 +740,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   }, [cameraImage]);
 
+  // Load project image from params (when opening a saved project)
+  useEffect(() => {
+    if (paramImageUri && !cameraImage) {
+      console.log('📂 Loading project image from params');
+      setOriginalImage(paramImageUri);
+      setCurrentImage(paramImageUri);
+      setReferenceImage(paramImageUri);
+      addToHistory(paramImageUri);
+      setCapturedCompositeImage(paramImageUri);
+      setSharedImage(paramImageUri);
+      setCurrentProjectId(projectId);
+      setCurrentProjectName(projectName);
+    }
+  }, [paramImageUri]);
+
   useEffect(() => {
     const backAction = () => {
       setShowLeaveModal(true);
@@ -970,7 +998,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     setEditorMode('manual');
-    router.push('/manual-editor');
+    // Pass project info when switching to manual mode
+    router.push({
+      pathname: '/manual-editor',
+      params: {
+        projectId: currentProjectId,
+        projectName: currentProjectName,
+      },
+    });
   };
 
   const handleLeave = () => {
@@ -983,12 +1018,72 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleSaveAndLeave = () => {
+    // If it's a new project (no existing ID), ask for project name first
+    if (currentImage && !currentProjectId) {
+      setShowLeaveModal(false);
+      setNewProjectName('');
+      setShowSaveNameModal(true);
+      return;
+    }
+
+    // Otherwise, save directly
+    performSaveAndLeave();
+  };
+
+  const performSaveAndLeave = async (projectNameOverride?: string) => {
+    // Save project if there's an image
+    if (currentImage) {
+      try {
+        // Use provided name, current name, or let ProjectService generate one
+        const nameToUse = projectNameOverride || currentProjectName;
+
+        // Save as project (in-app storage)
+        const project = await ProjectService.saveProject(
+          currentImage,
+          nameToUse,
+          currentProjectId
+        );
+
+        if (project) {
+          console.log('✅ Project saved:', project.name);
+          // Show different message for existing vs new projects
+          if (currentProjectId) {
+            Alert.alert('Success', 'Project saved successfully');
+          } else {
+            Alert.alert('Success', `Project "${project.name}" saved!`);
+          }
+        } else {
+          Alert.alert('Error', 'Failed to save project.');
+          return; // Don't leave if save failed
+        }
+      } catch (error) {
+        console.error('Error saving project:', error);
+        Alert.alert('Error', 'Failed to save project.');
+        return; // Don't leave if save failed
+      }
+    }
+
+    // Clear state and navigate home
     clearAllState();
     clearCameraFlow();
     clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
+    setShowSaveNameModal(false);
     router.replace('/home');
+  };
+
+  const handleConfirmSaveName = () => {
+    if (!newProjectName.trim()) {
+      Alert.alert('Error', 'Please enter a project name');
+      return;
+    }
+    performSaveAndLeave(newProjectName.trim());
+  };
+
+  const handleCancelSaveName = () => {
+    setShowSaveNameModal(false);
+    setNewProjectName('');
   };
 
   // Handle aspect ratio change
@@ -1847,6 +1942,38 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </TouchableWithoutFeedback>
       </Modal>
 
+      {/* Save Project Name Modal */}
+      <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSaveName}>
+        <TouchableWithoutFeedback onPress={handleCancelSaveName}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.saveNameModal}>
+                <Text style={styles.saveNameTitle}>Save Project</Text>
+                <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
+
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newProjectName}
+                  onChangeText={setNewProjectName}
+                  placeholder="Project name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                />
+
+                <View style={styles.saveNameButtons}>
+                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSaveName}>
+                    <Text style={styles.saveNameCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
+                    <Text style={styles.saveNameConfirmText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
       {currentDrawingPaths.length > 0 && (
         <ViewShot
           ref={doodleOnlyRef}
@@ -2402,5 +2529,65 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'transparent',
     zIndex: 98,
+  },
+  saveNameModal: {
+    backgroundColor: '#2a2a2a',
+    borderRadius: 16,
+    padding: 24,
+    width: '85%',
+    maxWidth: 360,
+  },
+  saveNameTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  saveNameSubtitle: {
+    color: '#888',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  saveNameInput: {
+    backgroundColor: '#1a1a1a',
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 16,
+    color: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#3a3a3a',
+    marginBottom: 20,
+  },
+  saveNameButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  saveNameCancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginRight: 8,
+    borderRadius: 10,
+    backgroundColor: '#3a3a3a',
+    alignItems: 'center',
+  },
+  saveNameCancelText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  saveNameConfirmButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginLeft: 8,
+    borderRadius: 10,
+    backgroundColor: '#31a8ff',
+    alignItems: 'center',
+  },
+  saveNameConfirmText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

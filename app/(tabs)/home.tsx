@@ -1,10 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import axios from 'axios';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
@@ -12,16 +11,11 @@ import PhotoPicker from '../../components/HomePage/PhotoPicker';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
-
-const demoData = [
-  { id: '1', uri: 'https://i.pravatar.cc/300?img=1', name: 'IMG_1479', date: '12/11/25, 11:3AM' },
-  { id: '2', uri: 'https://i.pravatar.cc/300?img=2', name: 'IMG_1284', date: '10/11/25, 9:05 PM' },
-  { id: '3', uri: 'https://i.pravatar.cc/300?img=3', name: 'IMG_1285', date: '10/11/25, 9:05 PM' },
-  { id: '4', uri: 'https://i.pravatar.cc/300?img=4', name: 'IMG_1286', date: '10/11/25, 9:05 PM' },
-];
+import { Project, ProjectService } from '../../services/ProjectService';
 
 export default function HomeScreen() {
-  const [projects, setProjects] = useState(demoData);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const colorScheme = useColorScheme();
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
@@ -29,18 +23,28 @@ export default function HomeScreen() {
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
 
-  async function fetchProjects() {
+  // Load projects when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      loadProjects();
+    }, [])
+  );
+
+  async function loadProjects() {
     try {
-      const response = await axios.get('https://api.example.com/projects');
-      setProjects(response.data);
+      const savedProjects = await ProjectService.getProjects();
+      setProjects(savedProjects);
     } catch (error: any) {
-      console.log('Error', 'Failed to fetch projects: ' + error.message);
+      console.log('Error', 'Failed to load projects: ' + error.message);
+    } finally {
+      setIsLoading(false);
     }
   }
 
-  useEffect(() => {
-    // fetchProjects();
-  }, []);
+  const handleDeleteProject = async (projectId: string) => {
+    await ProjectService.deleteProject(projectId);
+    loadProjects();
+  };
 
   const handleGenerateImage = () => {
     // Clear any previous state
@@ -132,7 +136,17 @@ export default function HomeScreen() {
         {/* Previous Projects Section */}
         <View style={styles.projectsSection}>
           <Text style={styles.sectionTitle}>Previous Projects</Text>
-          <PreviousProjects projects={projects} />
+          {isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#31a8ff" />
+            </View>
+          ) : (
+            <PreviousProjects 
+              projects={projects} 
+              onDelete={handleDeleteProject}
+              onRefresh={loadProjects}
+            />
+          )}
         </View>
       </ScrollView>
 
@@ -239,5 +253,10 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     paddingHorizontal: 20,
     paddingBottom: 15,
+  },
+  loadingContainer: {
+    paddingVertical: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

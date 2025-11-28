@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, Modal, View, Text, TouchableWithoutFeedback, Alert } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { cacheDirectory, writeAsStringAsync, deleteAsync, EncodingType } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as MediaLibrary from 'expo-media-library';
 import { useEditor } from '../../contexts/EditorContext';
@@ -46,17 +47,34 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
     }
 
     try {
-      // Request permission
-      const { status } = await MediaLibrary.requestPermissionsAsync();
+      // Request permission - only for photos, not audio (Android 13+ granular permissions)
+      const { status } = await MediaLibrary.requestPermissionsAsync(true);
       
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'We need permission to save images to your gallery.');
         return;
       }
 
-      // Save to gallery - use the current image from context
-      const asset = await MediaLibrary.createAssetAsync(canvasImage);
+      let fileUri = canvasImage;
+      
+      // If it's a base64 data URI, save to a temp file first
+      if (canvasImage.startsWith('data:')) {
+        const base64Data = canvasImage.split(',')[1];
+        const filename = `Photos2030_${Date.now()}.png`;
+        fileUri = `${cacheDirectory}${filename}`;
+        await writeAsStringAsync(fileUri, base64Data, {
+          encoding: EncodingType.Base64,
+        });
+      }
+
+      // Save to gallery
+      const asset = await MediaLibrary.createAssetAsync(fileUri);
       await MediaLibrary.createAlbumAsync('Photos2030', asset, false);
+      
+      // Clean up temp file if we created one
+      if (canvasImage.startsWith('data:')) {
+        await deleteAsync(fileUri, { idempotent: true });
+      }
       
       setShowShareModal(false);
       Alert.alert('Success', 'Image saved to gallery!');
@@ -73,11 +91,29 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
     }
 
     try {
-      await Sharing.shareAsync(canvasImage, {
+      let fileUri = canvasImage;
+      
+      // If it's a base64 data URI, save to a temp file first
+      if (canvasImage.startsWith('data:')) {
+        const base64Data = canvasImage.split(',')[1];
+        const filename = `Photos2030_share_${Date.now()}.png`;
+        fileUri = `${cacheDirectory}${filename}`;
+        await writeAsStringAsync(fileUri, base64Data, {
+          encoding: EncodingType.Base64,
+        });
+      }
+
+      await Sharing.shareAsync(fileUri, {
         mimeType: 'image/png',
         dialogTitle: 'Share your image',
         UTI: 'public.png',
       });
+      
+      // Clean up temp file if we created one
+      if (canvasImage.startsWith('data:')) {
+        await deleteAsync(fileUri, { idempotent: true });
+      }
+      
       setShowShareModal(false);
     } catch (error) {
       console.error('Error sharing to apps:', error);
