@@ -14,7 +14,7 @@ export const SessionConfig = {
     /**
      * Handshake endpoint path
      */
-    handshakeEndpoint: '/handshake',
+    handshakeEndpoint: '/api/v1/auth/handshake',
 
     /**
      * Request timeout in milliseconds

@@ -68,7 +68,7 @@ export class StyleTransferByTextandImageService {
       }, sessionKey);
 
       console.log(sessionId, "sessionId");
-      const response = await axios.post(`${API_BASE}/api/style-transfer-by-text`, encryptedPayload, {
+      const response = await axios.post(`${API_BASE}/api/v1/style-transfer/text`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
           'Content-Type': 'application/json',
@@ -149,7 +149,7 @@ export class StyleTransferByTextandImageService {
         target_image: refBase64
       }, sessionKey);
 
-      const response = await axios.post(`${API_BASE}/api/style-transfer-by-image`, encryptedPayload, {
+      const response = await axios.post(`${API_BASE}/api/v1/style-transfer/image`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
           'Content-Type': 'application/json',

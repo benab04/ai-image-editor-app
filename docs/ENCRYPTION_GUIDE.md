@@ -22,7 +22,7 @@ The `SessionProvider` wraps the entire app and establishes a secure session on a
 **Flow:**
 1. App launches → `SessionProvider` mounts
 2. Client generates ECDH key pair (Curve25519)
-3. Client sends public key to server via `POST /handshake`
+3. Client sends public key to server via `POST /api/v1/auth/handshake`
 4. Server responds with its public key
 5. Client computes shared secret using server's public key
 6. Shared secret is hashed (SHA-256) to derive the 32-byte session key
@@ -132,7 +132,7 @@ EXPO_PUBLIC_BACKEND_URL=https://api.yourapp.com
 
 Your backend must implement the following endpoint:
 
-#### `POST /handshake`
+#### `POST /api/v1/auth/handshake`
 
 **Request:**
 ```json
@@ -154,7 +154,7 @@ const nacl = require('tweetnacl');
 const { encodeBase64, decodeBase64 } = require('tweetnacl-util');
 const crypto = require('crypto');
 
-app.post('/handshake', (req, res) => {
+app.post('/api/v1/auth/handshake', (req, res) => {
   const { client_public_key } = req.body;
   
   // Generate server key pair (Curve25519)
@@ -271,7 +271,7 @@ export default function SecureMessageScreen() {
 
 To test the encryption locally:
 
-1. Set up a test backend server with the `/handshake` endpoint
+1. Set up a test backend server with the `/api/v1/auth/handshake` endpoint
 2. Update `.env` with your local server URL
 3. Launch the app
 4. Check the Encrypt tab to see the session status
@@ -283,7 +283,7 @@ To test the encryption locally:
 
 - Check if backend URL is correct in `.env`
 - Ensure backend server is running
-- Verify backend implements `/handshake` correctly
+- Verify backend implements `/api/v1/auth/handshake` correctly
 - Check network connectivity
 
 ### Session expires or fails

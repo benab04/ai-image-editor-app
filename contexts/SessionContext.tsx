@@ -115,7 +115,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 // REAL MODE: Send client public key to server
                 try {
                     const response = await axios.post(
-                        `${BACKEND_URL}/handshake`,
+                        `${BACKEND_URL}/api/v1/auth/handshake`,
                         {
                             client_public_key: uint8ArrayToBase64(clientSecret),
                         },

@@ -55,7 +55,7 @@ export default function TabLayout() {
           ),
         }}
       />
-      <Tabs.Screen
+      {/* <Tabs.Screen
         name="encrypt"
         options={{
           title: 'Encrypt',
@@ -63,7 +63,7 @@ export default function TabLayout() {
             <Ionicons name={focused ? 'lock-closed' : 'lock-closed-outline'} size={24} color={color} />
           ),
         }}
-      />
+      /> */}
     </Tabs>
   );
 }

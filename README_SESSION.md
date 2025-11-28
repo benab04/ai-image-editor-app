@@ -101,7 +101,7 @@ All requests and responses are automatically encrypted/decrypted!
 
 Your backend must implement:
 
-### `POST /handshake`
+### `POST /api/v1/auth/handshake`
 
 **Request:**
 ```json
@@ -138,7 +138,7 @@ Navigate to the **Encrypt tab** in your app to see:
 
 ## 🔍 Testing
 
-1. Start your backend server with `/handshake` endpoint
+1. Start your backend server with `/api/v1/auth/handshake` endpoint
 2. Set `EXPO_PUBLIC_BACKEND_URL` in `.env`
 3. Launch the app
 4. Go to Encrypt tab - should show "Secure Session Established"
@@ -186,7 +186,7 @@ See `components/examples/SecureMessageExample.tsx` for a full working example wi
 **"Failed to establish secure session"**
 - Check backend URL in `.env`
 - Verify backend is running
-- Ensure `/handshake` endpoint is implemented
+- Ensure `/api/v1/auth/handshake` endpoint is implemented
 
 **"Session key not set"**
 - Wait for handshake to complete
