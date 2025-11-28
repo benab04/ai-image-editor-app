@@ -134,9 +134,9 @@ export default function LearnPage() {
         <Text style={styles.tutorialCount}>
           {tutorials.length} tutorials{'\n'}available
         </Text>
-        <TouchableOpacity style={styles.doneButton} onPress={handleDone}>
+        {/* <TouchableOpacity style={styles.doneButton} onPress={handleDone}>
           <Text style={styles.doneButtonText}>Done</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
       </View>
     </SafeAreaView>
   );

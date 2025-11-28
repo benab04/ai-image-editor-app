@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import axios from 'axios';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
+import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
 import PhotoPicker from '../../components/HomePage/PhotoPicker';
@@ -28,6 +28,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
+  const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
 
   async function fetchProjects() {
     try {
@@ -58,9 +59,8 @@ export default function HomeScreen() {
     setShowCanvasSizeModal(true);
   };
 
-  // New: Dummy handler for Adobe Stock button
   const handleAdobeStock = () => {
-    // Currently does nothing
+    setShowAdobeStockModal(true);
   };
 
   return (
@@ -70,7 +70,7 @@ export default function HomeScreen() {
       {/* Header with PS logo and top icons */}
       <View style={styles.topBar}>
         <View style={styles.logoContainer}>
-          <Image 
+          <Image
             source={require('../../assets/images/photoshop2030logo.png')}
             style={styles.psLogo}
             resizeMode="contain"
@@ -144,6 +144,12 @@ export default function HomeScreen() {
         visible={showCanvasSizeModal}
         onClose={() => setShowCanvasSizeModal(false)}
         mode={canvasModalMode}
+      />
+
+      {/* Adobe Stock Modal */}
+      <AdobeStockModal
+        visible={showAdobeStockModal}
+        onClose={() => setShowAdobeStockModal(false)}
       />
     </SafeAreaView>
   );

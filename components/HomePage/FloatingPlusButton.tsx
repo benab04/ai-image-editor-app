@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
-import { StyleSheet, TouchableOpacity, View, Image, Alert } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import CreateOptionsModal from './CreateOptionsModal';
-import CanvasSizeModal from './CanvasSizeModal';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import CameraModal from './CameraModal';
+import React, { useState } from 'react';
+import { Alert, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import PermissionModal from '../PermissionModal';
+import AdobeStockModal from './AdobeStockModal';
+import CameraModal from './CameraModal';
+import CanvasSizeModal from './CanvasSizeModal';
+import CreateOptionsModal from './CreateOptionsModal';
 
 export default function FloatingPlusButton() {
   const [showCamera, setShowCamera] = useState(false);
@@ -19,6 +20,7 @@ export default function FloatingPlusButton() {
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('manual');
   const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
   const router = useRouter();
 
   async function checkPermissionAndOpen() {
@@ -79,8 +81,8 @@ export default function FloatingPlusButton() {
         const uri = file.uri;
 
         // Check if it's a valid image file
-        const isImage = file.mimeType?.startsWith('image/') || 
-                       uri.match(/\.(jpg|jpeg|png|gif|webp|bmp)$/i);
+        const isImage = file.mimeType?.startsWith('image/') ||
+          uri.match(/\.(jpg|jpeg|png|gif|webp|bmp)$/i);
 
         if (!isImage) {
           Alert.alert('Invalid File', 'Please select an image file.');
@@ -131,7 +133,7 @@ export default function FloatingPlusButton() {
       openFilePicker();
     } else if (option === 'stock') {
       // Handle Adobe Stock option
-      // Add your Adobe Stock logic here
+      setShowAdobeStockModal(true);
     }
   };
 
@@ -174,6 +176,11 @@ export default function FloatingPlusButton() {
         onDeny={handleDeny}
         title="Photos2030 needs permissions for accessing camera. You've already granted permission to another Expo experience. Allow Photos2030 to also use it?"
         message=""
+      />
+
+      <AdobeStockModal
+        visible={showAdobeStockModal}
+        onClose={() => setShowAdobeStockModal(false)}
       />
     </>
   );

@@ -30,9 +30,11 @@ import { useImage } from '../../contexts/ImageContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
+import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 import AdjustmentSliderModal from './AdjustmentSliderModal';
+import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
 import ControlAIModal from './ControlAIModal';
@@ -42,11 +44,12 @@ import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
+import PosterMCQModal from './PosterMCQModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
+import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
-import SmartLassoOverlay from './SmartLassoOverlay';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 
@@ -88,6 +91,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const chatScrollRef = useRef<ScrollView | null>(null);
   const canvasRef = useRef<any>(null);
   const doodleOnlyRef = useRef<any>(null);
+  const promptInputRef = useRef<any>(null);
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -148,13 +152,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const [showIdeationModal, setShowIdeationModal] = useState(false);
   const [showControlAIModal, setShowControlAIModal] = useState(false);
+  const [showAIStudioModal, setShowAIStudioModal] = useState(false);
   const [showSelectOverlay, setShowSelectOverlay] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
 
+  // Poster mode states
+  const [isPosterMode, setIsPosterMode] = useState(false);
+  const [posterMCQData, setPosterMCQData] = useState<GenerateResponse | null>(null);
+  const [showPosterMCQModal, setShowPosterMCQModal] = useState(false);
+  const [posterLoading, setPosterLoading] = useState(false);
+  const [showPosterResumeBox, setShowPosterResumeBox] = useState(false);
+
   const handleLassoCapture = (
     base64Image: string,
-    path: Array<{ x: number; y: number }>
+    path: { x: number; y: number }[]
   ) => {
     console.log("Lasso selection captured", path.length, "points");
     console.log("Base64 data:", base64Image);
@@ -184,10 +196,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleSmartLassoPress = () => {
-  console.log("Smart Lasso tool activated");
-  setShowSmartLasso(true);
-  setShowAISidebar(false);
-};
+    console.log("Smart Lasso tool activated");
+    setShowSmartLasso(true);
+    setShowAISidebar(false);
+  };
 
 
   const handleTextsChange = (texts: TextElement[]) => {
@@ -442,16 +454,26 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handleToolSelect = (toolId: string, color?: string) => {
     console.log('Tool selected:', toolId, 'Color:', color);
 
+    // Handle poster mode
+    if (toolId === 'poster') {
+      console.log('🎨 Poster mode activated');
+      setIsPosterMode(!isPosterMode);
+      setSelectedTool(isPosterMode ? null : 'poster');
+      return;
+    }
+
     // Toggle off if same tool is clicked again
     if (selectedTool === toolId) {
       console.log('Deselecting tool');
       setSelectedTool(null);
       setDrawingColor(null);
       setIsTextToolActive(false);
+      setIsPosterMode(false);
       return;
     }
 
     setSelectedTool(toolId);
+    setIsPosterMode(false); // Disable poster mode when other tools are selected
 
     // Handle sketch_to_image tool
     if (toolId === 'sketch_to_image') {
@@ -771,6 +793,36 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const userPrompt = promptText.trim();
     if (!userPrompt && !referenceImageForStyle) return;
 
+    // POSTER MODE: Upload image and get MCQ questions
+    if (isPosterMode && currentImage) {
+      setLoading(true);
+      setErrorMsg(null);
+      Keyboard.dismiss();
+      setPromptText('');
+
+      if (userPrompt) {
+        setChatMessages(msgs => [...msgs, { from: "user", text: userPrompt }]);
+      }
+
+      console.log('📸 Poster mode: Uploading image and getting questions...');
+      const result = await PosterService.uploadImageAndGetQuestions(currentImage, userPrompt);
+
+      if (result.success && result.data) {
+        console.log('✅ Got MCQ questions:', result.data.questions.length);
+        setPosterMCQData(result.data);
+        setShowPosterMCQModal(true);
+        setShowPromptModal(false);
+      } else {
+        const errMessage = result.errorMessage || 'Failed to get poster questions';
+        setErrorMsg(errMessage);
+        setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+      }
+
+      setLoading(false);
+      return;
+    }
+
+    // NORMAL MODE: Continue with existing flow
     setLoading(true);
     setErrorMsg(null);
     Keyboard.dismiss();
@@ -788,6 +840,66 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     setLoading(false);
+  };
+
+  const handlePosterMCQSubmit = async (answers: Record<string, string>) => {
+    if (!posterMCQData) return;
+
+    setPosterLoading(true);
+    console.log('📤 Submitting poster MCQ answers...');
+
+    const result = await PosterService.submitAnswers(posterMCQData.session_id, answers);
+
+    if (result.success) {
+      // Check if there are follow-up questions
+      if (result.hasFollowUpQuestions && result.followUpQuestions) {
+        console.log('🔄 Received follow-up questions, showing MCQ modal again...');
+
+        // Update posterMCQData with new follow-up questions, keeping the same session ID
+        setPosterMCQData({
+          session_id: result.sessionId || posterMCQData.session_id,
+          questions: result.followUpQuestions,
+          message: 'Follow-up questions',
+          hint: 'Please answer these additional questions to refine your poster',
+        });
+
+        // Keep the modal open with new questions
+        setPosterLoading(false);
+        return;
+      }
+
+      // No follow-up questions, show the generated image
+      if (result.generated_image_base64) {
+        console.log('✅ Poster generated successfully!');
+
+        // Update canvas with new poster image
+        const generatedImageUri = result.generated_image_base64;
+
+        setPreviousImage(currentImage);
+        setCurrentImage(generatedImageUri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(generatedImageUri);
+        addToHistory(generatedImageUri);
+        setOriginalImage(generatedImageUri);
+        setCapturedCompositeImage(generatedImageUri);
+        setSharedImage(generatedImageUri);
+
+        setChatMessages(msgs => [
+          ...msgs,
+          { from: 'ai', text: 'Poster generated successfully! 🎉' }
+        ]);
+
+        setShowPosterMCQModal(false);
+        setIsPosterMode(false); // Reset poster mode
+      }
+    } else {
+      const errMessage = result.errorMessage || 'Failed to generate poster';
+      setErrorMsg(errMessage);
+      alert(errMessage);
+    }
+
+    setPosterLoading(false);
   };
 
   const handleImageEditing = async (userPrompt: string) => {
@@ -932,6 +1044,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const removeReferenceImage = () => {
+    // Prevent removal if processing has started
+    if (loading) {
+      return;
+    }
     setReferenceImageForStyle(null);
   };
 
@@ -1392,7 +1508,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
 
         {/* Layer controls */}
-        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && (
+        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && (
           <View style={styles.floatingLayerControls}>
             <TouchableOpacity
               style={styles.addLayerFloatingButton}
@@ -1457,6 +1573,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             >
               <MaterialIcons name="dashboard" size={24} color="#ffffff" />
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.bottomActionButton}
+              onPress={() => setShowAIStudioModal(true)}
+              disabled={loading}
+            >
+              <MaterialIcons name="auto-fix-high" size={24} color="#ffffff" />
+            </TouchableOpacity>
           </View>
 
           <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
@@ -1504,7 +1628,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               <TouchableOpacity
                 style={styles.inputBar}
                 activeOpacity={1}
-                onPress={() => setShowPromptModal(true)}
+                onPress={() => {
+                  if (chatMessages.length === 0) {
+                    setShowPromptModal(true);
+                    setTimeout(() => promptInputRef.current?.focus(), 100);
+                  } else {
+                    // Normal flow for existing conversation
+                    setShowPromptModal(true);
+                  }
+                }}
                 disabled={loading}
               >
                 <Text style={{ color: '#888', fontSize: 15 }}>
@@ -1596,14 +1728,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   <View style={styles.referenceImagePreview}>
                     <Image source={{ uri: referenceImageForStyle }} style={styles.referenceImageThumbnail} />
                     <Text style={styles.referenceImageLabel}>Reference Image</Text>
-                    <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
-                      <MaterialIcons name="close" size={16} color="#ffffff" />
-                    </TouchableOpacity>
+                    {!loading && (
+                      <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
+                        <MaterialIcons name="close" size={16} color="#ffffff" />
+                      </TouchableOpacity>
+                    )}
                   </View>
                 )}
 
                 <View style={styles.inputContainer}>
                   <TextInput
+                    ref={promptInputRef}
                     style={styles.textInput}
                     placeholder={currentDrawingPaths.length > 0 ? "Add instructions (optional)" : "Describe your edit..."}
                     placeholderTextColor="#888"
@@ -1765,6 +1900,54 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => setShowControlAIModal(false)}
         targetImage={currentImage}
       />
+
+      <AIStudioModal
+        visible={showAIStudioModal}
+        onClose={() => setShowAIStudioModal(false)}
+        currentImage={currentImage}
+      />
+
+      {/* Poster MCQ Modal */}
+      {posterMCQData && (
+        <PosterMCQModal
+          visible={showPosterMCQModal}
+          onClose={() => {
+            setShowPosterMCQModal(false);
+            setShowPosterResumeBox(true);
+          }}
+          questions={posterMCQData.questions}
+          onSubmit={handlePosterMCQSubmit}
+          loading={posterLoading}
+        />
+      )}
+
+      {/* Poster Resume Box */}
+      {showPosterResumeBox && posterMCQData && (
+        <View style={styles.posterResumeBox}>
+          <TouchableOpacity
+            style={styles.posterResumeContent}
+            onPress={() => {
+              setShowPosterResumeBox(false);
+              setShowPosterMCQModal(true);
+            }}
+            activeOpacity={0.7}
+          >
+            <MaterialIcons name="rate-review" size={20} color="#31a8ff" />
+            <Text style={styles.posterResumeText}>
+              Resume Poster Customization ({posterMCQData.questions.length} questions)
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.posterResumeClose}
+            onPress={() => {
+              setShowPosterResumeBox(false);
+              setPosterMCQData(null);
+            }}
+          >
+            <MaterialIcons name="close" size={18} color="#8b949e" />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Select Tool Overlay */}
       {shownImage && showSelectOverlay && (
@@ -2380,5 +2563,48 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'transparent',
     zIndex: 98,
+  },
+  posterResumeBox: {
+    position: 'absolute',
+    bottom: 100,
+    left: 20,
+    right: 20,
+    backgroundColor: '#161b22',
+    borderRadius: 12,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#30363d',
+    zIndex: 1000,
+  },
+  posterResumeContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  posterResumeButton: {
+    flex: 1,
+    flexDirection: 'column',
+    gap: 4,
+  },
+  posterResumeText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  posterResumeSubtext: {
+    color: '#8b949e',
+    fontSize: 12,
+  },
+  posterResumeClose: {
+    padding: 8,
+    marginLeft: 8,
   },
 });
