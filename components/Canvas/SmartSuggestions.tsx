@@ -162,20 +162,20 @@ const styles = StyleSheet.create({
   suggestionPreview: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#1a73e8',
+    borderColor: '#31a8ff',
     borderRadius: 7,
     alignItems: 'center',
     paddingVertical: 7,
     marginRight: 3,
   },
   suggestionPreviewText: {
-    color: '#1a73e8',
+    color: '#31a8ff',
     fontSize: 13,
     fontWeight: '700',
   },
   suggestionApply: {
     flex: 1,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     borderRadius: 7,
     alignItems: 'center',
     paddingVertical: 7,

@@ -73,7 +73,7 @@ export default function AIToolsContent({ onClose, onSwitchToAI }: AIToolsContent
             <MaterialIcons 
               name={tool.icon as any} 
               size={24} 
-              color="#1a73e8" 
+              color="#31a8ff" 
             />
           </View>
           <View style={styles.toolInfo}>
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     paddingVertical: 14,
     borderRadius: 12,
     marginTop: 8,

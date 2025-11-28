@@ -10,7 +10,6 @@ import CropModal from './Manual Editor Tools/CropModal';
 
 const tools = [
   { id: 'move', name: 'Move', icon: 'open-with' },
-  { id: 'select', name: 'Select', icon: 'check-box-outline-blank' },
   { id: 'crop', name: 'Crop', icon: 'crop' },
   { id: 'brush', name: 'Brush', icon: 'brush' },
   { id: 'eraser', name: 'Eraser', icon: 'auto-fix-off' },
@@ -132,9 +131,9 @@ export default function ManualToolbar({
                   setBrushSize(v);
                   if (onToolSelect) onToolSelect('brush', { size: v, opacity: brushOpacity });
                 }}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
 
@@ -153,9 +152,9 @@ export default function ManualToolbar({
                   setBrushOpacity(v);
                   if (onToolSelect) onToolSelect('brush', { size: brushSize, opacity: v });
                 }}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
           </>
@@ -188,9 +187,9 @@ export default function ManualToolbar({
                   setEraserSize(v);
                   if (onToolSelect) onToolSelect('eraser', { size: v });
                 }}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
 
@@ -227,9 +226,9 @@ export default function ManualToolbar({
                   setBlurIntensity(v);
                   if (onToolSelect) onToolSelect('blur', { intensity: v });
                 }}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
           </>
@@ -262,9 +261,9 @@ export default function ManualToolbar({
                   setTextSize(v);
                   if (onToolSelect) onToolSelect('text', { size: v });
                 }}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
           </>
@@ -453,7 +452,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   toolIconContainerActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     borderRadius: 25,
     borderWidth: 2,
     borderColor: '#ffffff',

@@ -311,10 +311,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   tabActiveLight: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   tabActiveDark: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   tabText: {
     fontSize: 14,

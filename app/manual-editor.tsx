@@ -17,19 +17,22 @@ import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import ViewShot from 'react-native-view-shot';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useEditor } from '../contexts/EditorContext';
 import { useCanvas } from '../contexts/CanvasContext';
 import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import ShareButton from '../components/Canvas/ShareButton';
-import ZoomableCanvas from '../components/Canvas/ZoomableCanvas';
+import ZoomableCanvasView from '../components/Canvas/ZoomableCanvasView'; // UPDATED IMPORT
 import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualDoodleCanvas';
+import CropModal from '../components/Canvas/Manual Editor Tools/CropModal';
+import ManualTextOverlay, { TextElement } from '../components/Canvas/Manual Editor Tools/ManualTextOverlay';
+import ModeToggleSlider from '../components/Canvas/ModeToggleSlider';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const tools = [
   { id: 'move', name: 'Move', icon: 'open-with' },
-  { id: 'select', name: 'Select', icon: 'check-box-outline-blank' },
   { id: 'crop', name: 'Crop', icon: 'crop' },
   { id: 'brush', name: 'Brush', icon: 'brush' },
   { id: 'eraser', name: 'Eraser', icon: 'auto-fix-off' },
@@ -63,19 +66,32 @@ export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const router = useRouter();
-  const { canvasImage, referenceImage, setEditorMode, undo, canUndo, clearAllState, setCanvasImage, addToHistory } = useEditor();
+  const { 
+    canvasImage, 
+    referenceImage, 
+    setEditorMode, 
+    undo, 
+    canUndo, 
+    clearAllState, 
+    setCanvasImage, 
+    addToHistory,
+    textElements,
+    setTextElements
+  } = useEditor();
   const { dimensions } = useCanvas();
 
-  const [selectedTool, setSelectedTool] = useState<string>('brush');
+  const [selectedTool, setSelectedTool] = useState<string | null>(null);
   const [showToolOptions, setShowToolOptions] = useState(false);
   const [toolSize, setToolSize] = useState(25);
   const [toolOpacity, setToolOpacity] = useState(100);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [currentImageUri, setCurrentImageUri] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('#000000');
+  const [showCropModal, setShowCropModal] = useState(false);
 
   const isDrawingEnabled = selectedTool === 'brush' || selectedTool === 'eraser';
   const isEraser = selectedTool === 'eraser';
+  const isTextToolActive = selectedTool === 'text';
 
   const canvasRef = useRef<any>(null);
 
@@ -109,9 +125,25 @@ export default function ManualEditorScreen() {
   const imageUri = currentImageUri || '';
 
   const handleToolSelect = (toolId: string) => {
-    // Toggle brush if already selected
-    if (toolId === 'brush' && selectedTool === 'brush') {
+    // Toggle tool if already selected
+    if (selectedTool === toolId) {
       setSelectedTool('move');
+      setShowToolOptions(false);
+      return;
+    }
+
+    // Open crop modal if crop tool selected
+    if (toolId === 'crop') {
+      setSelectedTool(toolId);
+      setShowToolOptions(false);
+      setShowCropModal(true);
+      return;
+    }
+
+    // Activate text tool
+    if (toolId === 'text') {
+      console.log('📝 Text tool activated');
+      setSelectedTool(toolId);
       setShowToolOptions(false);
       return;
     }
@@ -124,16 +156,66 @@ export default function ManualEditorScreen() {
     }
   };
 
+  const handleTextsChange = (texts: TextElement[]) => {
+    console.log('📝 Text elements updated:', texts.length);
+    setTextElements(texts);
+  };
+
+  // Handle crop application
+  const handleCropApply = async (crop: { left: number; top: number; right: number; bottom: number }) => {
+    if (!currentImageUri) return;
+
+    try {
+      console.log('🔪 Applying crop:', crop);
+
+      // Get original image dimensions
+      const [widthStr, heightStr] = dimensions?.split(' x ') || ['1080', '1080'];
+      const originalWidth = parseInt(widthStr);
+      const originalHeight = parseInt(heightStr);
+
+      // Calculate crop region in pixels
+      const cropRegion = {
+        originX: Math.round(crop.left * originalWidth),
+        originY: Math.round(crop.top * originalHeight),
+        width: Math.round((crop.right - crop.left) * originalWidth),
+        height: Math.round((crop.bottom - crop.top) * originalHeight),
+      };
+
+      console.log('📏 Crop region:', cropRegion);
+
+      // Crop the image
+      const croppedImage = await manipulateAsync(
+        currentImageUri,
+        [{ crop: cropRegion }],
+        { compress: 1, format: SaveFormat.PNG }
+      );
+
+      console.log('✅ Cropped image:', croppedImage.uri);
+
+      // Update state with cropped image
+      setCurrentImageUri(croppedImage.uri);
+      setCanvasImage(croppedImage.uri);
+      addToHistory(croppedImage.uri);
+      setCapturedCompositeImage(croppedImage.uri);
+
+      setShowCropModal(false);
+      setSelectedTool('move');
+    } catch (error) {
+      console.error('❌ Error cropping image:', error);
+      setShowCropModal(false);
+    }
+  };
+
   // Switch to AI mode - capture canvas with drawings first
   const switchToAI = async () => {
     console.log('🔄 Switching to AI mode');
 
     const currentPaths = getCurrentPaths();
     
-    // If there are drawings, capture the composite
-    if (currentPaths.length > 0 && canvasRef.current) {
+    // If there are drawings or text, capture the composite
+    if ((currentPaths.length > 0 || textElements.length > 0) && canvasRef.current) {
       try {
-        console.log('📸 Capturing canvas with drawings before switching');
+        console.log('📸 Capturing canvas with drawings/text before switching');
         
         // Wait a bit for render to complete
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -154,7 +236,7 @@ export default function ManualEditorScreen() {
         }
       }
     } else if (currentImageUri) {
-      console.log('💾 Saving current image to DoodleContext (no drawings)');
+      console.log('💾 Saving current image to DoodleContext (no drawings/text)');
       setCapturedCompositeImage(currentImageUri);
       setCanvasImage(currentImageUri);
       addToHistory(currentImageUri);
@@ -210,25 +292,18 @@ export default function ManualEditorScreen() {
           style={styles.iconButton}
           onPress={() => setShowLeaveModal(true)}
         >
-          <MaterialIcons name="arrow-back" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
+          <MaterialIcons name="arrow-back" size={22} color={isDarkMode ? '#ffffff' : '#000000'} />
         </TouchableOpacity>
 
         <View style={styles.topBarActions}>
-          <TouchableOpacity
-            style={[styles.modeButton, styles.modeButtonActive]}
-            onPress={() => { }}
-          >
-            <MaterialIcons name="edit" size={16} color="#ffffff" />
-            <Text style={styles.modeButtonText}>Manual</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.modeButton}
-            onPress={switchToAI}
-          >
-            <MaterialIcons name="auto-awesome" size={16} color="#ffffff" />
-            <Text style={styles.modeButtonText}>AI</Text>
-          </TouchableOpacity>
+          <ModeToggleSlider
+            currentMode="manual"
+            onModeChange={(mode) => {
+              if (mode === 'ai') {
+                switchToAI();
+              }
+            }}
+          />
 
           <TouchableOpacity
             style={styles.iconButton}
@@ -237,7 +312,7 @@ export default function ManualEditorScreen() {
           >
             <MaterialIcons
               name="undo"
-              size={20}
+              size={18}
               color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
             />
           </TouchableOpacity>
@@ -246,70 +321,114 @@ export default function ManualEditorScreen() {
             style={styles.iconButton}
             onPress={() => console.log('Redo')}
           >
-            <MaterialIcons name="redo" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+            <MaterialIcons name="redo" size={18} color={isDarkMode ? '#ffffff' : '#000000'} />
           </TouchableOpacity>
 
           <ShareButton canvasRef={canvasRef} isDarkMode={isDarkMode} />
         </View>
       </View>
 
-      {/* Canvas Area with ZoomableCanvas */}
+      {/* Canvas Area - UPDATED WITH ZOOMABLE CANVAS VIEW */}
       <View style={styles.canvasContainer}>
-        <ZoomableCanvas
-          imageUri={imageUri}
-          width={canvasDimensions.width}
-          height={canvasDimensions.height}
-          isDarkMode={isDarkMode}
-          hasImage={hasImage}
-          isDrawingEnabled={isDrawingEnabled}
-        >
-          {/* Base empty state when no image */}
-          {!hasImage && (
-            <View style={styles.emptyCanvas}>
-              <Text style={styles.emptyText}>No image loaded</Text>
-            </View>
-          )}
-
-          {/* Wrap everything in ViewShot for capturing */}
-          {hasImage && (
+        {isDrawingEnabled || isTextToolActive ? (
+          // Drawing or Text mode - Zoom DISABLED
+          <ZoomableCanvasView
+            width={canvasDimensions.width}
+            height={canvasDimensions.height}
+            isDrawingEnabled={true}
+          >
             <ViewShot
               ref={canvasRef}
               options={{ format: 'png', quality: 1 }}
               style={{ 
                 width: canvasDimensions.width, 
                 height: canvasDimensions.height,
-                position: 'absolute',
-                top: 0,
-                left: 0,
               }}
             >
               {/* Base image */}
-              <Image
-                source={{ uri: imageUri }}
-                style={{
-                  width: canvasDimensions.width,
-                  height: canvasDimensions.height,
-                  borderRadius: 8,
-                }}
-                resizeMode="contain"
-              />
-
-              {/* Doodling layer on top */}
-              <View style={{ position: 'absolute', left: 0, top: 0 }}>
-                <ManualDoodleCanvas
-                  width={canvasDimensions.width}
-                  height={canvasDimensions.height}
-                  baseImageUri={imageUri}
-                  isDrawingEnabled={isDrawingEnabled}
-                  isEraser={isEraser}
-                  color={selectedColor}
-                  brushSize={toolSize}
-                  opacity={toolOpacity}
+              {hasImage ? (
+                <Image
+                  source={{ uri: imageUri }}
+                  style={{
+                    width: canvasDimensions.width,
+                    height: canvasDimensions.height,
+                    borderRadius: 8,
+                  }}
+                  resizeMode="contain"
                 />
-              </View>
+              ) : (
+                <View style={[styles.emptyCanvas, { 
+                  width: canvasDimensions.width, 
+                  height: canvasDimensions.height 
+                }]}>
+                  <Text style={styles.emptyText}>No image loaded</Text>
+                </View>
+              )}
+
+              {/* Drawing layer */}
+              {hasImage && isDrawingEnabled && (
+                <View style={{ position: 'absolute', left: 0, top: 0 }}>
+                  <ManualDoodleCanvas
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                    baseImageUri={imageUri}
+                    isDrawingEnabled={isDrawingEnabled}
+                    isEraser={isEraser}
+                    color={selectedColor}
+                    brushSize={toolSize}
+                    opacity={toolOpacity}
+                  />
+                </View>
+              )}
+
+              {/* Text layer */}
+              {hasImage && isTextToolActive && (
+                <ManualTextOverlay
+                  enabled={isTextToolActive}
+                  canvasWidth={canvasDimensions.width}
+                  canvasHeight={canvasDimensions.height}
+                  onTextsChange={handleTextsChange}
+                  existingTexts={textElements}
+                />
+              )}
             </ViewShot>
-          )}
-        </ZoomableCanvas>
+          </ZoomableCanvasView>
+        ) : (
+          // Normal mode - Zoom ENABLED
+          <ZoomableCanvasView
+            width={canvasDimensions.width}
+            height={canvasDimensions.height}
+            isDrawingEnabled={false}
+          >
+            <ViewShot
+              ref={canvasRef}
+              options={{ format: 'png', quality: 1 }}
+              style={{ 
+                width: canvasDimensions.width, 
+                height: canvasDimensions.height,
+              }}
+            >
+              {hasImage ? (
+                <Image
+                  source={{ uri: imageUri }}
+                  style={{
+                    width: canvasDimensions.width,
+                    height: canvasDimensions.height,
+                    borderRadius: 8,
+                  }}
+                  resizeMode="contain"
+                />
+              ) : (
+                <View style={[styles.emptyCanvas, { 
+                  width: canvasDimensions.width, 
+                  height: canvasDimensions.height 
+                }]}>
+                  <Text style={styles.emptyText}>No image loaded</Text>
+                </View>
+              )}
+            </ViewShot>
+          </ZoomableCanvasView>
+        )}
       </View>
 
       {/* Manual Tools Bottom Section */}
@@ -377,9 +496,9 @@ export default function ManualEditorScreen() {
                 maximumValue={100}
                 value={toolSize}
                 onValueChange={setToolSize}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
 
@@ -399,9 +518,9 @@ export default function ManualEditorScreen() {
                   maximumValue={100}
                   value={toolOpacity}
                   onValueChange={setToolOpacity}
-                  minimumTrackTintColor="#1a73e8"
+                  minimumTrackTintColor="#31a8ff"
                   maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                  thumbTintColor="#1a73e8"
+                  thumbTintColor="#31a8ff"
                 />
               </View>
             )}
@@ -473,6 +592,21 @@ export default function ManualEditorScreen() {
         </View>
       </View>
 
+      {/* Crop Modal */}
+      {hasImage && (
+        <CropModal
+          visible={showCropModal}
+          onClose={() => {
+            setShowCropModal(false);
+            setSelectedTool('move');
+          }}
+          onApplyCrop={handleCropApply}
+          canvasWidth={canvasDimensions.width}
+          canvasHeight={canvasDimensions.height}
+          imageUri={imageUri}
+        />
+      )}
+
       {/* Leave Modal */}
       <Modal
         visible={showLeaveModal}
@@ -534,9 +668,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 4,
+    marginRight: 2,
+    marginLeft: 2,
+    marginTop: 8,
     borderBottomWidth: 1,
+    borderRadius: 50,
   },
   topBarLight: {
     backgroundColor: '#ffffff',
@@ -547,30 +684,13 @@ const styles = StyleSheet.create({
     borderBottomColor: '#333',
   },
   iconButton: {
-    padding: 8,
+    padding: 6,
     borderRadius: 8,
   },
   topBarActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-  },
-  modeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#333',
-  },
-  modeButtonActive: {
-    backgroundColor: '#1a73e8',
-  },
-  modeButtonText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '600',
+    gap: 2,
   },
   canvasContainer: {
     flex: 1,
@@ -582,6 +702,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
   },
   emptyText: {
     color: '#999',
@@ -638,7 +760,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   colorOptionSelected: {
-    borderColor: '#1a73e8',
+    borderColor: '#31a8ff',
     borderWidth: 3,
   },
   colorOptionWhite: {
@@ -687,7 +809,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   toolIconContainerActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
+    borderRadius: 8,
   },
   toolText: {
     fontSize: 11,
@@ -784,7 +907,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   saveButton: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   saveButtonText: {
     color: '#ffffff',

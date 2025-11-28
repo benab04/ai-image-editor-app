@@ -4,7 +4,7 @@ import axios from 'axios';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
@@ -70,7 +70,11 @@ export default function HomeScreen() {
       {/* Header with PS logo and top icons */}
       <View style={styles.topBar}>
         <View style={styles.logoContainer}>
-          <Text style={styles.psText}>Ps</Text>
+          <Image 
+            source={require('../../assets/images/photoshop2030logo.png')}
+            style={styles.psLogo}
+            resizeMode="contain"
+          />
         </View>
         <View style={styles.topRightIcons}>
           <Ionicons name="cloud-outline" size={24} color="#ffffff" style={styles.iconSpacing} />
@@ -160,18 +164,13 @@ const styles = StyleSheet.create({
   logoContainer: {
     width: 40,
     height: 40,
-    borderRadius: 8,
-    backgroundColor: '#1a73e8',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#2a8af5',
   },
-  psText: {
-    color: '#ffffff',
-    fontSize: 20,
-    fontWeight: 'bold',
-    fontFamily: 'serif',
+  psLogo: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
   },
   topRightIcons: {
     flexDirection: 'row',
@@ -184,7 +183,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     justifyContent: 'center',
     alignItems: 'center',
   },

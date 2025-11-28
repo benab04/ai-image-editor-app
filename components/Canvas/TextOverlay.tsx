@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: -8,
     right: -8,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     borderRadius: 10,
     width: 20,
     height: 20,
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   colorButtonSelected: {
-    borderColor: '#1a73e8',
+    borderColor: '#31a8ff',
   },
   whiteColorButton: {
     backgroundColor: '#e0e0e0',

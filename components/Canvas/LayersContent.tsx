@@ -45,9 +45,9 @@ export default function LayersContent() {
           maximumValue={100}
           value={opacity}
           onValueChange={setOpacity}
-          minimumTrackTintColor="#1a73e8"
+          minimumTrackTintColor="#31a8ff"
           maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-          thumbTintColor="#1a73e8"
+          thumbTintColor="#31a8ff"
         />
       </View>
 
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   },
   layerItemActive: {
     borderWidth: 2,
-    borderColor: '#1a73e8',
+    borderColor: '#31a8ff',
   },
   visibilityButton: {
     padding: 4,
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     paddingVertical: 12,
     borderRadius: 8,
   },

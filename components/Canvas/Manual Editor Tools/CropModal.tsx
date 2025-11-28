@@ -1,5 +1,5 @@
 // CropModal.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Dimensions,
   Modal,
@@ -12,21 +12,20 @@ import {
   PanResponderInstance,
   GestureResponderEvent,
   PanResponderGestureState,
+  Image,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 interface CropModalProps {
   visible: boolean;
   onClose: () => void;
-  // Called with normalized coords relative to the visible canvas/image
-  // { left, top, right, bottom } are in [0,1]
   onApplyCrop: (crop: { left: number; top: number; right: number; bottom: number }) => void;
-  // Size of the image/canvas inside the editor (to draw overlay correctly)
   canvasWidth: number;
   canvasHeight: number;
+  imageUri: string;
 }
 
-const { height: windowHeight } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function CropModal({
   visible,
@@ -34,40 +33,42 @@ export default function CropModal({
   onApplyCrop,
   canvasWidth,
   canvasHeight,
+  imageUri,
 }: CropModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
 
-  // crop rect in absolute pixels relative to canvas
+  // Initial crop rect with 10px padding from edges
   const [crop, setCrop] = useState({
-    left: 40,
-    top: 40,
-    right: canvasWidth - 40,
-    bottom: canvasHeight - 40,
+    left: 10,
+    top: 10,
+    right: canvasWidth - 10,
+    bottom: canvasHeight - 10,
   });
 
-  // When canvas size changes, reset crop
+  // Reset crop when modal opens or canvas size changes
   useEffect(() => {
-    if (!canvasWidth || !canvasHeight) return;
-    setCrop({
-      left: 40,
-      top: 40,
-      right: canvasWidth - 40,
-      bottom: canvasHeight - 40,
-    });
-  }, [canvasWidth, canvasHeight, visible]);
+    if (visible && canvasWidth && canvasHeight) {
+      setCrop({
+        left: 10,
+        top: 10,
+        right: canvasWidth - 10,
+        bottom: canvasHeight - 10,
+      });
+    }
+  }, [visible, canvasWidth, canvasHeight]);
 
   const clampCrop = (c: typeof crop) => {
-    const minSize = 20;
+    const minSize = 50;
     let { left, top, right, bottom } = c;
 
-    // keep inside canvas
+    // Keep inside canvas
     left = Math.max(0, Math.min(left, canvasWidth - minSize));
     right = Math.max(minSize, Math.min(right, canvasWidth));
     top = Math.max(0, Math.min(top, canvasHeight - minSize));
     bottom = Math.max(minSize, Math.min(bottom, canvasHeight));
 
-    // enforce ordering
+    // Enforce minimum size
     if (right - left < minSize) {
       if (left + minSize <= canvasWidth) right = left + minSize;
       else left = right - minSize;
@@ -80,30 +81,77 @@ export default function CropModal({
     return { left, top, right, bottom };
   };
 
-  const createHandlePanResponder = (
-    edge: 'left' | 'right' | 'top' | 'bottom'
-  ): PanResponderInstance =>
-    PanResponder.create({
+  // Create pan responders for each edge
+  const createEdgePanResponder = (edge: 'left' | 'right' | 'top' | 'bottom'): PanResponderInstance => {
+    let startCrop = { ...crop };
+
+    return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        startCrop = { ...crop };
+      },
       onPanResponderMove: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
-        setCrop(prev => {
-          const next = { ...prev };
-          if (edge === 'left') next.left = prev.left + gesture.dx;
-          if (edge === 'right') next.right = prev.right + gesture.dx;
-          if (edge === 'top') next.top = prev.top + gesture.dy;
-          if (edge === 'bottom') next.bottom = prev.bottom + gesture.dy;
-          return clampCrop(next);
-        });
+        const next = { ...startCrop };
+        
+        if (edge === 'left') {
+          next.left = startCrop.left + gesture.dx;
+        } else if (edge === 'right') {
+          next.right = startCrop.right + gesture.dx;
+        } else if (edge === 'top') {
+          next.top = startCrop.top + gesture.dy;
+        } else if (edge === 'bottom') {
+          next.bottom = startCrop.bottom + gesture.dy;
+        }
+        
+        setCrop(clampCrop(next));
       },
     });
+  };
 
-  const leftHandle = createHandlePanResponder('left');
-  const rightHandle = createHandlePanResponder('right');
-  const topHandle = createHandlePanResponder('top');
-  const bottomHandle = createHandlePanResponder('bottom');
+  // Create pan responders for corners (moving two edges at once)
+  const createCornerPanResponder = (corner: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'): PanResponderInstance => {
+    let startCrop = { ...crop };
 
-  const handleApply = () => {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        startCrop = { ...crop };
+      },
+      onPanResponderMove: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
+        const next = { ...startCrop };
+        
+        if (corner === 'topLeft') {
+          next.left = startCrop.left + gesture.dx;
+          next.top = startCrop.top + gesture.dy;
+        } else if (corner === 'topRight') {
+          next.right = startCrop.right + gesture.dx;
+          next.top = startCrop.top + gesture.dy;
+        } else if (corner === 'bottomLeft') {
+          next.left = startCrop.left + gesture.dx;
+          next.bottom = startCrop.bottom + gesture.dy;
+        } else if (corner === 'bottomRight') {
+          next.right = startCrop.right + gesture.dx;
+          next.bottom = startCrop.bottom + gesture.dy;
+        }
+        
+        setCrop(clampCrop(next));
+      },
+    });
+  };
+
+  const leftEdgePan = createEdgePanResponder('left');
+  const rightEdgePan = createEdgePanResponder('right');
+  const topEdgePan = createEdgePanResponder('top');
+  const bottomEdgePan = createEdgePanResponder('bottom');
+
+  const topLeftCornerPan = createCornerPanResponder('topLeft');
+  const topRightCornerPan = createCornerPanResponder('topRight');
+  const bottomLeftCornerPan = createCornerPanResponder('bottomLeft');
+  const bottomRightCornerPan = createCornerPanResponder('bottomRight');
+
+  const handleCrop = () => {
     const { left, top, right, bottom } = crop;
     const normalized = {
       left: left / canvasWidth,
@@ -112,11 +160,14 @@ export default function CropModal({
       bottom: bottom / canvasHeight,
     };
     onApplyCrop(normalized);
-    onClose();
   };
 
   const rectWidth = crop.right - crop.left;
   const rectHeight = crop.bottom - crop.top;
+
+  // Calculate canvas position to center it on screen
+  const canvasLeft = (SCREEN_WIDTH - canvasWidth) / 2;
+  const canvasTop = (SCREEN_HEIGHT - canvasHeight) / 2 - 40; // Offset for header
 
   return (
     <Modal
@@ -126,35 +177,109 @@ export default function CropModal({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        {/* Top bar */}
-        <View style={[
-          styles.headerBar,
-          isDarkMode ? styles.headerDark : styles.headerLight,
-        ]}>
+        {/* Header Bar */}
+        <View style={[styles.headerBar, isDarkMode ? styles.headerDark : styles.headerLight]}>
           <TouchableOpacity onPress={onClose} style={styles.headerButton}>
-            <Text style={styles.headerButtonText}>Cancel</Text>
+            <MaterialIcons name="close" size={24} color="#ffffff" />
           </TouchableOpacity>
-          <Text style={[
-            styles.headerTitle,
-            isDarkMode ? styles.textLight : styles.textDark,
-          ]}>
-            Crop
-          </Text>
-          <TouchableOpacity onPress={handleApply} style={styles.headerButton}>
-            <Text style={styles.headerButtonText}>Done</Text>
+          <Text style={styles.headerTitle}>Crop</Text>
+          <TouchableOpacity onPress={handleCrop} style={styles.cropButton}>
+            <MaterialIcons name="check" size={24} color="#ffffff" />
           </TouchableOpacity>
         </View>
 
-        {/* Center area with crop overlay */}
-        <View style={styles.centerArea}>
-          {/* Darkened outside area could be drawn by the canvas layer.
-              Here we only draw the crop rectangle + handles. */}
+        {/* Canvas Area with Image and Crop Overlay */}
+        <View style={styles.canvasArea}>
+          {/* Background Image */}
+          <View
+            style={{
+              position: 'absolute',
+              left: canvasLeft,
+              top: canvasTop,
+              width: canvasWidth,
+              height: canvasHeight,
+            }}
+          >
+            <Image
+              source={{ uri: imageUri }}
+              style={{
+                width: canvasWidth,
+                height: canvasHeight,
+              }}
+              resizeMode="contain"
+            />
+          </View>
+
+          {/* Darkened overlay outside crop area */}
+          <View style={[styles.overlayDark, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT }]}>
+            {/* Top overlay */}
+            <View
+              style={[
+                styles.overlaySection,
+                {
+                  position: 'absolute',
+                  left: canvasLeft,
+                  top: canvasTop,
+                  width: canvasWidth,
+                  height: crop.top,
+                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                },
+              ]}
+            />
+            
+            {/* Bottom overlay */}
+            <View
+              style={[
+                styles.overlaySection,
+                {
+                  position: 'absolute',
+                  left: canvasLeft,
+                  top: canvasTop + crop.bottom,
+                  width: canvasWidth,
+                  height: canvasHeight - crop.bottom,
+                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                },
+              ]}
+            />
+            
+            {/* Left overlay */}
+            <View
+              style={[
+                styles.overlaySection,
+                {
+                  position: 'absolute',
+                  left: canvasLeft,
+                  top: canvasTop + crop.top,
+                  width: crop.left,
+                  height: rectHeight,
+                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                },
+              ]}
+            />
+            
+            {/* Right overlay */}
+            <View
+              style={[
+                styles.overlaySection,
+                {
+                  position: 'absolute',
+                  left: canvasLeft + crop.right,
+                  top: canvasTop + crop.top,
+                  width: canvasWidth - crop.right,
+                  height: rectHeight,
+                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                },
+              ]}
+            />
+          </View>
+
+          {/* Crop Rectangle */}
           <View
             style={[
               styles.cropRect,
               {
-                left: crop.left,
-                top: crop.top,
+                left: canvasLeft + crop.left,
+                top: canvasTop + crop.top,
                 width: rectWidth,
                 height: rectHeight,
               },
@@ -163,38 +288,83 @@ export default function CropModal({
             {/* Dashed border */}
             <View style={styles.cropBorder} />
 
-            {/* Corner circles just for visual hints */}
-            <View style={[styles.cornerDot, { left: -5, top: -5 }]} />
-            <View style={[styles.cornerDot, { right: -5, top: -5 }]} />
-            <View style={[styles.cornerDot, { left: -5, bottom: -5 }]} />
-            <View style={[styles.cornerDot, { right: -5, bottom: -5 }]} />
+            {/* Interactive Corner Handles */}
+            <View 
+              style={[styles.cornerHandle, { left: -12, top: -12 }]}
+              {...topLeftCornerPan.panHandlers}
+            >
+              <View style={styles.cornerDot} />
+            </View>
+            
+            <View 
+              style={[styles.cornerHandle, { right: -12, top: -12 }]}
+              {...topRightCornerPan.panHandlers}
+            >
+              <View style={styles.cornerDot} />
+            </View>
+            
+            <View 
+              style={[styles.cornerHandle, { left: -12, bottom: -12 }]}
+              {...bottomLeftCornerPan.panHandlers}
+            >
+              <View style={styles.cornerDot} />
+            </View>
+            
+            <View 
+              style={[styles.cornerHandle, { right: -12, bottom: -12 }]}
+              {...bottomRightCornerPan.panHandlers}
+            >
+              <View style={styles.cornerDot} />
+            </View>
 
             {/* Edge handles */}
             <View
-              style={[styles.edgeHandle, { left: -12, top: rectHeight / 2 - 15 }]}
-              {...leftHandle.panHandlers}
-            />
+              style={[styles.edgeHandleVertical, { left: -2, top: rectHeight / 2 - 20 }]}
+              {...leftEdgePan.panHandlers}
+            >
+              <View style={styles.handleBar} />
+            </View>
+
             <View
-              style={[styles.edgeHandle, { right: -12, top: rectHeight / 2 - 15 }]}
-              {...rightHandle.panHandlers}
-            />
+              style={[styles.edgeHandleVertical, { right: -2, top: rectHeight / 2 - 20 }]}
+              {...rightEdgePan.panHandlers}
+            >
+              <View style={styles.handleBar} />
+            </View>
+
             <View
-              style={[styles.edgeHandleHorizontal, { top: -12, left: rectWidth / 2 - 15 }]}
-              {...topHandle.panHandlers}
-            />
+              style={[styles.edgeHandleHorizontal, { top: -2, left: rectWidth / 2 - 20 }]}
+              {...topEdgePan.panHandlers}
+            >
+              <View style={[styles.handleBar, { width: 3, height: 20 }]} />
+            </View>
+
             <View
-              style={[styles.edgeHandleHorizontal, { bottom: -12, left: rectWidth / 2 - 15 }]}
-              {...bottomHandle.panHandlers}
-            />
+              style={[styles.edgeHandleHorizontal, { bottom: -2, left: rectWidth / 2 - 20 }]}
+              {...bottomEdgePan.panHandlers}
+            >
+              <View style={[styles.handleBar, { width: 3, height: 20 }]} />
+            </View>
+
+            {/* Grid lines (rule of thirds) */}
+            <View style={[styles.gridLine, { left: rectWidth / 3, top: 0, width: 1, height: rectHeight }]} />
+            <View style={[styles.gridLine, { left: (rectWidth * 2) / 3, top: 0, width: 1, height: rectHeight }]} />
+            <View style={[styles.gridLine, { top: rectHeight / 3, left: 0, height: 1, width: rectWidth }]} />
+            <View style={[styles.gridLine, { top: (rectHeight * 2) / 3, left: 0, height: 1, width: rectWidth }]} />
+          </View>
+
+          {/* Size indicator */}
+          <View style={[styles.sizeIndicator, { top: canvasTop + crop.bottom + 10, left: canvasLeft + crop.left }]}>
+            <Text style={styles.sizeText}>
+              {Math.round(rectWidth)} × {Math.round(rectHeight)}
+            </Text>
           </View>
         </View>
 
-        {/* Bottom hint bar */}
-        <View style={styles.bottomBar}>
+        {/* Bottom hint */}
+        <View style={styles.bottomHint}>
           <MaterialIcons name="info-outline" size={16} color="#ccc" />
-          <Text style={styles.bottomHint}>
-            Drag the edges to freely crop. Sides cannot cross each other.
-          </Text>
+          <Text style={styles.hintText}>Drag edges or corners to adjust crop area</Text>
         </View>
       </View>
     </Modal>
@@ -204,15 +374,16 @@ export default function CropModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: '#000000',
   },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: '#1f1f1f',
   },
   headerLight: {
     backgroundColor: '#1f1f1f',
@@ -220,71 +391,97 @@ const styles = StyleSheet.create({
   headerDark: {
     backgroundColor: '#101010',
   },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
   headerButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    padding: 8,
   },
-  headerButtonText: {
-    color: '#0CC6FF',
-    fontSize: 14,
-    fontWeight: '500',
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#ffffff',
   },
-  textLight: { color: '#ffffff' },
-  textDark: { color: '#ffffff' },
-
-  centerArea: {
+  cropButton: {
+    padding: 8,
+    backgroundColor: '#0CC6FF',
+    borderRadius: 8,
+  },
+  canvasArea: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    position: 'relative',
   },
-
+  overlayDark: {
+    position: 'absolute',
+  },
+  overlaySection: {
+    position: 'absolute',
+  },
   cropRect: {
     position: 'absolute',
   },
   cropBorder: {
     flex: 1,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: '#0CC6FF',
     borderStyle: 'dashed',
   },
-  cornerDot: {
+  cornerHandle: {
     position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#0CC6FF',
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  edgeHandle: {
+  cornerDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#0CC6FF',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+  edgeHandleVertical: {
     position: 'absolute',
-    width: 20,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: 'rgba(12,198,255,0.9)',
+    width: 40,
+    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
   },
   edgeHandleHorizontal: {
     position: 'absolute',
-    width: 30,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: 'rgba(12,198,255,0.9)',
+    width: 40,
+    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
   },
-
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+  handleBar: {
+    width: 20,
+    height: 3,
+    backgroundColor: '#0CC6FF',
+    borderRadius: 2,
+  },
+  gridLine: {
+    position: 'absolute',
+    backgroundColor: 'rgba(12, 198, 255, 0.3)',
+  },
+  sizeIndicator: {
+    position: 'absolute',
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  sizeText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   bottomHint: {
-    marginLeft: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    gap: 8,
+  },
+  hintText: {
     fontSize: 12,
     color: '#ccc',
   },

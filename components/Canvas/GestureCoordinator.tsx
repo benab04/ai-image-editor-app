@@ -354,8 +354,8 @@ export default function GestureCoordinator({
             const scaleChange = currentDistance / initialPinchDistance.current;
             let newScale = initialScale.current * scaleChange;
 
-            // Clamp scale between 1x and 3x
-            newScale = Math.max(1, Math.min(newScale, 3));
+            // Clamp scale between 1x and 2.5x
+            newScale = Math.max(1, Math.min(newScale, 2.5));
 
             scale.setValue(newScale);
             setZoomLevel(Math.round(newScale * 100));
@@ -539,7 +539,7 @@ export default function GestureCoordinator({
       {/* Composing overlay */}
       {composing && (
         <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color="#1a73e8" />
+          <ActivityIndicator size="large" color="#31a8ff" />
           <Text style={styles.loadingText}>Composing image...</Text>
         </View>
       )}
