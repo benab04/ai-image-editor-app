@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useColorScheme } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import ColorPickerModal from './ColorPickerModal';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { useToolContext } from '../../contexts/ToolContext';
-import { BlurView } from 'expo-blur';
+import ColorPickerModal from './ColorPickerModal';
 
 interface AIToolsSidebarProps {
   visible: boolean;
@@ -29,6 +28,7 @@ const aiTools = [
   { id: 'filters', name: 'Filters', icon: 'filter-outline', buttonType: 'MaterialCommunityIcons', isFixed: false, category: 'tool' },
   { id: 'crop', name: 'Crop', icon: 'crop', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
   { id: 'add-text', name: 'Add Text', icon: 'text-fields', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
+  { id: 'poster', name: 'Poster', icon: 'wallpaper', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
   { id: 'brightness', name: 'Brightness', icon: 'wb-sunny', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
   { id: 'contrast', name: 'Contrast', icon: 'filter-b-and-w', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
   { id: 'saturation', name: 'Saturation', icon: 'water-drop', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
