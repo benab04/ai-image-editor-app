@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     borderColor: '#3a3a3c',
   },
   replicateButton: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: 'center',

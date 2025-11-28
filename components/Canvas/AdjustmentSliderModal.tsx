@@ -130,7 +130,7 @@ export default function AdjustmentSliderModal({
               {/* Header */}
               <View style={styles.header}>
                 <View style={styles.titleContainer}>
-                  <MaterialIcons name={config.icon} size={24} color="#1a73e8" />
+                  <MaterialIcons name={config.icon} size={24} color="#31a8ff" />
                   <Text style={styles.title}>{config.title}</Text>
                 </View>
                 <TouchableOpacity
@@ -161,9 +161,9 @@ export default function AdjustmentSliderModal({
                   value={sliderValue}
                   onValueChange={handleSliderChange}
                   onSlidingComplete={handleSliderComplete}
-                  minimumTrackTintColor="#1a73e8"
+                  minimumTrackTintColor="#31a8ff"
                   maximumTrackTintColor="#4a4a4a"
-                  thumbTintColor={loading ? "#666" : "#1a73e8"}
+                  thumbTintColor={loading ? "#666" : "#31a8ff"}
                   disabled={loading}
                 />
                 <Text style={styles.sliderLabel}>100%</Text>
@@ -172,7 +172,7 @@ export default function AdjustmentSliderModal({
               {/* Loading indicator */}
               {loading && (
                 <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="small" color="#1a73e8" />
+                  <ActivityIndicator size="small" color="#31a8ff" />
                   <Text style={styles.loadingText}>Processing...</Text>
                 </View>
               )}
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   },
   percentageValue: {
     fontSize: 24,
-    color: '#1a73e8',
+    color: '#31a8ff',
     fontWeight: 'bold',
   },
   sliderContainer: {
@@ -270,6 +270,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14,
-    color: '#1a73e8',
+    color: '#31a8ff',
   },
 });

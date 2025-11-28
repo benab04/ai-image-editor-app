@@ -411,7 +411,7 @@ export default function DragDropSegmentation({
       {/* Composing overlay */}
       {composing && (
         <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color="#1a73e8" />
+          <ActivityIndicator size="large" color="#31a8ff" />
           <Text style={styles.loadingText}>Composing image...</Text>
         </View>
       )}

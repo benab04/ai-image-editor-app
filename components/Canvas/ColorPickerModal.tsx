@@ -124,10 +124,10 @@ const styles = StyleSheet.create({
   },
   selectedColor: {
     borderWidth: 4,
-    borderColor: '#1a73e8',
+    borderColor: '#31a8ff',
   },
   closeButton: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     paddingVertical: 14,
     paddingHorizontal: 24,
     borderRadius: 24,

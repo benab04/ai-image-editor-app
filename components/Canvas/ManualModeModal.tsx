@@ -154,9 +154,9 @@ export default function ManualEditorScreen() {
               maximumValue={100}
               value={toolSize}
               onValueChange={setToolSize}
-              minimumTrackTintColor="#1a73e8"
+              minimumTrackTintColor="#31a8ff"
               maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-              thumbTintColor="#1a73e8"
+              thumbTintColor="#31a8ff"
             />
           </View>
           {selectedTool !== 'text' && selectedTool !== 'crop' && (
@@ -175,9 +175,9 @@ export default function ManualEditorScreen() {
                 maximumValue={100}
                 value={toolOpacity}
                 onValueChange={setToolOpacity}
-                minimumTrackTintColor="#1a73e8"
+                minimumTrackTintColor="#31a8ff"
                 maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#1a73e8"
+                thumbTintColor="#31a8ff"
               />
             </View>
           )}
@@ -277,7 +277,7 @@ export default function ManualEditorScreen() {
               <TouchableOpacity
                 onPress={handleSaveAndLeave}
                 style={{
-                  flex: 1, marginHorizontal: 4, backgroundColor: '#1a73e8',
+                  flex: 1, marginHorizontal: 4, backgroundColor: '#31a8ff',
                   paddingVertical: 10, borderRadius: 14, alignItems: 'center'
                 }}>
                 <Text style={{ color: '#fff', fontWeight: 'bold' }}>Save & Exit</Text>
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#333',
   },
   modeButtonActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   modeButtonText: {
     color: '#ffffff',
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   toolIconContainerActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   toolText: {
     fontSize: 11,

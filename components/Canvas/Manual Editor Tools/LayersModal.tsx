@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
   layerItemSelected: {
     backgroundColor: 'rgba(26, 115, 232, 0.1)',
     borderLeftWidth: 3,
-    borderLeftColor: '#1a73e8',
+    borderLeftColor: '#31a8ff',
   },
   layerContent: {
     flexDirection: 'row',
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     padding: 12,
     borderRadius: 8,
     gap: 8,

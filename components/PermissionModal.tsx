@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1a73e8',
+    color: '#31a8ff',
     letterSpacing: 0.5,
   },
 });

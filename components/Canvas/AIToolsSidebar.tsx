@@ -15,6 +15,8 @@ interface AIToolsSidebarProps {
   onAdjustmentSelect?: (adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur') => void;
   onAspectRatioPress?: () => void;
   onTextToolPress?: () => void;
+  onSelectToolPress?: () => void;
+  onSmartLassoPress?: () => void;
 }
 
 const aiTools = [
@@ -44,7 +46,9 @@ export default function AIToolsSidebar({
   onColorSelect,
   onAdjustmentSelect,
   onAspectRatioPress,
-  onTextToolPress
+  onTextToolPress,
+  onSelectToolPress,
+  onSmartLassoPress,
 }: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -69,6 +73,12 @@ export default function AIToolsSidebar({
       return;
     }
 
+    if (toolId === 'select') {
+      if (onSelectToolPress) onSelectToolPress();
+      onClose();
+      return;
+    }
+
     if (toolId === 'add-text') {
       if (selectedTool === 'add-text') {
         setSelectedTool(null);
@@ -85,6 +95,12 @@ export default function AIToolsSidebar({
       const adjustmentType = toolId as 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur';
       onAdjustmentSelect(adjustmentType);
       setSelectedTool(toolId);
+      return;
+    }
+
+    if (toolId === 'smart-lasso') {
+      if (onSmartLassoPress) onSmartLassoPress();
+      onClose();
       return;
     }
 

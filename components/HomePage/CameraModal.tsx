@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
         letterSpacing: 0.3,
     },
     permissionBtn: {
-        backgroundColor: '#1a73e8',
+        backgroundColor: '#31a8ff',
         paddingHorizontal: 18,
         paddingVertical: 11,
         borderRadius: 9,

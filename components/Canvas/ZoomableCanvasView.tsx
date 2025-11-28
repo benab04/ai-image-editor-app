@@ -1,24 +1,36 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Text } from 'react-native';
-import { useSharedValue, useAnimatedReaction, runOnJS } from 'react-native-reanimated';
+import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 
 interface ZoomableCanvasViewProps {
   children: React.ReactNode;
   width: number;
   height: number;
   onZoomChange?: (zoom: number) => void;
+  isDrawingEnabled?: boolean;
 }
 
-export default function ZoomableCanvasView({ 
+/**
+ * ZoomableCanvasView - Matches AI mode zoom behavior exactly
+ * 
+ * Features:
+ * - Canvas VISUALLY SCALES when zooming (1x to 2.5x)
+ * - Pinch to zoom (2 fingers)
+ * - Pan when zoomed (2 fingers)
+ * - Double-tap toggle (100% ↔ 200%)
+ * - Auto-disable during drawing/text editing
+ * - Zoom indicator at bottom-left (matches AI mode)
+ */
+export default function ZoomableCanvasView({
   children,
-  width, 
+  width,
   height,
-  onZoomChange
+  onZoomChange,
+  isDrawingEnabled = false
 }: ZoomableCanvasViewProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
-  
+
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -38,16 +50,22 @@ export default function ZoomableCanvasView({
     }
   );
 
-  // Pinch gesture for zooming - requires 2 fingers
+  // Pinch gesture for zooming - DISABLED when drawing
   const pinchGesture = Gesture.Pinch()
+    .enabled(!isDrawingEnabled)
     .onUpdate((e) => {
-      'worklet';
-      scale.value = Math.max(1, Math.min(savedScale.value * e.scale, 3));
+      const newScale = Math.max(1, Math.min(savedScale.value * e.scale, 2.5));
+      scale.value = newScale;
+
+      // Reset translation immediately if zoomed back to 100%
+      if (newScale <= 1.01) {
+        translateX.value = 0;
+        translateY.value = 0;
+      }
     })
     .onEnd(() => {
-      'worklet';
       savedScale.value = scale.value;
-      
+
       // Reset translation if zoomed back to 100%
       if (scale.value <= 1.01) {
         translateX.value = withTiming(0);
@@ -57,30 +75,37 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Pan gesture - requires 2 fingers for panning when zoomed
+  // Pan gesture - DISABLED when drawing, requires 2 fingers
   const panGesture = Gesture.Pan()
     .minPointers(2)
+    .enabled(!isDrawingEnabled)
     .onUpdate((e) => {
-      'worklet';
       // Only allow panning if zoomed in
       if (scale.value > 1.01) {
         translateX.value = savedTranslateX.value + e.translationX;
         translateY.value = savedTranslateY.value + e.translationY;
+      } else {
+        // Reset to center if not zoomed
+        translateX.value = 0;
+        translateY.value = 0;
       }
     })
     .onEnd(() => {
-      'worklet';
       if (scale.value > 1.01) {
         savedTranslateX.value = translateX.value;
         savedTranslateY.value = translateY.value;
+      } else {
+        // Ensure saved values are also reset
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
       }
     });
 
-  // Double tap gesture for quick zoom
+  // Double tap gesture for quick zoom - DISABLED when drawing
   const doubleTapGesture = Gesture.Tap()
     .numberOfTaps(2)
+    .enabled(!isDrawingEnabled)
     .onEnd(() => {
-      'worklet';
       if (scale.value > 1.01) {
         // Reset to 100%
         scale.value = withTiming(1);
@@ -96,28 +121,38 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Combine gestures - prioritize zoom gestures
-  const composedGesture = Gesture.Exclusive(
-    Gesture.Simultaneous(pinchGesture, panGesture),
-    doubleTapGesture
+  // Combine gestures
+  const composedGesture = Gesture.Race(
+    doubleTapGesture,
+    Gesture.Simultaneous(pinchGesture, panGesture)
   );
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: scale.value },
-    ],
-  }));
 
   return (
     <View style={styles.container}>
       <GestureDetector gesture={composedGesture}>
-        <Animated.View style={[{ width, height }, animatedStyle]}>
+        {/* 
+          CRITICAL: Direct transform application to Animated.View
+          This makes the canvas ACTUALLY SCALE UP visually (like AI mode)
+        */}
+        <Animated.View
+          style={[
+            styles.zoomContainer,
+            {
+              width: width,
+              height: height,
+              transform: [
+                { translateX: translateX.value },
+                { translateY: translateY.value },
+                { scale: scale.value },
+              ],
+            },
+          ]}
+        >
           {children}
         </Animated.View>
       </GestureDetector>
 
+      {/* Zoom indicator - positioned bottom-left, matching AI mode */}
       <View style={styles.zoomIndicator}>
         <Text style={styles.zoomText}>{zoomLevel}%</Text>
       </View>
@@ -131,10 +166,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     position: 'relative',
   },
+  zoomContainer: {
+    position: 'relative',
+    // No overflow constraint - allows canvas to scale beyond bounds
+  },
   zoomIndicator: {
     position: 'absolute',
-    bottom: 10,
-    left: 20,
+    bottom: -45,
+    left: -10,
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
     paddingHorizontal: 12,
     paddingVertical: 6,

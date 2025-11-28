@@ -35,7 +35,7 @@ export default function AdjustmentsContent() {
             <MaterialIcons 
               name={adjustment.icon as any} 
               size={20} 
-              color="#1a73e8" 
+              color="#31a8ff" 
             />
             <Text style={[styles.adjustmentName, isDarkMode ? styles.textDark : styles.textLight]}>
               {adjustment.name}

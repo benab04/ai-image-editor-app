@@ -21,32 +21,37 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import ViewShot, { captureRef, } from 'react-native-view-shot';
+
+import ViewShot from 'react-native-view-shot';
+
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useDoodle } from '../../contexts/DoodleContext';
-import { useImage } from '../../contexts/ImageContext';
-import { StyleTransferByTextandImageService, ChatMessage } from '../../services/StyleTransferByTextandImageService';
 import { useEditor } from '../../contexts/EditorContext';
+import { useImage } from '../../contexts/ImageContext';
 import { useSession } from '../../contexts/SessionContext';
+
+import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
+import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
+import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
+import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
+import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
+import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
+import GestureCoordinator from './GestureCoordinator';
+import IdeationModal from './IdeationModal';
+import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
+import ModeToggleSlider from './ModeToggleSlider';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
+import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
-import ZoomableCanvasView from './ZoomableCanvas';
-import { ComposeService } from '../../services/Composeservice';
-import AdjustmentSliderModal from './AdjustmentSliderModal';
-import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
-import DragDropSegmentation from './DragDropSegmentation';
-import { AspectRatioService } from '../../services/AspectRatioService';
-import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 import TextOverlay, { TextElement } from './TextOverlay';
-import GestureCoordinator from './GestureCoordinator';
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
@@ -147,10 +152,46 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const [isTextToolActive, setIsTextToolActive] = useState(false);
 
+  const [showIdeationModal, setShowIdeationModal] = useState(false);
+  const [showControlAIModal, setShowControlAIModal] = useState(false);
+  const [showSelectOverlay, setShowSelectOverlay] = useState(false);
+
+  const [showSmartLasso, setShowSmartLasso] = useState(false);
+
+  const handleLassoCapture = (
+    base64Image: string,
+    path: Array<{ x: number; y: number }>
+  ) => {
+    console.log("Lasso selection captured", path.length, "points");
+    console.log("Base64 data:", base64Image);
+    setShowSmartLasso(false);
+  };
+
   const handleTextToolPress = () => {
     console.log('📝 Text tool activated');
     setIsTextToolActive(true);
     setSelectedTool('add-text');
+    setShowAISidebar(false);
+  };
+
+  const handleSelectToolPress = () => {
+    console.log('🔲 Select tool activated');
+    setShowSelectOverlay(true);
+    setShowAISidebar(false);
+  };
+
+  const handleSelectionCapture = (base64Image: string, bounds: { left: number; top: number; right: number; bottom: number }) => {
+    console.log('📸 Selection captured:', bounds);
+    console.log('📸 Base64 data length:', base64Image.length);
+
+    // Store or process the selection data
+    // For now, just log it
+    setShowSelectOverlay(false);
+  };
+
+  const handleSmartLassoPress = () => {
+    console.log("Smart Lasso tool activated");
+    setShowSmartLasso(true);
     setShowAISidebar(false);
   };
 
@@ -313,54 +354,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
     setShowAISidebar(false);
     setShowAspectRatioModal(true);
-  };
-
-  const handleApplyAdjustment = async (strength: number) => {
-    if (!currentImage || !currentAdjustmentType) {
-      console.warn('⚠️ No image or adjustment type selected');
-      return;
-    }
-
-    setAdjustmentLoading(true);
-    setErrorMsg(null);
-
-    try {
-      console.log(`🎨 Applying ${currentAdjustmentType} with strength ${strength}`);
-
-      const result = await ImageAdjustmentService.applyAdjustment(
-        currentImage,
-        currentAdjustmentType,
-        strength
-      );
-
-      if (result.success && result.imageUri) {
-        console.log('✅ Adjustment applied successfully');
-
-        setPreviousImage(currentImage);
-        setCurrentImage(result.imageUri);
-        setHasRedoAvailable(false);
-
-        setCanvasImage(result.imageUri);
-        addToHistory(result.imageUri);
-
-        setOriginalImage(result.imageUri);
-        setCapturedCompositeImage(result.imageUri);
-        setSharedImage(result.imageUri);
-
-        setShowAdjustmentModal(false);
-        setCurrentAdjustmentType(null);
-      } else {
-        const errMessage = result.errorMessage || `Could not apply ${currentAdjustmentType}`;
-        setErrorMsg(errMessage);
-        console.error('❌ Adjustment failed:', errMessage);
-      }
-    } catch (error: any) {
-      const errMessage = error.message || 'Adjustment failed. Please try again.';
-      setErrorMsg(errMessage);
-      console.error('❌ Error applying adjustment:', error);
-    }
-
-    setAdjustmentLoading(false);
   };
 
   const handleAdjustmentModalClose = () => {
@@ -590,10 +583,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       const originalImg = originalImage || currentImage;
 
-      console.log('✅ All three images captured successfully');
+      console.log('✅ All two images captured successfully');
       console.log('  📦 Original:', originalImg.substring(0, 50));
       console.log('  📦 Composite:', compositeImageUri.substring(0, 50));
-      console.log('  📦 Doodle-only:', doodleOnlyImageUri.substring(0, 50));
 
       setChatMessages(msgs => [...msgs, { from: "user", text: 'Processing doodle...' }]);
 
@@ -762,9 +754,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     if (chatScrollRef.current && chatMessages.length > 0) {
       setTimeout(() => {
         chatScrollRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+      }, 150);
     }
   }, [chatMessages]);
+
+  useEffect(() => {
+    if (showPromptModal && chatScrollRef.current && chatMessages.length > 0) {
+      setTimeout(() => {
+        chatScrollRef.current?.scrollToEnd({ animated: false });
+      }, 300);
+    }
+  }, [showPromptModal]);
 
   const handleSend = async () => {
     if (!canSendButton) return;
@@ -1112,32 +1112,32 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="light" />
 
       {/* Top Bar */}
       <View style={styles.topBar}>
         <TouchableOpacity style={styles.iconButton} onPress={() => setShowLeaveModal(true)}>
-          <MaterialIcons name="arrow-back" size={24} color="#ffffff" />
+          <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
         </TouchableOpacity>
 
         <View style={styles.topBarActions}>
-          <TouchableOpacity style={styles.modeButton} onPress={switchToManualMode}>
-            <MaterialIcons name="edit" size={16} color="#ffffff" />
-            <Text style={styles.modeButtonText}>Manual</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.modeButton, styles.modeButtonActive]}>
-            <MaterialIcons name="auto-awesome" size={16} color="#ffffff" />
-            <Text style={styles.modeButtonText}>AI</Text>
-          </TouchableOpacity>
+          <ModeToggleSlider
+            currentMode="ai"
+            onModeChange={(mode) => {
+              if (mode === 'manual') {
+                switchToManualMode();
+              }
+            }}
+            disabled={loading}
+          />
 
           <TouchableOpacity
             style={[styles.iconButton, !canUndo && styles.iconButtonDisabled]}
             onPress={handleUndo}
             disabled={!canUndo || loading}
           >
-            <MaterialIcons name="undo" size={24} color={canUndo && !loading ? '#ffffff' : '#666'} />
+            <MaterialIcons name="undo" size={22} color={canUndo && !loading ? '#ffffff' : '#666'} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1145,7 +1145,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onPress={handleRedo}
             disabled={!canRedo || loading}
           >
-            <MaterialIcons name="redo" size={24} color={canRedo && !loading ? '#ffffff' : '#666'} />
+            <MaterialIcons name="redo" size={22} color={canRedo && !loading ? '#ffffff' : '#666'} />
           </TouchableOpacity>
 
           {/* Before/After Slider Button */}
@@ -1160,8 +1160,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           >
             <MaterialIcons
               name="compare"
-              size={24}
-              color={showComparisonSlider ? '#1a73e8' : (canShowSlider && !loading ? '#ffffff' : '#666')}
+              size={22}
+              color={showComparisonSlider ? '#31a8ff' : (canShowSlider && !loading ? '#ffffff' : '#666')}
             />
           </TouchableOpacity>
 
@@ -1406,7 +1406,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             alignItems: 'center',
             zIndex: 10,
           }}>
-            <ActivityIndicator size="large" color="#1a73e8" />
+            <ActivityIndicator size="large" color="#31a8ff" />
             <Text style={{ color: '#ffffff', marginTop: 10 }}>Processing...</Text>
           </View>
         )}
@@ -1451,7 +1451,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               <Ionicons
                 name="bulb-outline"
                 size={24}
-                color={showSuggestions ? "#1a73e8" : "#ffffff"}
+                color={showSuggestions ? "#31a8ff" : "#ffffff"}
               />
             </TouchableOpacity>
 
@@ -1466,6 +1466,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
+              onPress={() => setShowIdeationModal(true)}
               disabled={loading}
             >
               <MaterialIcons name="auto-awesome" size={24} color="#ffffff" />
@@ -1473,6 +1474,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
+              onPress={() => setShowControlAIModal(true)}
               disabled={loading}
             >
               <MaterialIcons name="dashboard" size={24} color="#ffffff" />
@@ -1485,7 +1487,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               <TouchableOpacity
                 style={[
                   styles.uploadButton,
-                  referenceImageForStyle && { backgroundColor: '#1a73e8', borderRadius: 12, padding: 6 }
+                  referenceImageForStyle && { backgroundColor: '#31a8ff', borderRadius: 12, padding: 6 }
                 ]}
                 onPress={handlePickReferenceImage}
                 disabled={loading}
@@ -1631,6 +1633,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     onChangeText={setPromptText}
                     multiline
                     editable={!loading}
+                    autoFocus={chatMessages.length === 0}
                   />
                   <TouchableOpacity
                     style={[styles.sendButton, canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0 ? styles.sendButtonActive : null]}
@@ -1749,6 +1752,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onAdjustmentSelect={handleAdjustmentSelect}
             onAspectRatioPress={handleAspectRatioPress}
             onTextToolPress={handleTextToolPress}
+            onSelectToolPress={handleSelectToolPress}
+            onSmartLassoPress={handleSmartLassoPress}
           />
         </>
       )}
@@ -1771,6 +1776,40 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => setShowAspectRatioModal(false)}
         onAspectRatioSelect={handleAspectRatioSelect}
       />
+
+      <IdeationModal
+        visible={showIdeationModal}
+        onClose={() => setShowIdeationModal(false)}
+      />
+
+      <ControlAIModal
+        visible={showControlAIModal}
+        onClose={() => setShowControlAIModal(false)}
+        targetImage={currentImage}
+      />
+
+      {/* Select Tool Overlay */}
+      {shownImage && showSelectOverlay && (
+        <SelectToolOverlay
+          visible={showSelectOverlay}
+          canvasWidth={canvasDimensions.width}
+          canvasHeight={canvasDimensions.height}
+          onSelectionCapture={handleSelectionCapture}
+          onClose={() => setShowSelectOverlay(false)}
+          imageUri={shownImage}
+        />
+      )}
+
+      {shownImage && (
+        <SmartLassoOverlay
+          visible={showSmartLasso}
+          onClose={() => setShowSmartLasso(false)}
+          onSelectionCapture={handleLassoCapture}
+          canvasWidth={canvasDimensions.width}
+          canvasHeight={canvasDimensions.height}
+          imageUri={shownImage}
+        />
+      )}
 
       <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
         <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
@@ -1840,7 +1879,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     marginRight: 2,
     marginLeft: 2,
     marginTop: 8,
@@ -1851,7 +1890,7 @@ const styles = StyleSheet.create({
     borderRadius: 50
   },
   iconButton: {
-    padding: 8,
+    padding: 6,
     borderRadius: 8,
   },
   iconButtonActive: {
@@ -1863,7 +1902,7 @@ const styles = StyleSheet.create({
   topBarActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   modeButton: {
     flexDirection: 'row',
@@ -1875,7 +1914,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#333',
   },
   modeButtonActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   modeButtonText: {
     color: '#ffffff',
@@ -2066,7 +2105,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sendButtonActive: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   promptOverlay: {
     flex: 1,
@@ -2082,6 +2121,7 @@ const styles = StyleSheet.create({
   chatScroll: {
     paddingHorizontal: 16,
     paddingTop: 12,
+    maxHeight: screenHeight * 0.4,
   },
   chatScrollContent: {
     paddingBottom: 12,
@@ -2094,7 +2134,7 @@ const styles = StyleSheet.create({
     maxWidth: '85%',
   },
   chatBubbleUser: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     alignSelf: 'flex-end',
   },
   chatBubbleAI: {
@@ -2155,7 +2195,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#2a2a2c',
   },
   referenceImageLabel: {
-    color: '#1a73e8',
+    color: '#31a8ff',
     fontSize: 12,
     flex: 1,
   },
@@ -2196,13 +2236,13 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 3,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
   },
   sliderCircle: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -2350,7 +2390,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
-    backgroundColor: '#1a73e8',
+    backgroundColor: '#31a8ff',
     alignItems: 'center',
   },
   saveLeaveButtonText: {
