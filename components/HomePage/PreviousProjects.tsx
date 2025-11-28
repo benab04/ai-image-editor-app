@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Dimensions, FlatList, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import { useEditor } from '../../contexts/EditorContext';
-import { Project, ProjectService } from '../../services/ProjectService';
+import { Project, ProjectItem, ProjectService } from '../../services/ProjectService';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 const ITEM_WIDTH = (width - 60) / 2;
 
 interface PreviousProjectsProps {
@@ -17,45 +18,71 @@ interface PreviousProjectsProps {
 export default function PreviousProjects({ projects, onDelete, onRefresh }: PreviousProjectsProps) {
   const router = useRouter();
   const { setEditorMode } = useEditor();
+  
+  // Project states
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
-  const [showOptionsModal, setShowOptionsModal] = useState(false);
-  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [showProjectOptionsModal, setShowProjectOptionsModal] = useState(false);
+  const [showRenameProjectModal, setShowRenameProjectModal] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
+  
+  // Project items modal state
+  const [showItemsModal, setShowItemsModal] = useState(false);
+  const [selectedProjectForItems, setSelectedProjectForItems] = useState<Project | null>(null);
+  
+  // Item states
+  const [selectedItem, setSelectedItem] = useState<ProjectItem | null>(null);
+  const [showItemOptionsModal, setShowItemOptionsModal] = useState(false);
+  const [showRenameItemModal, setShowRenameItemModal] = useState(false);
+  const [newItemName, setNewItemName] = useState('');
 
+  // Open project folder (show items)
   const handleOpenProject = (project: Project) => {
-    // Pass file path directly - no need to load/convert to base64
-    // The editor will load it from the file path
+    if (project.items.length === 0) {
+      Alert.alert('Empty Project', 'This project has no items yet.');
+      return;
+    }
+    setSelectedProjectForItems(project);
+    setShowItemsModal(true);
+  };
+
+  // Open individual item in editor
+  const handleOpenItem = (project: Project, item: ProjectItem) => {
+    setShowItemsModal(false);
     setEditorMode('ai');
     router.push({
       pathname: '/canvas-editor',
       params: {
-        imageUri: project.uri, // Pass file path directly
+        imageUri: item.uri,
         projectId: project.id,
+        itemId: item.id,
         projectName: project.name,
+        itemName: item.name,
         canvasSize: '1:1',
         dimensions: '1024x1024',
       },
     });
   };
 
-  const handleMorePress = (project: Project) => {
+  // Project options
+  const handleProjectMorePress = (project: Project) => {
     setSelectedProject(project);
-    setShowOptionsModal(true);
+    setShowProjectOptionsModal(true);
   };
 
-  const handleDelete = () => {
+  const handleDeleteProject = () => {
     if (!selectedProject) return;
     
+    const itemCount = selectedProject.items.length;
     Alert.alert(
       'Delete Project',
-      `Are you sure you want to delete "${selectedProject.name}"?`,
+      `Are you sure you want to delete "${selectedProject.name}"${itemCount > 0 ? ` and all ${itemCount} item(s) inside` : ''}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            setShowOptionsModal(false);
+            setShowProjectOptionsModal(false);
             if (onDelete) {
               onDelete(selectedProject.id);
             }
@@ -66,14 +93,14 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
     );
   };
 
-  const handleRename = () => {
+  const handleRenameProject = () => {
     if (!selectedProject) return;
-    setShowOptionsModal(false);
+    setShowProjectOptionsModal(false);
     setNewProjectName(selectedProject.name);
-    setShowRenameModal(true);
+    setShowRenameProjectModal(true);
   };
 
-  const handleConfirmRename = async () => {
+  const handleConfirmRenameProject = async () => {
     if (!selectedProject || !newProjectName.trim()) {
       Alert.alert('Error', 'Please enter a valid project name');
       return;
@@ -82,7 +109,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
     const success = await ProjectService.renameProject(selectedProject.id, newProjectName.trim());
     
     if (success) {
-      setShowRenameModal(false);
+      setShowRenameProjectModal(false);
       setSelectedProject(null);
       setNewProjectName('');
       if (onRefresh) {
@@ -93,16 +120,86 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
     }
   };
 
-  const handleCancelRename = () => {
-    setShowRenameModal(false);
-    setSelectedProject(null);
-    setNewProjectName('');
+  // Item options
+  const handleItemMorePress = (item: ProjectItem) => {
+    setSelectedItem(item);
+    setShowItemOptionsModal(true);
+  };
+
+  const handleDeleteItem = () => {
+    if (!selectedItem || !selectedProjectForItems) return;
+    
+    Alert.alert(
+      'Delete Item',
+      `Are you sure you want to delete "${selectedItem.name}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setShowItemOptionsModal(false);
+            const success = await ProjectService.deleteItem(selectedProjectForItems.id, selectedItem.id);
+            if (success) {
+              // Refresh the project items
+              const updatedProject = await ProjectService.getProject(selectedProjectForItems.id);
+              if (updatedProject) {
+                setSelectedProjectForItems(updatedProject);
+                if (updatedProject.items.length === 0) {
+                  setShowItemsModal(false);
+                }
+              }
+              if (onRefresh) {
+                onRefresh();
+              }
+            }
+            setSelectedItem(null);
+          },
+        },
+      ]
+    );
+  };
+
+  const handleRenameItem = () => {
+    if (!selectedItem) return;
+    setShowItemOptionsModal(false);
+    setNewItemName(selectedItem.name);
+    setShowRenameItemModal(true);
+  };
+
+  const handleConfirmRenameItem = async () => {
+    if (!selectedItem || !selectedProjectForItems || !newItemName.trim()) {
+      Alert.alert('Error', 'Please enter a valid name');
+      return;
+    }
+
+    const success = await ProjectService.renameItem(
+      selectedProjectForItems.id, 
+      selectedItem.id, 
+      newItemName.trim()
+    );
+    
+    if (success) {
+      setShowRenameItemModal(false);
+      // Refresh project items
+      const updatedProject = await ProjectService.getProject(selectedProjectForItems.id);
+      if (updatedProject) {
+        setSelectedProjectForItems(updatedProject);
+      }
+      setSelectedItem(null);
+      setNewItemName('');
+      if (onRefresh) {
+        onRefresh();
+      }
+    } else {
+      Alert.alert('Error', 'Failed to rename item');
+    }
   };
 
   if (projects.length === 0) {
     return (
       <View style={styles.emptyContainer}>
-        <Ionicons name="images-outline" size={48} color="#666" />
+        <Ionicons name="folder-outline" size={48} color="#666" />
         <Text style={styles.emptyText}>No projects yet</Text>
         <Text style={styles.emptySubtext}>Your saved projects will appear here</Text>
       </View>
@@ -127,50 +224,125 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
             style={styles.projectCard}
             onPress={() => handleOpenProject(item)}
           >
-            <Image 
-              source={{ uri: item.thumbnailUri || item.uri }} 
-              style={styles.projectImage}
-              resizeMode="cover"
-              fadeDuration={0}
-            />
+            {item.thumbnailUri ? (
+              <Image 
+                source={{ uri: item.thumbnailUri }} 
+                style={styles.projectImage}
+                resizeMode="cover"
+                fadeDuration={0}
+              />
+            ) : (
+              <View style={[styles.projectImage, styles.emptyProjectImage]}>
+                <Ionicons name="folder-open-outline" size={40} color="#555" />
+              </View>
+            )}
+            
+            {/* Item count badge */}
+            <View style={styles.itemCountBadge}>
+              <MaterialIcons name="layers" size={12} color="#ffffff" />
+              <Text style={styles.itemCountText}>{item.itemCount}</Text>
+            </View>
+            
             <TouchableOpacity 
               style={styles.moreIcon}
-              onPress={() => handleMorePress(item)}
+              onPress={() => handleProjectMorePress(item)}
             >
               <Ionicons name="ellipsis-vertical" size={18} color="#ffffff" />
             </TouchableOpacity>
+            
             <View style={styles.projectInfo}>
               <Text style={styles.projectName} numberOfLines={1}>{item.name}</Text>
-              <Text style={styles.projectDate}>{item.date}</Text>
+              <Text style={styles.projectDate}>
+                {item.itemCount} {item.itemCount === 1 ? 'item' : 'items'} • {item.date}
+              </Text>
             </View>
           </TouchableOpacity>
         )}
       />
 
-      {/* Options Modal */}
+      {/* Project Items Modal */}
       <Modal
-        visible={showOptionsModal}
+        visible={showItemsModal}
+        animationType="slide"
+        onRequestClose={() => setShowItemsModal(false)}
+      >
+        <View style={styles.itemsModalContainer}>
+          {/* Header */}
+          <View style={styles.itemsModalHeader}>
+            <TouchableOpacity 
+              style={styles.itemsModalBackButton}
+              onPress={() => setShowItemsModal(false)}
+            >
+              <Ionicons name="arrow-back" size={24} color="#ffffff" />
+            </TouchableOpacity>
+            <View style={styles.itemsModalTitleContainer}>
+              <Text style={styles.itemsModalTitle}>{selectedProjectForItems?.name}</Text>
+              <Text style={styles.itemsModalSubtitle}>
+                {selectedProjectForItems?.itemCount} {selectedProjectForItems?.itemCount === 1 ? 'item' : 'items'}
+              </Text>
+            </View>
+            <View style={{ width: 40 }} />
+          </View>
+
+          {/* Items Grid */}
+          <ScrollView contentContainerStyle={styles.itemsGrid}>
+            {selectedProjectForItems?.items.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.itemCard}
+                onPress={() => handleOpenItem(selectedProjectForItems, item)}
+              >
+                <Image
+                  source={{ uri: item.thumbnailUri || item.uri }}
+                  style={styles.itemImage}
+                  resizeMode="cover"
+                />
+                <TouchableOpacity
+                  style={styles.itemMoreIcon}
+                  onPress={() => handleItemMorePress(item)}
+                >
+                  <Ionicons name="ellipsis-vertical" size={16} color="#ffffff" />
+                </TouchableOpacity>
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.itemDate}>{item.date}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Project Options Modal */}
+      <Modal
+        visible={showProjectOptionsModal}
         transparent
         animationType="fade"
-        onRequestClose={() => setShowOptionsModal(false)}
+        onRequestClose={() => setShowProjectOptionsModal(false)}
       >
-        <TouchableWithoutFeedback onPress={() => setShowOptionsModal(false)}>
+        <TouchableWithoutFeedback onPress={() => setShowProjectOptionsModal(false)}>
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
               <View style={styles.modalContainer}>
                 <Text style={styles.modalTitle}>{selectedProject?.name}</Text>
                 
-                <TouchableOpacity style={styles.modalOption} onPress={() => handleOpenProject(selectedProject!)}>
-                  <Ionicons name="open-outline" size={22} color="#ffffff" />
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => {
+                    setShowProjectOptionsModal(false);
+                    if (selectedProject) handleOpenProject(selectedProject);
+                  }}
+                >
+                  <Ionicons name="folder-open-outline" size={22} color="#ffffff" />
                   <Text style={styles.modalOptionText}>Open</Text>
                 </TouchableOpacity>
                 
-                <TouchableOpacity style={styles.modalOption} onPress={handleRename}>
+                <TouchableOpacity style={styles.modalOption} onPress={handleRenameProject}>
                   <Ionicons name="pencil-outline" size={22} color="#ffffff" />
                   <Text style={styles.modalOptionText}>Rename</Text>
                 </TouchableOpacity>
                 
-                <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDelete}>
+                <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDeleteProject}>
                   <Ionicons name="trash-outline" size={22} color="#ff4444" />
                   <Text style={[styles.modalOptionText, styles.deleteText]}>Delete</Text>
                 </TouchableOpacity>
@@ -180,14 +352,55 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* Rename Modal */}
+      {/* Item Options Modal */}
       <Modal
-        visible={showRenameModal}
+        visible={showItemOptionsModal}
         transparent
         animationType="fade"
-        onRequestClose={handleCancelRename}
+        onRequestClose={() => setShowItemOptionsModal(false)}
       >
-        <TouchableWithoutFeedback onPress={handleCancelRename}>
+        <TouchableWithoutFeedback onPress={() => setShowItemOptionsModal(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.modalContainer}>
+                <Text style={styles.modalTitle}>{selectedItem?.name}</Text>
+                
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => {
+                    setShowItemOptionsModal(false);
+                    if (selectedProjectForItems && selectedItem) {
+                      handleOpenItem(selectedProjectForItems, selectedItem);
+                    }
+                  }}
+                >
+                  <Ionicons name="open-outline" size={22} color="#ffffff" />
+                  <Text style={styles.modalOptionText}>Open</Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity style={styles.modalOption} onPress={handleRenameItem}>
+                  <Ionicons name="pencil-outline" size={22} color="#ffffff" />
+                  <Text style={styles.modalOptionText}>Rename</Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDeleteItem}>
+                  <Ionicons name="trash-outline" size={22} color="#ff4444" />
+                  <Text style={[styles.modalOptionText, styles.deleteText]}>Delete</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Rename Project Modal */}
+      <Modal
+        visible={showRenameProjectModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowRenameProjectModal(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setShowRenameProjectModal(false)}>
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
               <View style={styles.renameModalContainer}>
@@ -206,14 +419,64 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                 <View style={styles.renameButtonsContainer}>
                   <TouchableOpacity 
                     style={styles.renameCancelButton} 
-                    onPress={handleCancelRename}
+                    onPress={() => {
+                      setShowRenameProjectModal(false);
+                      setNewProjectName('');
+                    }}
                   >
                     <Text style={styles.renameCancelButtonText}>Cancel</Text>
                   </TouchableOpacity>
                   
                   <TouchableOpacity 
                     style={styles.renameConfirmButton} 
-                    onPress={handleConfirmRename}
+                    onPress={handleConfirmRenameProject}
+                  >
+                    <Text style={styles.renameConfirmButtonText}>Rename</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Rename Item Modal */}
+      <Modal
+        visible={showRenameItemModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowRenameItemModal(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setShowRenameItemModal(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.renameModalContainer}>
+                <Text style={styles.renameModalTitle}>Rename Item</Text>
+                
+                <TextInput
+                  style={styles.renameInput}
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  placeholder="Enter item name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                  selectTextOnFocus
+                />
+                
+                <View style={styles.renameButtonsContainer}>
+                  <TouchableOpacity 
+                    style={styles.renameCancelButton} 
+                    onPress={() => {
+                      setShowRenameItemModal(false);
+                      setNewItemName('');
+                    }}
+                  >
+                    <Text style={styles.renameCancelButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity 
+                    style={styles.renameConfirmButton} 
+                    onPress={handleConfirmRenameItem}
                   >
                     <Text style={styles.renameConfirmButtonText}>Rename</Text>
                   </TouchableOpacity>
@@ -244,8 +507,29 @@ const styles = StyleSheet.create({
   },
   projectImage: {
     width: '100%',
-    height: 200,
+    height: 160,
     backgroundColor: '#2a2a2a',
+  },
+  emptyProjectImage: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  itemCountBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+  },
+  itemCountText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   moreIcon: {
     position: 'absolute',
@@ -264,13 +548,13 @@ const styles = StyleSheet.create({
   },
   projectName: {
     color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
   },
   projectDate: {
     color: '#888',
     fontSize: 11,
-    marginTop: 2,
+    marginTop: 4,
   },
   emptyContainer: {
     alignItems: 'center',
@@ -289,6 +573,84 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 4,
   },
+  
+  // Items Modal
+  itemsModalContainer: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  itemsModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    paddingTop: 50,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2a2a2a',
+  },
+  itemsModalBackButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  itemsModalTitleContainer: {
+    alignItems: 'center',
+  },
+  itemsModalTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  itemsModalSubtitle: {
+    color: '#888',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  itemsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: 16,
+    gap: 12,
+  },
+  itemCard: {
+    width: (width - 44) / 2,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  itemImage: {
+    width: '100%',
+    height: 140,
+    backgroundColor: '#2a2a2a',
+  },
+  itemMoreIcon: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  itemInfo: {
+    padding: 10,
+  },
+  itemName: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  itemDate: {
+    color: '#888',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  
+  // Modals
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',

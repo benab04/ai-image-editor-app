@@ -2,11 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cacheDirectory, writeAsStringAsync, readAsStringAsync, deleteAsync, makeDirectoryAsync, getInfoAsync, EncodingType } from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 
-const PROJECTS_KEY = '@photos2030_projects';
+const PROJECTS_KEY = '@photos2030_projects_v2';
 const PROJECTS_DIR = `${cacheDirectory}projects/`;
 const THUMBNAILS_DIR = `${cacheDirectory}thumbnails/`;
 
-export interface Project {
+/**
+ * Individual edit item within a project
+ */
+export interface ProjectItem {
   id: string;
   name: string;
   uri: string; // File path to the saved image
@@ -14,6 +17,20 @@ export interface Project {
   date: string;
   createdAt: number;
   updatedAt: number;
+}
+
+/**
+ * Project container that holds multiple editable items
+ */
+export interface Project {
+  id: string;
+  name: string;
+  items: ProjectItem[];
+  thumbnailUri?: string; // Thumbnail of the last edited item
+  date: string;
+  createdAt: number;
+  updatedAt: number;
+  itemCount: number;
 }
 
 export class ProjectService {
@@ -38,7 +55,7 @@ export class ProjectService {
   /**
    * Generate a thumbnail from an image
    */
-  static async generateThumbnail(imageUri: string, projectId: string): Promise<string | null> {
+  static async generateThumbnail(imageUri: string, itemId: string): Promise<string | null> {
     try {
       // Create thumbnail (max 300px width, compressed JPEG)
       const result = await manipulateAsync(
@@ -47,8 +64,6 @@ export class ProjectService {
         { compress: 0.6, format: SaveFormat.JPEG }
       );
       
-      // The manipulator already saves to a file, just use that URI directly
-      // It's in the cache directory which is fine for thumbnails
       return result.uri;
     } catch (error) {
       console.error('Error generating thumbnail:', error);
@@ -75,93 +90,6 @@ export class ProjectService {
   }
 
   /**
-   * Save a new project or update existing
-   */
-  static async saveProject(
-    imageData: string, // Can be base64 data URI or file path
-    name?: string,
-    existingProjectId?: string
-  ): Promise<Project | null> {
-    try {
-      await this.init();
-      
-      const now = Date.now();
-      const projectId = existingProjectId || `project_${now}`;
-      const projectName = name || `Project_${new Date(now).toLocaleDateString('en-US', { 
-        month: 'short', 
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      })}`;
-      
-      // Save image to file
-      let imageUri: string;
-      const filename = `${projectId}.png`;
-      const filePath = `${PROJECTS_DIR}${filename}`;
-      
-      if (imageData.startsWith('data:')) {
-        // Base64 data URI - extract and save
-        const base64Data = imageData.split(',')[1];
-        await writeAsStringAsync(filePath, base64Data, {
-          encoding: EncodingType.Base64,
-        });
-        imageUri = filePath;
-      } else if (imageData.startsWith('file://') || imageData.startsWith(cacheDirectory!)) {
-        // Already a file path - copy the content
-        const base64Data = await readAsStringAsync(imageData, {
-          encoding: EncodingType.Base64,
-        });
-        await writeAsStringAsync(filePath, base64Data, {
-          encoding: EncodingType.Base64,
-        });
-        imageUri = filePath;
-      } else {
-        // Assume it's already a valid path
-        imageUri = imageData;
-      }
-
-      // Generate thumbnail for fast loading in project list
-      const thumbnailUri = await this.generateThumbnail(imageUri, projectId);
-
-      // Create project object
-      const project: Project = {
-        id: projectId,
-        name: projectName,
-        uri: imageUri,
-        thumbnailUri: thumbnailUri || undefined,
-        date: new Date(now).toLocaleDateString('en-US', {
-          month: '2-digit',
-          day: '2-digit',
-          year: '2-digit',
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: true
-        }),
-        createdAt: existingProjectId ? (await this.getProject(existingProjectId))?.createdAt || now : now,
-        updatedAt: now,
-      };
-
-      // Get existing projects and update/add
-      const projects = await this.getProjects();
-      const existingIndex = projects.findIndex(p => p.id === projectId);
-      
-      if (existingIndex >= 0) {
-        projects[existingIndex] = project;
-      } else {
-        projects.unshift(project);
-      }
-
-      // Save to AsyncStorage
-      await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
-      
-      return project;
-    } catch (error) {
-      console.error('Error saving project:', error);
-      return null;
-    }
-  }
-
-  /**
    * Get a single project by ID
    */
   static async getProject(id: string): Promise<Project | null> {
@@ -175,36 +103,274 @@ export class ProjectService {
   }
 
   /**
-   * Delete a project
+   * Create a new project (folder)
+   */
+  static async createProject(name: string): Promise<Project | null> {
+    try {
+      await this.init();
+      
+      const now = Date.now();
+      const projectId = `project_${now}`;
+      
+      const project: Project = {
+        id: projectId,
+        name: name,
+        items: [],
+        thumbnailUri: undefined,
+        date: new Date(now).toLocaleDateString('en-US', {
+          month: '2-digit',
+          day: '2-digit',
+          year: '2-digit',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        }),
+        createdAt: now,
+        updatedAt: now,
+        itemCount: 0,
+      };
+
+      const projects = await this.getProjects();
+      projects.unshift(project);
+      await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      
+      return project;
+    } catch (error) {
+      console.error('Error creating project:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Save an item to a project
+   */
+  static async saveItem(
+    projectId: string,
+    imageData: string,
+    itemName?: string,
+    existingItemId?: string
+  ): Promise<ProjectItem | null> {
+    try {
+      await this.init();
+      
+      const projects = await this.getProjects();
+      const projectIndex = projects.findIndex(p => p.id === projectId);
+      
+      if (projectIndex === -1) {
+        console.error('Project not found:', projectId);
+        return null;
+      }
+
+      const project = projects[projectIndex];
+      const now = Date.now();
+      const itemId = existingItemId || `item_${now}`;
+      const name = itemName || `Edit ${project.items.length + 1}`;
+      
+      // Save image to file
+      let imageUri: string;
+      const filename = `${projectId}_${itemId}.png`;
+      const filePath = `${PROJECTS_DIR}${filename}`;
+      
+      if (imageData.startsWith('data:')) {
+        const base64Data = imageData.split(',')[1];
+        await writeAsStringAsync(filePath, base64Data, {
+          encoding: EncodingType.Base64,
+        });
+        imageUri = filePath;
+      } else if (imageData.startsWith('file://') || imageData.startsWith(cacheDirectory!)) {
+        const base64Data = await readAsStringAsync(imageData, {
+          encoding: EncodingType.Base64,
+        });
+        await writeAsStringAsync(filePath, base64Data, {
+          encoding: EncodingType.Base64,
+        });
+        imageUri = filePath;
+      } else {
+        imageUri = imageData;
+      }
+
+      // Generate thumbnail
+      const thumbnailUri = await this.generateThumbnail(imageUri, itemId);
+
+      const item: ProjectItem = {
+        id: itemId,
+        name: name,
+        uri: imageUri,
+        thumbnailUri: thumbnailUri || undefined,
+        date: new Date(now).toLocaleDateString('en-US', {
+          month: '2-digit',
+          day: '2-digit',
+          year: '2-digit',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        }),
+        createdAt: existingItemId 
+          ? (project.items.find(i => i.id === existingItemId)?.createdAt || now) 
+          : now,
+        updatedAt: now,
+      };
+
+      // Update or add item
+      const existingItemIndex = project.items.findIndex(i => i.id === itemId);
+      if (existingItemIndex >= 0) {
+        project.items[existingItemIndex] = item;
+      } else {
+        project.items.push(item);
+      }
+
+      // Sort items by updatedAt descending
+      project.items.sort((a, b) => b.updatedAt - a.updatedAt);
+
+      // Update project metadata
+      project.thumbnailUri = project.items[0]?.thumbnailUri; // Latest item's thumbnail
+      project.updatedAt = now;
+      project.itemCount = project.items.length;
+      project.date = new Date(now).toLocaleDateString('en-US', {
+        month: '2-digit',
+        day: '2-digit',
+        year: '2-digit',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
+      });
+
+      await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      
+      return item;
+    } catch (error) {
+      console.error('Error saving item:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get all items in a project
+   */
+  static async getProjectItems(projectId: string): Promise<ProjectItem[]> {
+    try {
+      const project = await this.getProject(projectId);
+      if (!project) return [];
+      // Sort by updatedAt descending
+      return project.items.sort((a, b) => b.updatedAt - a.updatedAt);
+    } catch (error) {
+      console.error('Error getting project items:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get a single item from a project
+   */
+  static async getItem(projectId: string, itemId: string): Promise<ProjectItem | null> {
+    try {
+      const project = await this.getProject(projectId);
+      if (!project) return null;
+      return project.items.find(i => i.id === itemId) || null;
+    } catch (error) {
+      console.error('Error getting item:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Delete an item from a project
+   */
+  static async deleteItem(projectId: string, itemId: string): Promise<boolean> {
+    try {
+      const projects = await this.getProjects();
+      const projectIndex = projects.findIndex(p => p.id === projectId);
+      
+      if (projectIndex === -1) return false;
+
+      const project = projects[projectIndex];
+      const itemIndex = project.items.findIndex(i => i.id === itemId);
+      
+      if (itemIndex === -1) return false;
+
+      const item = project.items[itemIndex];
+      
+      // Delete image file
+      try {
+        await deleteAsync(item.uri, { idempotent: true });
+      } catch (e) {
+        console.warn('Could not delete item image file:', e);
+      }
+
+      // Delete thumbnail
+      if (item.thumbnailUri) {
+        try {
+          await deleteAsync(item.thumbnailUri, { idempotent: true });
+        } catch (e) {
+          console.warn('Could not delete item thumbnail file:', e);
+        }
+      }
+
+      // Remove item
+      project.items.splice(itemIndex, 1);
+      project.itemCount = project.items.length;
+      project.updatedAt = Date.now();
+      
+      // Update project thumbnail to the latest remaining item
+      project.thumbnailUri = project.items[0]?.thumbnailUri;
+
+      await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      
+      return true;
+    } catch (error) {
+      console.error('Error deleting item:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Rename an item
+   */
+  static async renameItem(projectId: string, itemId: string, newName: string): Promise<boolean> {
+    try {
+      const projects = await this.getProjects();
+      const project = projects.find(p => p.id === projectId);
+      
+      if (!project) return false;
+
+      const item = project.items.find(i => i.id === itemId);
+      if (!item) return false;
+
+      item.name = newName;
+      item.updatedAt = Date.now();
+      
+      await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      return true;
+    } catch (error) {
+      console.error('Error renaming item:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Delete a project and all its items
    */
   static async deleteProject(id: string): Promise<boolean> {
     try {
       const projects = await this.getProjects();
       const projectIndex = projects.findIndex(p => p.id === id);
       
-      if (projectIndex === -1) {
-        return false;
-      }
+      if (projectIndex === -1) return false;
 
       const project = projects[projectIndex];
       
-      // Delete the image file
-      try {
-        await deleteAsync(project.uri, { idempotent: true });
-      } catch (e) {
-        console.warn('Could not delete project image file:', e);
-      }
-
-      // Delete the thumbnail file
-      if (project.thumbnailUri) {
+      // Delete all item files
+      for (const item of project.items) {
         try {
-          await deleteAsync(project.thumbnailUri, { idempotent: true });
+          await deleteAsync(item.uri, { idempotent: true });
+          if (item.thumbnailUri) {
+            await deleteAsync(item.thumbnailUri, { idempotent: true });
+          }
         } catch (e) {
-          console.warn('Could not delete project thumbnail file:', e);
+          console.warn('Could not delete item files:', e);
         }
       }
 
-      // Remove from list
       projects.splice(projectIndex, 1);
       await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
       
@@ -223,9 +389,7 @@ export class ProjectService {
       const projects = await this.getProjects();
       const project = projects.find(p => p.id === id);
       
-      if (!project) {
-        return false;
-      }
+      if (!project) return false;
 
       project.name = newName;
       project.updatedAt = Date.now();
@@ -239,40 +403,22 @@ export class ProjectService {
   }
 
   /**
-   * Load project image as base64 data URI
-   */
-  static async loadProjectImage(project: Project): Promise<string | null> {
-    try {
-      const fileInfo = await getInfoAsync(project.uri);
-      if (!fileInfo.exists) {
-        console.warn('Project image file does not exist:', project.uri);
-        return null;
-      }
-
-      const base64Data = await readAsStringAsync(project.uri, {
-        encoding: EncodingType.Base64,
-      });
-      
-      return `data:image/png;base64,${base64Data}`;
-    } catch (error) {
-      console.error('Error loading project image:', error);
-      return null;
-    }
-  }
-
-  /**
    * Clear all projects (for debugging/reset)
    */
   static async clearAllProjects(): Promise<void> {
     try {
       const projects = await this.getProjects();
       
-      // Delete all image files
       for (const project of projects) {
-        try {
-          await deleteAsync(project.uri, { idempotent: true });
-        } catch (e) {
-          // Ignore errors
+        for (const item of project.items) {
+          try {
+            await deleteAsync(item.uri, { idempotent: true });
+            if (item.thumbnailUri) {
+              await deleteAsync(item.thumbnailUri, { idempotent: true });
+            }
+          } catch (e) {
+            // Ignore errors
+          }
         }
       }
 
@@ -281,5 +427,46 @@ export class ProjectService {
       console.error('Error clearing projects:', error);
     }
   }
-}
 
+  // ============ LEGACY COMPATIBILITY ============
+  // These methods maintain backwards compatibility with the old single-level structure
+
+  /**
+   * @deprecated Use saveItem instead
+   * Legacy method for saving - creates a default project if needed
+   */
+  static async saveProject(
+    imageData: string,
+    name?: string,
+    existingProjectId?: string,
+    existingItemId?: string
+  ): Promise<{ project: Project; item: ProjectItem } | null> {
+    try {
+      let projectId = existingProjectId;
+      
+      // If no project specified, create or use "My Edits" default project
+      if (!projectId) {
+        const projects = await this.getProjects();
+        let defaultProject = projects.find(p => p.name === 'My Edits');
+        
+        if (!defaultProject) {
+          defaultProject = await this.createProject('My Edits');
+        }
+        
+        if (!defaultProject) return null;
+        projectId = defaultProject.id;
+      }
+
+      const item = await this.saveItem(projectId, imageData, name, existingItemId);
+      if (!item) return null;
+
+      const project = await this.getProject(projectId);
+      if (!project) return null;
+
+      return { project, item };
+    } catch (error) {
+      console.error('Error in legacy saveProject:', error);
+      return null;
+    }
+  }
+}
