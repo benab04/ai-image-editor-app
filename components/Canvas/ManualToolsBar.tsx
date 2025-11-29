@@ -38,6 +38,7 @@ interface ManualToolbarProps {
   canvasWidth: number;
   canvasHeight: number;
   onCropApply: (crop: { left: number; top: number; right: number; bottom: number }) => void;
+  imageUri: string;
 }
 
 export default function ManualToolbar({
@@ -49,6 +50,7 @@ export default function ManualToolbar({
   canvasWidth,
   canvasHeight,
   onCropApply,
+  imageUri,
 }: ManualToolbarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -350,6 +352,7 @@ export default function ManualToolbar({
         }}
         canvasWidth={canvasWidth}
         canvasHeight={canvasHeight}
+        imageUri={imageUri}
       />
     </View>
   );
