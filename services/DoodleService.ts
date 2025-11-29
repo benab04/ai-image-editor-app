@@ -2,6 +2,7 @@ import axios from 'axios';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE = 'https://uditangshu--sketch2image-pipeline-fastapi-app.modal.run';
+// const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -26,8 +27,8 @@ export class DoodleService {
 
       console.log('📤 Sending doodle request to API...');
 
-      // Send to /generate endpoint with required fields
-      const response = await axios.post(`${API_BASE}/generate`, {
+      // Send to /api/v1/doodle endpoint with required fields
+      const response = await axios.post(`${API_BASE}/api/v1/doodle`, {
         original_image_base64: originalBase64,
         sketch_image_base64: doodledImageBase64,
         flux_api_url: "https://uditangshu--flux-2-generator-fastapi-app.modal.run/generate",

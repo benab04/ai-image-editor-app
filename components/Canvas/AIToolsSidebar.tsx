@@ -16,6 +16,7 @@ interface AIToolsSidebarProps {
   onTextToolPress?: () => void;
   onSelectToolPress?: () => void;
   onSmartLassoPress?: () => void;
+  onColorToolPress?: () => void;
 }
 
 const aiTools = [
@@ -49,6 +50,7 @@ export default function AIToolsSidebar({
   onTextToolPress,
   onSelectToolPress,
   onSmartLassoPress,
+  onColorToolPress,
 }: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';

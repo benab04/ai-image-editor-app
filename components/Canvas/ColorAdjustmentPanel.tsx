@@ -73,7 +73,6 @@ export default function ColorAdjustmentPanel({
 }: ColorAdjustmentPanelProps) {
   const [adjustments, setAdjustments] = useState<ColorAdjustments>({ ...defaultAdjustments });
   const [selectedAdjustment, setSelectedAdjustment] = useState<string>('exposure');
-
   const translateY = useSharedValue(PANEL_HEIGHT);
 
   useEffect(() => {
@@ -98,7 +97,6 @@ export default function ColorAdjustmentPanel({
   const handleSliderChange = useCallback((key: string, value: number) => {
     const newAdjustments = { ...adjustments, [key]: Math.round(value) };
     setAdjustments(newAdjustments);
-
     if (onPreview) {
       onPreview(newAdjustments);
     }

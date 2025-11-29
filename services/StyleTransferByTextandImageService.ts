@@ -1,7 +1,8 @@
 import axios from 'axios';
-import { convertImageToBase64 } from '../utils/imageUtils';
+import { readAsStringAsync } from 'expo-file-system/legacy';
+import { decryptPayload, encryptPayload, isEncryptedResponse } from '../utils/encryption';
 
-const API_BASE = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run';
+const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {
@@ -38,22 +39,37 @@ export class StyleTransferByTextandImageService {
    */
   static async styleTransferByText(
     sourceImageUri: string,
-    prompt: string
+    prompt: string,
+    sessionKey: Uint8Array,
+    sessionId: string
   ): Promise<AIServiceResponse> {
+
     try {
       const imgBase64 = await this.toBase64(sourceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/style-transfer-by-text`, {
+      const encryptedPayload = await encryptPayload({
         source_image: imgBase64,
         prompt: prompt.trim()
-      }, {
+      }, sessionKey);
+
+      console.log(sessionId, "sessionId");
+      const response = await axios.post(`${API_BASE}/api/v1/style-transfer/text`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Session-ID': sessionId
         }
       });
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      // Decrypt response if encrypted
+      let responseData = response.data;
+      if (isEncryptedResponse(responseData)) {
+        console.log('Decrypting encrypted response...');
+        responseData = decryptPayload(responseData, sessionKey);
+        console.log('Response decrypted successfully');
+      }
+
+      let resultBase64 = responseData?.result_image || responseData?.result || responseData;
 
       if (resultBase64 && typeof resultBase64 === "string") {
         if (resultBase64.startsWith('data:')) {
@@ -67,8 +83,8 @@ export class StyleTransferByTextandImageService {
         };
       } else {
         let errMessage = "Could not process image.";
-        if (response.data && response.data.detail && response.data.detail[0]?.msg) {
-          errMessage = response.data.detail[0].msg;
+        if (responseData && responseData.detail && responseData.detail[0]?.msg) {
+          errMessage = responseData.detail[0].msg;
         }
         return {
           success: false,
@@ -105,23 +121,36 @@ export class StyleTransferByTextandImageService {
    */
   static async styleTransferByImage(
     sourceImageUri: string,
-    referenceImageUri: string
+    referenceImageUri: string,
+    sessionKey: Uint8Array,
+    sessionId: string
   ): Promise<AIServiceResponse> {
     try {
       const sourceBase64 = await this.toBase64(sourceImageUri);
       const refBase64 = await this.toBase64(referenceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/style-transfer-by-image`, {
+      const encryptedPayload = await encryptPayload({
         source_image: sourceBase64,
         target_image: refBase64
-      }, {
+      }, sessionKey);
+
+      const response = await axios.post(`${API_BASE}/api/v1/style-transfer/image`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Session-ID': sessionId
         }
       });
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      // Decrypt response if encrypted
+      let responseData = response.data;
+      if (isEncryptedResponse(responseData)) {
+        console.log('Decrypting encrypted response...');
+        responseData = decryptPayload(responseData, sessionKey);
+        console.log('Response decrypted successfully');
+      }
+
+      let resultBase64 = responseData?.result_image || responseData?.result || responseData;
 
       if (resultBase64 && typeof resultBase64 === "string") {
         if (resultBase64.startsWith('data:')) {
@@ -135,8 +164,8 @@ export class StyleTransferByTextandImageService {
         };
       } else {
         let errMessage = "Could not process images.";
-        if (response.data && response.data.detail && response.data.detail[0]?.msg) {
-          errMessage = response.data.detail[0].msg;
+        if (responseData && responseData.detail && responseData.detail[0]?.msg) {
+          errMessage = responseData.detail[0].msg;
         }
         return {
           success: false,
@@ -174,21 +203,31 @@ export class StyleTransferByTextandImageService {
    */
   static async canvasOperation(
     prompt: string,
+    sessionKey: Uint8Array,
+    sessionId: string,
     canvasData?: any
   ): Promise<AIServiceResponse> {
     try {
-      // Demo API call - replace with actual canvas API
-      const response = await axios.post(`${API_BASE}/api/canvas-generate`, {
+      const encryptedPayload = await encryptPayload({
         prompt: prompt.trim(),
         canvas_data: canvasData || {}
-      }, {
+      }, sessionKey);
+
+      const response = await axios.post(`${API_BASE}/api/canvas-generate`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Session-ID': sessionId
         }
       });
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      // Decrypt response if encrypted
+      let responseData = response.data;
+      if (isEncryptedResponse(responseData)) {
+        responseData = decryptPayload(responseData, sessionKey);
+      }
+
+      let resultBase64 = responseData?.result_image || responseData?.result || responseData;
 
       if (resultBase64 && typeof resultBase64 === "string") {
         if (resultBase64.startsWith('data:')) {
@@ -231,21 +270,32 @@ export class StyleTransferByTextandImageService {
    * Background removal
    */
   static async removeBackground(
-    sourceImageUri: string
+    sourceImageUri: string,
+    sessionKey: Uint8Array,
+    sessionId: string
   ): Promise<AIServiceResponse> {
     try {
       const imgBase64 = await this.toBase64(sourceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/remove-background`, {
+      const encryptedPayload = await encryptPayload({
         source_image: imgBase64
-      }, {
+      }, sessionKey);
+
+      const response = await axios.post(`${API_BASE}/api/remove-background`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Session-ID': sessionId
         }
       });
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      // Decrypt response if encrypted
+      let responseData = response.data;
+      if (isEncryptedResponse(responseData)) {
+        responseData = decryptPayload(responseData, sessionKey);
+      }
+
+      let resultBase64 = responseData?.result_image || responseData?.result || responseData;
 
       if (resultBase64 && typeof resultBase64 === "string") {
         if (resultBase64.startsWith('data:')) {
@@ -289,22 +339,33 @@ export class StyleTransferByTextandImageService {
    */
   static async removeObject(
     sourceImageUri: string,
-    maskData: any
+    maskData: any,
+    sessionKey: Uint8Array,
+    sessionId: string
   ): Promise<AIServiceResponse> {
     try {
       const imgBase64 = await this.toBase64(sourceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/remove-object`, {
+      const encryptedPayload = await encryptPayload({
         source_image: imgBase64,
         mask: maskData
-      }, {
+      }, sessionKey);
+
+      const response = await axios.post(`${API_BASE}/api/remove-object`, encryptedPayload, {
         timeout: TIMEOUT_DURATION,
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Session-ID': sessionId
         }
       });
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      // Decrypt response if encrypted
+      let responseData = response.data;
+      if (isEncryptedResponse(responseData)) {
+        responseData = decryptPayload(responseData, sessionKey);
+      }
+
+      let resultBase64 = responseData?.result_image || responseData?.result || responseData;
 
       if (resultBase64 && typeof resultBase64 === "string") {
         if (resultBase64.startsWith('data:')) {
@@ -342,4 +403,13 @@ export class StyleTransferByTextandImageService {
       };
     }
   }
+}
+/**
+ * Reads an image from the given URI and returns its base64 representation.
+ * @param uri The URI of the image file.
+ * @returns Promise<string> The base64 string of the image.
+ */
+async function convertImageToBase64(uri: string): Promise<string> {
+  // readAsStringAsync returns the file contents as a base64 string when encoding is set
+  return await readAsStringAsync(uri, { encoding: 'base64' });
 }

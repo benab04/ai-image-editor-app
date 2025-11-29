@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 interface CoordinateRatios {
     widthRatio: number;
@@ -32,36 +32,39 @@ export function FetchOriginalCoordinatesProvider({ children }: { children: React
     const [renderedHeight, setRenderedHeight] = useState(0);
     const [ratios, setRatios] = useState<CoordinateRatios | null>(null);
 
+    // Calculate ratios whenever both dimensions are available
+    useEffect(() => {
+        if (originalWidth > 0 && originalHeight > 0 && renderedWidth > 0 && renderedHeight > 0) {
+            const widthRatio = originalWidth / renderedWidth;
+            const heightRatio = originalHeight / renderedHeight;
+            setRatios({ widthRatio, heightRatio });
+            console.log('✅ Ratios calculated:', {
+                original: `${originalWidth} x ${originalHeight}`,
+                rendered: `${renderedWidth.toFixed(2)} x ${renderedHeight.toFixed(2)}`,
+                ratios: `${widthRatio.toFixed(4)} x ${heightRatio.toFixed(4)}`
+            });
+        } else {
+            if (ratios !== null) {
+                setRatios(null);
+                console.log('⚠️ Ratios reset - incomplete dimensions');
+            }
+        }
+    }, [originalWidth, originalHeight, renderedWidth, renderedHeight]);
+
     const setOriginalDimensions = useCallback((width: number, height: number) => {
         console.log('📐 Setting original image dimensions - Width:', width, 'Height:', height);
         setOriginalWidth(width);
         setOriginalHeight(height);
-
-        // Recalculate ratios if rendered dimensions are already set
-        if (renderedWidth > 0 && renderedHeight > 0) {
-            const widthRatio = width / renderedWidth;
-            const heightRatio = height / renderedHeight;
-            setRatios({ widthRatio, heightRatio });
-            console.log('🔢 Calculated ratios - Width:', widthRatio.toFixed(2), 'Height:', heightRatio.toFixed(2));
-        }
-    }, [renderedWidth, renderedHeight]);
+    }, []);
 
     const setRenderedDimensions = useCallback((width: number, height: number) => {
         console.log('📏 Setting rendered container dimensions - Width:', width, 'Height:', height);
         setRenderedWidth(width);
         setRenderedHeight(height);
-
-        // Calculate ratios if original dimensions are already set
-        if (originalWidth > 0 && originalHeight > 0) {
-            const widthRatio = originalWidth / width;
-            const heightRatio = originalHeight / height;
-            setRatios({ widthRatio, heightRatio });
-            console.log('🔢 Calculated ratios - Width:', widthRatio.toFixed(2), 'Height:', heightRatio.toFixed(2));
-        }
-    }, [originalWidth, originalHeight]);
+    }, []);
 
     const convertToOriginalCoordinates = useCallback((screenX: number, screenY: number) => {
-        if (!ratios || renderedWidth === 0 || renderedHeight === 0) {
+        if (!ratios) {
             console.log('⚠️ Cannot convert coordinates - ratios not calculated yet');
             return null;
         }
@@ -75,7 +78,7 @@ export function FetchOriginalCoordinatesProvider({ children }: { children: React
             x: originalX,
             y: originalY,
         };
-    }, [ratios, renderedWidth, renderedHeight]);
+    }, [ratios]);
 
     return (
         <FetchOriginalCoordinatesContext.Provider

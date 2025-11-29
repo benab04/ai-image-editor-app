@@ -14,6 +14,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CanvasProvider } from '../contexts/CanvasContext';
 import { DoodleProvider } from '../contexts/DoodleContext';
 import { EditorProvider } from '../contexts/EditorContext';
+import { SessionProvider } from '../contexts/SessionContext';
+
 export const unstable_settings = {
   anchor: '(tabs)',
 };
@@ -30,6 +32,7 @@ export default function RootLayout() {
               <EditorProvider>
                 <CameraFlowProvider>
                   <DoodleProvider>
+                    <SessionProvider>
                     <ImageProvider>
                       <FetchOriginalCoordinatesProvider>
                         <DragDropProvider>
@@ -53,6 +56,7 @@ export default function RootLayout() {
                         </DragDropProvider>
                       </FetchOriginalCoordinatesProvider>
                     </ImageProvider>
+                    </SessionProvider>
                   </DoodleProvider>
                 </CameraFlowProvider>
               </EditorProvider>
