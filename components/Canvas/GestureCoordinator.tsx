@@ -87,6 +87,7 @@ export default function GestureCoordinator({
 
   // Drag-drop refs
   const dragPosition = useRef(new Animated.ValueXY()).current;
+  const baseDragPosition = useRef<{ x: number; y: number }>({ x: 0, y: 0 }); // Store base position
   const initialTouch = useRef<{ x: number; y: number } | null>(null);
   const longPressTimer = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
@@ -329,6 +330,12 @@ export default function GestureCoordinator({
               sourceCoordsRef.current = { x: initialTouch.current.x, y: initialTouch.current.y };
               isDraggingRef.current = true;
 
+              // Set initial position to the tap location (centered on the tap point)
+              const baseX = initialTouch.current.x - 75; // 75 is half of 150 (object width)
+              const baseY = initialTouch.current.y - 75; // 75 is half of 150 (object height)
+              baseDragPosition.current = { x: baseX, y: baseY };
+              dragPosition.setValue({ x: baseX, y: baseY });
+
               setSegmentedObject(extractedUri);
               setIsDragging(true);
             } else {
@@ -405,8 +412,8 @@ export default function GestureCoordinator({
           }
         } else if (touchCount === 1 && isDraggingRef.current) {
           // ONE FINGER + DRAGGING - Handle drag
-          dragPosition.x.setValue(gestureState.dx);
-          dragPosition.y.setValue(gestureState.dy);
+          dragPosition.x.setValue(baseDragPosition.current.x + gestureState.dx);
+          dragPosition.y.setValue(baseDragPosition.current.y + gestureState.dy);
         }
       },
 
