@@ -1,17 +1,18 @@
+import { Ionicons } from '@expo/vector-icons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
-  View,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Modal,
   TouchableWithoutFeedback,
-  ScrollView,
-  Image,
+  View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Ionicons } from '@expo/vector-icons';
 
 interface IdeationModalProps {
   visible: boolean;
@@ -21,18 +22,19 @@ interface IdeationModalProps {
 export default function IdeationModal({ visible, onClose }: IdeationModalProps) {
   const [message, setMessage] = useState('');
   const [chatMessages, setChatMessages] = useState<{ from: 'user' | 'ai'; text: string }[]>([]);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   const handleSend = () => {
     if (message.trim()) {
       console.log('💡 Ideation message:', message);
       setChatMessages([...chatMessages, { from: 'user', text: message }]);
       setMessage('');
-      
+
       // Simulate AI response
       setTimeout(() => {
-        setChatMessages(prev => [...prev, { 
-          from: 'ai', 
-          text: 'Great idea! I can help you with that. Let me know more details about what you want to create.' 
+        setChatMessages(prev => [...prev, {
+          from: 'ai',
+          text: 'Great idea! I can help you with that. Let me know more details about what you want to create.'
         }]);
       }, 1000);
     }
@@ -43,9 +45,31 @@ export default function IdeationModal({ visible, onClose }: IdeationModalProps) 
     // Voice input functionality can be integrated here
   };
 
-  const handleAddMedia = () => {
+  const handleAddMedia = async () => {
     console.log('📷 Add media triggered in ideation');
-    // Media picker functionality can be integrated here
+
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      alert('Sorry, we need camera roll permissions to upload images!');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 1,
+    });
+
+    if (!result.canceled) {
+      setSelectedImage(result.assets[0].uri);
+      console.log('✅ Image selected:', result.assets[0].uri);
+
+      // Add a message to chat about the image
+      setChatMessages(prev => [...prev, {
+        from: 'user',
+        text: '📷 Image uploaded'
+      }]);
+    }
   };
 
   const handleGenerateImage = () => {
@@ -68,7 +92,7 @@ export default function IdeationModal({ visible, onClose }: IdeationModalProps) 
               <View style={styles.header}>
                 <View style={styles.headerContent}>
                   <View style={styles.logoBox}>
-                    <Image 
+                    <Image
                       source={require('../../assets/images/photoshop2030logo.png')}
                       style={styles.psLogo}
                       resizeMode="contain"
@@ -86,7 +110,7 @@ export default function IdeationModal({ visible, onClose }: IdeationModalProps) 
 
               {/* Chat Area */}
               {chatMessages.length > 0 ? (
-                <ScrollView 
+                <ScrollView
                   style={styles.chatArea}
                   contentContainerStyle={styles.chatContent}
                 >
@@ -118,6 +142,23 @@ export default function IdeationModal({ visible, onClose }: IdeationModalProps) 
                     ideas for your creative projects.{'\n'}
                     Start typing your message below!
                   </Text>
+                </View>
+              )}
+
+              {/* Selected Image Preview */}
+              {selectedImage && (
+                <View style={styles.imagePreviewContainer}>
+                  <Image
+                    source={{ uri: selectedImage }}
+                    style={styles.previewImage}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity
+                    style={styles.removeImageButton}
+                    onPress={() => setSelectedImage(null)}
+                  >
+                    <MaterialIcons name="close" size={16} color="#ffffff" />
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -326,7 +367,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   generateButtonActive: {
-    backgroundColor: '#34a853',
+    backgroundColor: '#31A8FF',
+  },
+  imagePreviewContainer: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    position: 'relative',
+    alignSelf: 'flex-start',
+  },
+  previewImage: {
+    width: 120,
+    height: 120,
+    borderRadius: 12,
+    backgroundColor: '#2a2a2a',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    backgroundColor: '#e84545',
+    borderRadius: 12,
+    width: 24,
+    height: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
 

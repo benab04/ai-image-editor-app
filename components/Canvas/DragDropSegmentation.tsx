@@ -9,7 +9,7 @@ import {
   Text,
 } from 'react-native';
 import axios from 'axios';
-import { readAsStringAsync } from 'expo-file-system/legacy';
+import { convertImageToBase64 } from '../../utils/imageUtils';
 
 interface SegmentResponse {
   num_masks: number;
@@ -87,10 +87,7 @@ const toDataUri = (base64: string): string =>
   base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
 
 const uriToBase64 = async (uri: string): Promise<string> => {
-  if (uri.startsWith('data:')) {
-    return uri.split(',')[1];
-  }
-  return readAsStringAsync(uri, { encoding: 'base64' });
+  return convertImageToBase64(uri);
 };
 
 export default function DragDropSegmentation({

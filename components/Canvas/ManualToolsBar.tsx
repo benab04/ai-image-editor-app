@@ -1,11 +1,15 @@
 // ManualToolbar.tsx
-import React, { useState } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  useColorScheme
-} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
+import React, { useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useColorScheme,
+  View
+} from 'react-native';
 import CropModal from './Manual Editor Tools/CropModal';
 
 const tools = [
@@ -15,7 +19,6 @@ const tools = [
   { id: 'eraser', name: 'Eraser', icon: 'auto-fix-off' },
   { id: 'text', name: 'Text', icon: 'text-fields' },
   { id: 'blur', name: 'Blur', icon: 'blur-on' },
-  { id: 'clone', name: 'Clone', icon: 'content-copy' },
   { id: 'color', name: 'Color', icon: 'palette' },
 ];
 
@@ -72,7 +75,7 @@ export default function ManualToolbar({
       setCropVisible(true);
     }
 
-    const toolsWithOptions = ['brush', 'eraser', 'blur', 'text', 'clone'];
+    const toolsWithOptions = ['brush', 'eraser', 'blur', 'text'];
     setShowToolOptions(toolsWithOptions.includes(toolId));
 
     if (onToolSelect) {
@@ -266,23 +269,6 @@ export default function ManualToolbar({
                 thumbTintColor="#31a8ff"
               />
             </View>
-          </>
-        );
-
-      case 'clone':
-        return (
-          <>
-            <View style={styles.toolOptionsHeader}>
-              <Text style={[styles.toolOptionsTitle, isDarkMode && styles.textDark]}>
-                Clone Tool
-              </Text>
-              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
-                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
-              </TouchableOpacity>
-            </View>
-            <Text style={[styles.helpText, isDarkMode && styles.textDark]}>
-              Tap to set source point, then drag to clone
-            </Text>
           </>
         );
 

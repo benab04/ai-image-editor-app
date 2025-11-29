@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { StyleSheet, TouchableOpacity, Modal, View, Text, TouchableWithoutFeedback, Alert } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Sharing from 'expo-sharing';
+import { cacheDirectory, EncodingType, writeAsStringAsync } from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
+import React, { useState } from 'react';
+import { Alert, Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import { useEditor } from '../../contexts/EditorContext';
 
 interface ShareButtonProps {
@@ -24,7 +25,7 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
 
       // Check if sharing is available
       const isAvailable = await Sharing.isAvailableAsync();
-      
+
       if (!isAvailable) {
         Alert.alert('Error', 'Sharing is not available on this device');
         return;
@@ -46,18 +47,27 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
     }
 
     try {
-      // Request permission
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      
+      // Request permission - use writeOnly to avoid audio permission requirement
+      const { status } = await MediaLibrary.requestPermissionsAsync(false);
+
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'We need permission to save images to your gallery.');
         return;
       }
 
-      // Save to gallery - use the current image from context
-      const asset = await MediaLibrary.createAssetAsync(canvasImage);
+      // Convert base64 data URI to file URI
+      const fileUri = cacheDirectory + 'download-image.png';
+
+      // Extract base64 data (remove data:image/png;base64, prefix)
+      const base64Data = canvasImage.split(',')[1];
+
+      // Write to temporary file
+      await writeAsStringAsync(fileUri, base64Data, {
+        encoding: EncodingType.Base64,
+      });      // Save to gallery using file URI
+      const asset = await MediaLibrary.createAssetAsync(fileUri);
       await MediaLibrary.createAlbumAsync('Photos2030', asset, false);
-      
+
       setShowShareModal(false);
       Alert.alert('Success', 'Image saved to gallery!');
     } catch (error) {
@@ -73,7 +83,16 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
     }
 
     try {
-      await Sharing.shareAsync(canvasImage, {
+      // Convert base64 data URI to file URI
+      const fileUri = cacheDirectory + 'shared-image.png';
+
+      // Extract base64 data (remove data:image/png;base64, prefix)
+      const base64Data = canvasImage.split(',')[1];
+
+      // Write to temporary file
+      await writeAsStringAsync(fileUri, base64Data, {
+        encoding: EncodingType.Base64,
+      }); await Sharing.shareAsync(fileUri, {
         mimeType: 'image/png',
         dialogTitle: 'Share your image',
         UTI: 'public.png',
@@ -87,15 +106,15 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
 
   return (
     <>
-      <TouchableOpacity 
-        style={styles.iconButton} 
+      <TouchableOpacity
+        style={styles.iconButton}
         onPress={handleSharePress}
         disabled={!canvasImage} // Disable if no image
       >
-        <MaterialIcons 
-          name="share" 
-          size={24} 
-          color={canvasImage ? (isDarkMode ? '#ffffff' : '#000000') : '#666'} 
+        <MaterialIcons
+          name="share"
+          size={24}
+          color={canvasImage ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
         />
       </TouchableOpacity>
 
@@ -110,8 +129,8 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
             <TouchableWithoutFeedback>
               <View style={styles.modalContainer}>
                 <Text style={styles.modalTitle}>Share</Text>
-                
-                <TouchableOpacity 
+
+                <TouchableOpacity
                   style={styles.optionButton}
                   onPress={handleDownload}
                   activeOpacity={0.7}
@@ -125,7 +144,7 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
                   </View>
                 </TouchableOpacity>
 
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.optionButton}
                   onPress={handleShareToApps}
                   activeOpacity={0.7}
@@ -139,7 +158,7 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
                   </View>
                 </TouchableOpacity>
 
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.closeButton}
                   onPress={() => setShowShareModal(false)}
                 >

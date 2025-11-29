@@ -1,4 +1,4 @@
-import { readAsStringAsync } from 'expo-file-system/legacy';
+import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE_URL = 'https://vjsreekar--drag-drop-simple-fastapi-app.modal.run';
 
@@ -22,22 +22,7 @@ export interface ComposeResponse {
 
 export class ComposeService {
   static async toBase64(uri: string): Promise<string> {
-    try {
-      if (uri.startsWith('data:')) {
-        const parts = uri.split(',');
-        if (parts.length > 1) {
-          return parts[1];
-        }
-      }
-
-      const base64String = await readAsStringAsync(uri, {
-        encoding: 'base64'
-      });
-      return base64String;
-    } catch (error) {
-      console.error('Error reading file:', error);
-      throw new Error('Failed to read image file');
-    }
+    return convertImageToBase64(uri);
   }
 
   static async processCompose(

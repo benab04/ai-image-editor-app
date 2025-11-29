@@ -1,5 +1,5 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import * as FileSystem from 'expo-file-system';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -89,11 +89,11 @@ export default function SmartLassoOverlay({
             height: height,
           }
         }],
-        { format: SaveFormat.PNG }
+        { compress: 1, format: SaveFormat.PNG }
       );
 
       // Read the cropped image as base64
-      const base64Image = await FileSystem.readAsStringAsync(croppedImage.uri, {
+      const base64Image = await readAsStringAsync(croppedImage.uri, {
         encoding: 'base64',
       });
 

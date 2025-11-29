@@ -1,5 +1,6 @@
 import { CameraFlowProvider } from '@/contexts/CameraFlowContext';
 import { DragDropProvider } from '@/contexts/DragDropContext';
+import { FetchOriginalCoordinatesProvider } from '@/contexts/FetchOriginalCoordinatesContext';
 import { ImageProvider } from '@/contexts/ImageContext';
 import { ToolProvider } from '@/contexts/ToolContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -30,25 +31,27 @@ export default function RootLayout() {
                 <CameraFlowProvider>
                   <DoodleProvider>
                     <ImageProvider>
-                      <DragDropProvider>
-                        <ToolProvider>
-                          <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-                            <Stack
-                              screenOptions={{
-                                animation: 'slide_from_right',
-                                animationDuration: 200,
-                                contentStyle: { backgroundColor: '#000000' },
-                              }}
-                            >
-                              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                              <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
-                              <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
-                              <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-                            </Stack>
-                            <StatusBar style="light" backgroundColor="#000000" />
-                          </ThemeProvider>
-                        </ToolProvider>
-                      </DragDropProvider>
+                      <FetchOriginalCoordinatesProvider>
+                        <DragDropProvider>
+                          <ToolProvider>
+                            <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+                              <Stack
+                                screenOptions={{
+                                  animation: 'slide_from_right',
+                                  animationDuration: 200,
+                                  contentStyle: { backgroundColor: '#000000' },
+                                }}
+                              >
+                                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                                <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
+                                <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
+                                <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+                              </Stack>
+                              <StatusBar style="light" backgroundColor="#000000" />
+                            </ThemeProvider>
+                          </ToolProvider>
+                        </DragDropProvider>
+                      </FetchOriginalCoordinatesProvider>
                     </ImageProvider>
                   </DoodleProvider>
                 </CameraFlowProvider>

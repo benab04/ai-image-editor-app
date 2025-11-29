@@ -11,7 +11,6 @@ interface ManualDoodleCanvasProps {
   isEraser: boolean;
   color: string;
   brushSize?: number;
-  opacity?: number;
 }
 
 export default function ManualDoodleCanvas({
@@ -22,7 +21,6 @@ export default function ManualDoodleCanvas({
   isEraser,
   color,
   brushSize = 25,
-  opacity = 100,
 }: ManualDoodleCanvasProps) {
   const {
     addDoodle,
@@ -62,7 +60,7 @@ export default function ManualDoodleCanvas({
           isEraser={isEraser}
           enabled={isDrawingEnabled}
           strokeWidth={brushSize}
-          strokeOpacity={opacity / 100}
+          strokeOpacity={1}
           onPathsChange={handlePathsChange}
           existingPaths={currentPaths}
           onDrawingComplete={handleDrawingComplete}

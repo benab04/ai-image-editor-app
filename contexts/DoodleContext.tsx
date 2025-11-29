@@ -35,13 +35,24 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
 
   const addDoodle = (paths: PathData[]) => {
     console.log('💾 Adding doodle to history. Paths:', paths.length, 'Current index:', currentDoodleIndex);
+    
     const newDoodle: DoodleHistoryItem = {
       paths: [...paths],
       timestamp: Date.now()
     };
     
     // Remove any future history when adding new doodle
-    const newHistory = doodleHistory.slice(0, currentDoodleIndex + 1);
+    let newHistory = doodleHistory.slice(0, currentDoodleIndex + 1);
+    
+    // If this is the very first doodle, add an empty initial state
+    if (newHistory.length === 0) {
+      console.log('💾 Adding initial empty state to history');
+      newHistory.push({
+        paths: [],
+        timestamp: Date.now()
+      });
+    }
+    
     newHistory.push(newDoodle);
     console.log('💾 New history length:', newHistory.length);
     
@@ -51,14 +62,14 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
 
   const undoDoodle = (): PathData[] | null => {
     console.log('🔙 Undo - Current index:', currentDoodleIndex, 'History length:', doodleHistory.length);
-    if (currentDoodleIndex <= 0 || doodleHistory.length === 0) {
-      console.log('🔙 Cannot undo - at first doodle or no history');
+    if (currentDoodleIndex < 1 || doodleHistory.length === 0) {
+      console.log('🔙 Cannot undo - no history or already at initial state');
       return null;
     }
     
     const newIndex = currentDoodleIndex - 1;
     setCurrentDoodleIndex(newIndex);
-    console.log('🔙 New index:', newIndex);
+    console.log('🔙 New index:', newIndex, 'Paths:', doodleHistory[newIndex].paths.length);
     return doodleHistory[newIndex].paths;
   };
 
@@ -95,7 +106,7 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
     return [];
   };
 
-  const canUndoDoodle = currentDoodleIndex > 0;
+  const canUndoDoodle = currentDoodleIndex >= 1;
   const canRedoDoodle = currentDoodleIndex < doodleHistory.length - 1;
 
   console.log('📊 Doodle state - Index:', currentDoodleIndex, 'History:', doodleHistory.length, 'CanUndo:', canUndoDoodle, 'CanRedo:', canRedoDoodle);

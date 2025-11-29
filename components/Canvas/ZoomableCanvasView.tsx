@@ -9,6 +9,7 @@ interface ZoomableCanvasViewProps {
   height: number;
   onZoomChange?: (zoom: number) => void;
   isDrawingEnabled?: boolean;
+  hideZoomIndicator?: boolean;
 }
 
 /**
@@ -27,7 +28,8 @@ export default function ZoomableCanvasView({
   width,
   height,
   onZoomChange,
-  isDrawingEnabled = false
+  isDrawingEnabled = false,
+  hideZoomIndicator = false
 }: ZoomableCanvasViewProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
 
@@ -153,9 +155,11 @@ export default function ZoomableCanvasView({
       </GestureDetector>
 
       {/* Zoom indicator - positioned bottom-left, matching AI mode */}
-      <View style={styles.zoomIndicator}>
-        <Text style={styles.zoomText}>{zoomLevel}%</Text>
-      </View>
+      {!hideZoomIndicator && (
+        <View style={styles.zoomIndicator}>
+          <Text style={styles.zoomText}>{zoomLevel}%</Text>
+        </View>
+      )}
     </View>
   );
 }

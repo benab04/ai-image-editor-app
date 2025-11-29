@@ -26,6 +26,7 @@ import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
+import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
 import { useImage } from '../../contexts/ImageContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
@@ -47,6 +48,7 @@ import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
+import SketchColorModal from './SketchColorModal';
 import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
@@ -96,6 +98,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { cameraImage, setCameraImage } = useCameraFlow();
+  const { setOriginalDimensions, setRenderedDimensions } = useFetchOriginalCoordinates();
   const { clear } = useLocalSearchParams<{ clear?: string }>();
   const { sharedImage, setSharedImage } = useImage();
 
@@ -149,11 +152,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const [isTextToolActive, setIsTextToolActive] = useState(false);
+  const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
 
   const [showIdeationModal, setShowIdeationModal] = useState(false);
   const [showControlAIModal, setShowControlAIModal] = useState(false);
   const [showAIStudioModal, setShowAIStudioModal] = useState(false);
   const [showSelectOverlay, setShowSelectOverlay] = useState(false);
+  const [showSketchColorModal, setShowSketchColorModal] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
 
@@ -201,6 +206,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setShowAISidebar(false);
   };
 
+  const handleSketchColorSelect = (color: string) => {
+    console.log('Sketch color selected:', color);
+    setDrawingColor(color);
+    setSelectedTool('sketch_to_image');
+    setIsTextToolActive(false);
+
+    const existingPaths = getCurrentPaths();
+    console.log('Loading existing paths for sketch_to_image:', existingPaths.length);
+    setCurrentDrawingPaths(existingPaths);
+  };
 
   const handleTextsChange = (texts: TextElement[]) => {
     console.log('📝 Text elements updated:', texts.length);
@@ -475,13 +490,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setSelectedTool(toolId);
     setIsPosterMode(false); // Disable poster mode when other tools are selected
 
-    // Handle sketch_to_image tool
+    // Handle sketch_to_image tool - Show color selection modal
     if (toolId === 'sketch_to_image') {
-      setDrawingColor('#000000');
-      setIsTextToolActive(false);
-      const existingPaths = getCurrentPaths();
-      console.log('Loading existing paths for sketch_to_image:', existingPaths.length);
-      setCurrentDrawingPaths(existingPaths);
+      console.log('Opening sketch color selection modal');
+      setShowSketchColorModal(true);
+      setShowAISidebar(false);
+      return; // Don't set drawing color yet, wait for modal selection
     }
     // Handle draw or erase tools
     else if (toolId === 'draw' || toolId === 'erase') {
@@ -1181,6 +1195,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setActualWidth(w);
         setActualHeight(h);
         console.log('📐 Actual image size:', w, h);
+
+        // Set original dimensions in context
+        setOriginalDimensions(w, h);
       },
       error => {
         console.warn('Failed to get image size', error);
@@ -1214,57 +1231,59 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       <StatusBar style="light" />
 
       {/* Top Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => setShowLeaveModal(true)}>
-          <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
-        </TouchableOpacity>
-
-        <View style={styles.topBarActions}>
-          <ModeToggleSlider
-            currentMode="ai"
-            onModeChange={(mode) => {
-              if (mode === 'manual') {
-                switchToManualMode();
-              }
-            }}
-            disabled={loading}
-          />
-
-          <TouchableOpacity
-            style={[styles.iconButton, !canUndo && styles.iconButtonDisabled]}
-            onPress={handleUndo}
-            disabled={!canUndo || loading}
-          >
-            <MaterialIcons name="undo" size={22} color={canUndo && !loading ? '#ffffff' : '#666'} />
+      {!isTextEditorOpen && (
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.iconButton} onPress={() => setShowLeaveModal(true)}>
+            <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.iconButton, !canRedo && styles.iconButtonDisabled]}
-            onPress={handleRedo}
-            disabled={!canRedo || loading}
-          >
-            <MaterialIcons name="redo" size={22} color={canRedo && !loading ? '#ffffff' : '#666'} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.iconButton,
-              showComparisonSlider && styles.iconButtonActive,
-              !canShowSlider && styles.iconButtonDisabled
-            ]}
-            onPress={toggleComparisonSlider}
-            disabled={!canShowSlider || loading}
-          >
-            <MaterialIcons
-              name="compare"
-              size={22}
-              color={showComparisonSlider ? '#31a8ff' : (canShowSlider && !loading ? '#ffffff' : '#666')}
+          <View style={styles.topBarActions}>
+            <ModeToggleSlider
+              currentMode="ai"
+              onModeChange={(mode) => {
+                if (mode === 'manual') {
+                  switchToManualMode();
+                }
+              }}
+              disabled={loading}
             />
-          </TouchableOpacity>
 
-          <ShareButton canvasRef={canvasRef} isDarkMode={true} />
+            <TouchableOpacity
+              style={[styles.iconButton, !canUndo && styles.iconButtonDisabled]}
+              onPress={handleUndo}
+              disabled={!canUndo || loading}
+            >
+              <MaterialIcons name="undo" size={22} color={canUndo && !loading ? '#ffffff' : '#666'} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.iconButton, !canRedo && styles.iconButtonDisabled]}
+              onPress={handleRedo}
+              disabled={!canRedo || loading}
+            >
+              <MaterialIcons name="redo" size={22} color={canRedo && !loading ? '#ffffff' : '#666'} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.iconButton,
+                showComparisonSlider && styles.iconButtonActive,
+                !canShowSlider && styles.iconButtonDisabled
+              ]}
+              onPress={toggleComparisonSlider}
+              disabled={!canShowSlider || loading}
+            >
+              <MaterialIcons
+                name="compare"
+                size={22}
+                color={showComparisonSlider ? '#31a8ff' : (canShowSlider && !loading ? '#ffffff' : '#666')}
+              />
+            </TouchableOpacity>
+
+            <ShareButton canvasRef={canvasRef} isDarkMode={true} />
+          </View>
         </View>
-      </View>
+      )}
 
       <View style={styles.canvasContainer}>
         {shownImage ? (
@@ -1406,23 +1425,26 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       canvasHeight={canvasDimensions.height}
                       onTextsChange={handleTextsChange}
                       existingTexts={textElements}
+                      onTextEditorStateChange={setIsTextEditorOpen}
                     />
                   )}
                 </ViewShot>
 
                 {/* Zoom indicator for drawing mode */}
-                <View style={{
-                  position: 'absolute',
-                  bottom: 10,
-                  left: 20,
-                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 16,
-                  zIndex: 100,
-                }}>
-                  <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
-                </View>
+                {!isTextEditorOpen && (
+                  <View style={{
+                    position: 'absolute',
+                    bottom: 10,
+                    left: 20,
+                    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 16,
+                    zIndex: 100,
+                  }}>
+                    <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
+                  </View>
+                )}
               </View>
             ) : (
               // PATH 2: Zoom/Drag-drop mode - WITH GestureCoordinator
@@ -1508,7 +1530,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
 
         {/* Layer controls */}
-        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && (
+        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && (
           <View style={styles.floatingLayerControls}>
             <TouchableOpacity
               style={styles.addLayerFloatingButton}
@@ -1557,6 +1579,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             >
               <MaterialIcons name="content-copy" size={24} color="#ffffff" />
             </TouchableOpacity>
+
 
             <TouchableOpacity
               style={styles.bottomActionButton}
@@ -1971,6 +1994,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           imageUri={shownImage}
         />
       )}
+
+      {/* Sketch Color Selection Modal */}
+      <SketchColorModal
+        visible={showSketchColorModal}
+        onClose={() => setShowSketchColorModal(false)}
+        onColorSelect={handleSketchColorSelect}
+      />
 
       <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
         <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>

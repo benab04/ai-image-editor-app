@@ -1,24 +1,19 @@
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Image,
-  StyleSheet,
-  PanResponder,
-  Animated,
-  ActivityIndicator,
-  Text,
-  PanResponderGestureState,
-} from 'react-native';
 import axios from 'axios';
-import { readAsStringAsync } from 'expo-file-system/legacy';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Image,
+  PanResponder,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native';
+import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
+import { convertImageToBase64 } from '../../utils/imageUtils';
 
 interface SegmentResponse {
-  num_masks: number;
-  mask_shape: number[];
-  image_shape: number[];
-  masks_base64: string[];
-  overlays_base64: string[];
-  message: string;
+  image_base64: string;
 }
 
 interface ComposeResponse {
@@ -37,62 +32,15 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-const SEGMENT_API = 'https://keshavsharan1234--sam3-fastapi-fastapi-app.modal.run/segment';
-const COMPOSE_API = 'https://vjsreekar--drag-drop-simple-fastapi-app.modal.run/compose';
+const SEGMENT_API = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run/api/segment';
+const COMPOSE_API = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run/api/dnd/relocate';
 const LONG_PRESS_DURATION = 2500; // 2.5 seconds
-
-const toActualCoords = (
-  tapX: number,
-  tapY: number,
-  canvasWidth: number,
-  canvasHeight: number,
-  imageWidth: number,
-  imageHeight: number
-) => {
-  const imageAspect = imageWidth / imageHeight;
-  const canvasAspect = canvasWidth / canvasHeight;
-
-  let drawnWidth: number;
-  let drawnHeight: number;
-  let offsetX = 0;
-  let offsetY = 0;
-
-  if (imageAspect > canvasAspect) {
-    drawnWidth = canvasWidth;
-    drawnHeight = canvasWidth / imageAspect;
-    offsetY = (canvasHeight - drawnHeight) / 2;
-  } else {
-    drawnHeight = canvasHeight;
-    drawnWidth = canvasHeight * imageAspect;
-    offsetX = (canvasWidth - drawnWidth) / 2;
-  }
-
-  if (
-    tapX < offsetX ||
-    tapX > offsetX + drawnWidth ||
-    tapY < offsetY ||
-    tapY > offsetY + drawnHeight
-  ) {
-    return null;
-  }
-
-  const relX = (tapX - offsetX) / drawnWidth;
-  const relY = (tapY - offsetY) / drawnHeight;
-
-  return {
-    x: Math.round(relX * imageWidth),
-    y: Math.round(relY * imageHeight),
-  };
-};
 
 const toDataUri = (base64: string): string =>
   base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
 
 const uriToBase64 = async (uri: string): Promise<string> => {
-  if (uri.startsWith('data:')) {
-    return uri.split(',')[1];
-  }
-  return readAsStringAsync(uri, { encoding: 'base64' });
+  return convertImageToBase64(uri);
 };
 
 export default function GestureCoordinator({
@@ -105,6 +53,9 @@ export default function GestureCoordinator({
   children,
   enabled,
 }: GestureCoordinatorProps) {
+  // Get coordinate conversion from context
+  const { convertToOriginalCoordinates, setRenderedDimensions } = useFetchOriginalCoordinates();
+
   // Zoom states
   const [zoomLevel, setZoomLevel] = useState(100);
   const scale = useRef(new Animated.Value(1)).current;
@@ -115,7 +66,6 @@ export default function GestureCoordinator({
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [showHint, setShowHint] = useState(true);
 
   // Gesture tracking refs
   const initialTouchCount = useRef(0);
@@ -143,38 +93,42 @@ export default function GestureCoordinator({
 
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
     try {
-      console.log('🎯 Segmenting at:', tapX, tapY);
+      console.log("🎯 Segmentation starting")
+      console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
 
-      const actual = toActualCoords(tapX, tapY, canvasWidth, canvasHeight, imageWidth, imageHeight);
-      if (!actual) {
-        console.log('❌ Tap outside image bounds');
+      const originalCoords = convertToOriginalCoordinates(tapX, tapY);
+
+      if (!originalCoords) {
+        console.log('❌ Cannot calculate coordinates - ratios not ready yet');
         return null;
       }
 
+      console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
+
       const image_base64 = await uriToBase64(imageUri);
-      console.log("segmentation starting")
+
+      const segmentPayload = {
+        image_base64,
+        points: [[originalCoords.x, originalCoords.y]],
+      };
+
+      console.log('📤 Segment API payload - points:', segmentPayload.points);
 
       const response = await axios.post<SegmentResponse>(
         SEGMENT_API,
-        {
-          image_base64,
-          points: [[actual.x, actual.y]],
-          labels: [1],
-        },
+        segmentPayload,
         { headers: { 'Content-Type': 'application/json' } }
       );
 
       const data = response.data;
-      if (!data.masks_base64 || data.masks_base64.length === 0) {
-        console.log('❌ No masks returned');
+      if (!data.image_base64) {
+        console.log('❌ No image returned');
         return null;
       }
 
-      const idx = Math.floor(data.masks_base64.length / 2);
-      const maskBase64 = data.masks_base64[idx];
       console.log('✅ Object segmented successfully');
 
-      return toDataUri(maskBase64);
+      return toDataUri(data.image_base64);
     } catch (error: any) {
       console.error('❌ Segmentation error:', error.message);
       return null;
@@ -182,29 +136,38 @@ export default function GestureCoordinator({
   };
 
   const composeObject = async (
-    sourceX: number,
-    sourceY: number,
-    targetX: number,
-    targetY: number
+    sourceScreenX: number,
+    sourceScreenY: number,
+    targetScreenX: number,
+    targetScreenY: number
   ) => {
     try {
-      console.log('🔄 Composing...');
+      const sourceOriginal = convertToOriginalCoordinates(sourceScreenX, sourceScreenY);
+      const targetOriginal = convertToOriginalCoordinates(targetScreenX, targetScreenY);
+
+      if (!sourceOriginal || !targetOriginal) {
+        console.log('❌ Cannot calculate coordinates - ratios not ready yet');
+        onComposeComplete(imageUri);
+        return;
+      }
+
+      console.log('🔄 Composing from screen (x, y):', sourceScreenX, sourceScreenY, 'to screen (x, y):', targetScreenX, targetScreenY);
+      console.log('🔄 Composing from image (x, y):', sourceOriginal.x, sourceOriginal.y, 'to image (x, y):', targetOriginal.x, targetOriginal.y);
       setComposing(true);
 
       const image_base64 = await uriToBase64(imageUri);
 
+      const composePayload = {
+        image_base64,
+        old_coordinates: [sourceOriginal.x, sourceOriginal.y],
+        new_coordinates: [targetOriginal.x, targetOriginal.y],
+      };
+
+      console.log('📤 Compose API payload - old_coordinates:', composePayload.old_coordinates, 'new_coordinates:', composePayload.new_coordinates);
+
       const response = await axios.post<ComposeResponse>(
         COMPOSE_API,
-        {
-          image_base64,
-          source_x: sourceX,
-          source_y: sourceY,
-          target_x: targetX,
-          target_y: targetY,
-          task: 'harmonization',
-          sample_steps: 50,
-          guidance_scale: 5,
-        },
+        composePayload,
         { headers: { 'Content-Type': 'application/json' } }
       );
 
@@ -264,10 +227,16 @@ export default function GestureCoordinator({
         } else if (touchCount === 1) {
           // ONE FINGER - Potential drag-drop mode
           const { locationX, locationY } = evt.nativeEvent;
-          console.log('👆 Single finger touch at:', locationX, locationY);
+
+          console.log('👆 Single finger touch at (x, y):', locationX, locationY);
+
+          // Show converted coordinates immediately
+          const convertedCoords = convertToOriginalCoordinates(locationX, locationY);
+          if (convertedCoords) {
+            console.log('📍 Converted image coordinates (x, y):', convertedCoords.x, convertedCoords.y);
+          }
 
           initialTouch.current = { x: locationX, y: locationY };
-          setShowHint(false);
 
           // Start long-press timer (2.5 seconds)
           console.log('⏱️ Starting 2.5s timer...');
@@ -299,7 +268,6 @@ export default function GestureCoordinator({
             } else {
               console.log('❌ Segmentation failed');
               initialTouch.current = null;
-              setShowHint(true);
             }
           }, LONG_PRESS_DURATION) as unknown as number;
         }
@@ -410,40 +378,15 @@ export default function GestureCoordinator({
 
             const { locationX, locationY } = evt.nativeEvent;
 
-            const actualSource = toActualCoords(
+            await composeObject(
               capturedSource.x,
               capturedSource.y,
-              canvasWidth,
-              canvasHeight,
-              imageWidth,
-              imageHeight
-            );
-
-            const actualTarget = toActualCoords(
               locationX,
-              locationY,
-              canvasWidth,
-              canvasHeight,
-              imageWidth,
-              imageHeight
+              locationY
             );
-
-            if (actualSource && actualTarget) {
-              await composeObject(
-                actualSource.x,
-                actualSource.y,
-                actualTarget.x,
-                actualTarget.y
-              );
-            } else {
-              onComposeComplete(imageUri);
-            }
-
-            setShowHint(true);
           } else {
             console.log('⚠️ Touch released before long-press completed');
             initialTouch.current = null;
-            setShowHint(true);
           }
         }
 
@@ -467,7 +410,6 @@ export default function GestureCoordinator({
         setSegmentedObject(null);
         dragPosition.setValue({ x: 0, y: 0 });
         initialTouch.current = null;
-        setShowHint(true);
         currentTouchCount.current = 0;
         initialTouchCount.current = 0;
       },
@@ -483,7 +425,13 @@ export default function GestureCoordinator({
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setRenderedDimensions(width, height);
+      }}
+    >
       <Animated.View
         style={[
           styles.zoomContainer,

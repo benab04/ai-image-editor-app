@@ -27,7 +27,10 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
 
     const takePhoto = async () => {
         if (cameraRef.current) {
-            const photo = await cameraRef.current.takePictureAsync();
+            const photo = await cameraRef.current.takePictureAsync({
+                quality: 1,
+                skipProcessing: false,
+            });
             setPhotoUri(photo.uri);
         }
     };

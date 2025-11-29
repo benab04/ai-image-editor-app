@@ -1,33 +1,35 @@
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  useColorScheme,
-  Dimensions,
-  Modal,
-  TouchableWithoutFeedback,
-  Image,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
-import ViewShot from 'react-native-view-shot';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { useEditor } from '../contexts/EditorContext';
-import { useCanvas } from '../contexts/CanvasContext';
-import { useCameraFlow } from '../contexts/CameraFlowContext';
-import { useDoodle } from '../contexts/DoodleContext';
-import ShareButton from '../components/Canvas/ShareButton';
-import ZoomableCanvasView from '../components/Canvas/ZoomableCanvasView'; // UPDATED IMPORT
-import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualDoodleCanvas';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Dimensions,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  useColorScheme,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ViewShot from 'react-native-view-shot';
+import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from '../components/Canvas/ColorAdjustmentPanel';
+import FilteredImage from '../components/Canvas/FilteredImage';
 import CropModal from '../components/Canvas/Manual Editor Tools/CropModal';
+import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualDoodleCanvas';
 import ManualTextOverlay, { TextElement } from '../components/Canvas/Manual Editor Tools/ManualTextOverlay';
 import ModeToggleSlider from '../components/Canvas/ModeToggleSlider';
+import ShareButton from '../components/Canvas/ShareButton';
+import ZoomableCanvasView from '../components/Canvas/ZoomableCanvasView'; // UPDATED IMPORT
+import { useCameraFlow } from '../contexts/CameraFlowContext';
+import { useCanvas } from '../contexts/CanvasContext';
+import { useDoodle } from '../contexts/DoodleContext';
+import { useEditor } from '../contexts/EditorContext';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -38,7 +40,6 @@ const tools = [
   { id: 'eraser', name: 'Eraser', icon: 'auto-fix-off' },
   { id: 'text', name: 'Text', icon: 'text-fields' },
   { id: 'blur', name: 'Blur', icon: 'blur-on' },
-  { id: 'clone', name: 'Clone', icon: 'content-copy' },
   { id: 'color', name: 'Color', icon: 'palette' },
 ];
 
@@ -66,14 +67,14 @@ export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const router = useRouter();
-  const { 
-    canvasImage, 
-    referenceImage, 
-    setEditorMode, 
-    undo, 
-    canUndo, 
-    clearAllState, 
-    setCanvasImage, 
+  const {
+    canvasImage,
+    referenceImage,
+    setEditorMode,
+    undo,
+    canUndo,
+    clearAllState,
+    setCanvasImage,
     addToHistory,
     textElements,
     setTextElements
@@ -83,15 +84,18 @@ export default function ManualEditorScreen() {
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
   const [showToolOptions, setShowToolOptions] = useState(false);
   const [toolSize, setToolSize] = useState(25);
-  const [toolOpacity, setToolOpacity] = useState(100);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [currentImageUri, setCurrentImageUri] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('#000000');
   const [showCropModal, setShowCropModal] = useState(false);
+  const [showColorAdjustment, setShowColorAdjustment] = useState(false);
+  const [colorAdjustments, setColorAdjustments] = useState<ColorAdjustments>({ ...defaultAdjustments });
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const isDrawingEnabled = selectedTool === 'brush' || selectedTool === 'eraser';
   const isEraser = selectedTool === 'eraser';
   const isTextToolActive = selectedTool === 'text';
+  const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
 
   const canvasRef = useRef<any>(null);
 
@@ -148,6 +152,13 @@ export default function ManualEditorScreen() {
       return;
     }
 
+    // Open color adjustment panel
+    if (toolId === 'color') {
+      console.log('🎨 Color adjustment tool activated');
+      setShowColorAdjustment(true);
+      return;
+    }
+
     setSelectedTool(toolId);
     if (toolId === 'brush' || toolId === 'eraser' || toolId === 'blur') {
       setShowToolOptions(true);
@@ -159,6 +170,40 @@ export default function ManualEditorScreen() {
   const handleTextsChange = (texts: TextElement[]) => {
     console.log('📝 Text elements updated:', texts.length);
     setTextElements(texts);
+  };
+
+  // Handle color adjustment preview
+  const handleColorPreview = (adjustments: ColorAdjustments) => {
+    setColorAdjustments(adjustments);
+    // Preview is handled by the overlay filter in the image display
+  };
+
+  // Handle color adjustment application
+  const handleColorAdjustmentApply = async (adjustments: ColorAdjustments) => {
+    if (!currentImageUri) return;
+
+    try {
+      console.log('🎨 Applying color adjustments:', adjustments);
+
+      // For now, we'll capture the canvas with the filter overlay applied
+      // This is a workaround since full pixel manipulation requires native/webview
+      if (canvasRef.current) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        const uri = await canvasRef.current.capture();
+        console.log('✅ Captured adjusted image:', uri.substring(0, 50));
+
+        setCurrentImageUri(uri);
+        setCanvasImage(uri);
+        addToHistory(uri);
+        setCapturedCompositeImage(uri);
+      }
+
+      setShowColorAdjustment(false);
+      setColorAdjustments({ ...defaultAdjustments });
+    } catch (error) {
+      console.error('❌ Error applying color adjustments:', error);
+      setShowColorAdjustment(false);
+    }
   };
 
   // Handle crop application
@@ -211,18 +256,18 @@ export default function ManualEditorScreen() {
     console.log('🔄 Switching to AI mode');
 
     const currentPaths = getCurrentPaths();
-    
+
     // If there are drawings or text, capture the composite
     if ((currentPaths.length > 0 || textElements.length > 0) && canvasRef.current) {
       try {
         console.log('📸 Capturing canvas with drawings/text before switching');
-        
+
         // Wait a bit for render to complete
         await new Promise(resolve => setTimeout(resolve, 100));
-        
+
         const uri = await canvasRef.current.capture();
         console.log('✅ Captured composite:', uri.substring(0, 50));
-        
+
         setCapturedCompositeImage(uri);
         setCanvasImage(uri);
         addToHistory(uri);
@@ -287,46 +332,48 @@ export default function ManualEditorScreen() {
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
 
       {/* Top Navigation Bar */}
-      <View style={[styles.topBar, isDarkMode ? styles.topBarDark : styles.topBarLight]}>
-        <TouchableOpacity
-          style={styles.iconButton}
-          onPress={() => setShowLeaveModal(true)}
-        >
-          <MaterialIcons name="arrow-back" size={22} color={isDarkMode ? '#ffffff' : '#000000'} />
-        </TouchableOpacity>
-
-        <View style={styles.topBarActions}>
-          <ModeToggleSlider
-            currentMode="manual"
-            onModeChange={(mode) => {
-              if (mode === 'ai') {
-                switchToAI();
-              }
-            }}
-          />
-
+      {!isTextEditorOpen && (
+        <View style={[styles.topBar, isDarkMode ? styles.topBarDark : styles.topBarLight]}>
           <TouchableOpacity
             style={styles.iconButton}
-            onPress={undo}
-            disabled={!canUndo}
+            onPress={() => setShowLeaveModal(true)}
           >
-            <MaterialIcons
-              name="undo"
-              size={18}
-              color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
+            <MaterialIcons name="arrow-back" size={22} color={isDarkMode ? '#ffffff' : '#000000'} />
+          </TouchableOpacity>
+
+          <View style={styles.topBarActions}>
+            <ModeToggleSlider
+              currentMode="manual"
+              onModeChange={(mode) => {
+                if (mode === 'ai') {
+                  switchToAI();
+                }
+              }}
             />
-          </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.iconButton}
-            onPress={() => console.log('Redo')}
-          >
-            <MaterialIcons name="redo" size={18} color={isDarkMode ? '#ffffff' : '#000000'} />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={undo}
+              disabled={!canUndo}
+            >
+              <MaterialIcons
+                name="undo"
+                size={18}
+                color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
+              />
+            </TouchableOpacity>
 
-          <ShareButton canvasRef={canvasRef} isDarkMode={isDarkMode} />
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={() => console.log('Redo')}
+            >
+              <MaterialIcons name="redo" size={18} color={isDarkMode ? '#ffffff' : '#000000'} />
+            </TouchableOpacity>
+
+            <ShareButton canvasRef={canvasRef} isDarkMode={isDarkMode} />
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Canvas Area - UPDATED WITH ZOOMABLE CANVAS VIEW */}
       <View style={styles.canvasContainer}>
@@ -336,30 +383,42 @@ export default function ManualEditorScreen() {
             width={canvasDimensions.width}
             height={canvasDimensions.height}
             isDrawingEnabled={true}
+            hideZoomIndicator={isTextEditorOpen}
           >
             <ViewShot
               ref={canvasRef}
               options={{ format: 'png', quality: 1 }}
-              style={{ 
-                width: canvasDimensions.width, 
+              style={{
+                width: canvasDimensions.width,
                 height: canvasDimensions.height,
               }}
             >
               {/* Base image */}
               {hasImage ? (
-                <Image
-                  source={{ uri: imageUri }}
-                  style={{
-                    width: canvasDimensions.width,
-                    height: canvasDimensions.height,
-                    borderRadius: 8,
-                  }}
-                  resizeMode="contain"
-                />
+                showColorAdjustment ? (
+                  <FilteredImage
+                    uri={imageUri}
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                    adjustments={colorAdjustments}
+                    resizeMode="contain"
+                    style={{ borderRadius: 8 }}
+                  />
+                ) : (
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={{
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height,
+                      borderRadius: 8,
+                    }}
+                    resizeMode="contain"
+                  />
+                )
               ) : (
-                <View style={[styles.emptyCanvas, { 
-                  width: canvasDimensions.width, 
-                  height: canvasDimensions.height 
+                <View style={[styles.emptyCanvas, {
+                  width: canvasDimensions.width,
+                  height: canvasDimensions.height
                 }]}>
                   <Text style={styles.emptyText}>No image loaded</Text>
                 </View>
@@ -376,7 +435,6 @@ export default function ManualEditorScreen() {
                     isEraser={isEraser}
                     color={selectedColor}
                     brushSize={toolSize}
-                    opacity={toolOpacity}
                   />
                 </View>
               )}
@@ -389,6 +447,7 @@ export default function ManualEditorScreen() {
                   canvasHeight={canvasDimensions.height}
                   onTextsChange={handleTextsChange}
                   existingTexts={textElements}
+                  onTextEditorStateChange={setIsTextEditorOpen}
                 />
               )}
             </ViewShot>
@@ -399,29 +458,41 @@ export default function ManualEditorScreen() {
             width={canvasDimensions.width}
             height={canvasDimensions.height}
             isDrawingEnabled={false}
+            hideZoomIndicator={isTextEditorOpen}
           >
             <ViewShot
               ref={canvasRef}
               options={{ format: 'png', quality: 1 }}
-              style={{ 
-                width: canvasDimensions.width, 
+              style={{
+                width: canvasDimensions.width,
                 height: canvasDimensions.height,
               }}
             >
               {hasImage ? (
-                <Image
-                  source={{ uri: imageUri }}
-                  style={{
-                    width: canvasDimensions.width,
-                    height: canvasDimensions.height,
-                    borderRadius: 8,
-                  }}
-                  resizeMode="contain"
-                />
+                showColorAdjustment ? (
+                  <FilteredImage
+                    uri={imageUri}
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                    adjustments={colorAdjustments}
+                    resizeMode="contain"
+                    style={{ borderRadius: 8 }}
+                  />
+                ) : (
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={{
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height,
+                      borderRadius: 8,
+                    }}
+                    resizeMode="contain"
+                  />
+                )
               ) : (
-                <View style={[styles.emptyCanvas, { 
-                  width: canvasDimensions.width, 
-                  height: canvasDimensions.height 
+                <View style={[styles.emptyCanvas, {
+                  width: canvasDimensions.width,
+                  height: canvasDimensions.height
                 }]}>
                   <Text style={styles.emptyText}>No image loaded</Text>
                 </View>
@@ -432,165 +503,145 @@ export default function ManualEditorScreen() {
       </View>
 
       {/* Manual Tools Bottom Section */}
-      <View style={[styles.toolsSection, isDarkMode ? styles.toolsSectionDark : styles.toolsSectionLight]}>
-        {/* Tool Options Panel */}
-        {showToolOptions && (
-          <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
-            <View style={styles.toolOptionsHeader}>
-              <Text style={[styles.toolOptionsTitle, isDarkMode ? styles.textDark : styles.textLight]}>
-                Options
-              </Text>
-              <TouchableOpacity onPress={() => setShowToolOptions(false)}>
-                <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Color Picker - Only show for brush */}
-            {selectedTool === 'brush' && (
-              <View style={styles.colorPickerContainer}>
-                <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
-                  Color
+      {!isTextEditorOpen && (
+        <View style={[styles.toolsSection, isDarkMode ? styles.toolsSectionDark : styles.toolsSectionLight]}>
+          {/* Tool Options Panel */}
+          {showToolOptions && (
+            <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
+              <View style={styles.toolOptionsHeader}>
+                <Text style={[styles.toolOptionsTitle, isDarkMode ? styles.textDark : styles.textLight]}>
+                  Options
                 </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.colorScrollView}
-                  contentContainerStyle={styles.colorScrollContent}
-                >
-                  {colorPalette.map((color, index) => (
-                    <TouchableOpacity
-                      key={index}
-                      style={[
-                        styles.colorOption,
-                        { backgroundColor: color },
-                        selectedColor === color && styles.colorOptionSelected,
-                        color === '#FFFFFF' && styles.colorOptionWhite,
-                      ]}
-                      onPress={() => setSelectedColor(color)}
-                    >
-                      {selectedColor === color && (
-                        <MaterialIcons
-                          name="check"
-                          size={20}
-                          color={color === '#FFFFFF' || color === '#FFFF00' ? '#000000' : '#FFFFFF'}
-                        />
-                      )}
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
+                <TouchableOpacity onPress={() => setShowToolOptions(false)}>
+                  <MaterialIcons name="close" size={20} color={isDarkMode ? '#ffffff' : '#000000'} />
+                </TouchableOpacity>
               </View>
-            )}
 
-            <View style={styles.sliderContainer}>
-              <View style={styles.sliderHeader}>
-                <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
-                  Size
-                </Text>
-                <Text style={[styles.sliderValue, isDarkMode ? styles.textDark : styles.textLight]}>
-                  {toolSize}px
-                </Text>
-              </View>
-              <Slider
-                style={styles.slider}
-                minimumValue={5}
-                maximumValue={100}
-                value={toolSize}
-                onValueChange={setToolSize}
-                minimumTrackTintColor="#31a8ff"
-                maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
-                thumbTintColor="#31a8ff"
-              />
-            </View>
+              {/* Color Picker - Only show for brush */}
+              {selectedTool === 'brush' && (
+                <View style={styles.colorPickerContainer}>
+                  <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
+                    Color
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.colorScrollView}
+                    contentContainerStyle={styles.colorScrollContent}
+                  >
+                    {colorPalette.map((color, index) => (
+                      <TouchableOpacity
+                        key={index}
+                        style={[
+                          styles.colorOption,
+                          { backgroundColor: color },
+                          selectedColor === color && styles.colorOptionSelected,
+                          color === '#FFFFFF' && styles.colorOptionWhite,
+                        ]}
+                        onPress={() => setSelectedColor(color)}
+                      >
+                        {selectedColor === color && (
+                          <MaterialIcons
+                            name="check"
+                            size={20}
+                            color={color === '#FFFFFF' || color === '#FFFF00' ? '#000000' : '#FFFFFF'}
+                          />
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
 
-            {selectedTool !== 'text' && selectedTool !== 'crop' && (
               <View style={styles.sliderContainer}>
                 <View style={styles.sliderHeader}>
                   <Text style={[styles.sliderLabel, isDarkMode ? styles.textDark : styles.textLight]}>
-                    Opacity
+                    Size
                   </Text>
                   <Text style={[styles.sliderValue, isDarkMode ? styles.textDark : styles.textLight]}>
-                    {toolOpacity}%
+                    {toolSize}px
                   </Text>
                 </View>
                 <Slider
                   style={styles.slider}
-                  minimumValue={0}
+                  minimumValue={5}
                   maximumValue={100}
-                  value={toolOpacity}
-                  onValueChange={setToolOpacity}
+                  value={toolSize}
+                  onValueChange={setToolSize}
                   minimumTrackTintColor="#31a8ff"
                   maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
                   thumbTintColor="#31a8ff"
                 />
               </View>
-            )}
-          </View>
-        )}
 
-        {/* Tools Row */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.toolsScroll}
-          contentContainerStyle={styles.toolsScrollContent}
-        >
-          {tools.map((tool) => (
-            <TouchableOpacity
-              key={tool.id}
-              style={styles.toolButton}
-              onPress={() => handleToolSelect(tool.id)}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.toolIconContainer,
-                  selectedTool === tool.id && styles.toolIconContainerActive,
-                ]}
+            </View>
+          )}
+
+          {/* Tools Row */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.toolsScroll}
+            contentContainerStyle={styles.toolsScrollContent}
+          >
+            {tools.map((tool) => (
+              <TouchableOpacity
+                key={tool.id}
+                style={styles.toolButton}
+                onPress={() => handleToolSelect(tool.id)}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.toolIconContainer,
+                    selectedTool === tool.id && styles.toolIconContainerActive,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={tool.icon as any}
+                    size={24}
+                    color={selectedTool === tool.id ? '#ffffff' : (isDarkMode ? '#ffffff' : '#000000')}
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.toolText,
+                    isDarkMode ? styles.textDark : styles.textLight,
+                  ]}
+                >
+                  {tool.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Bottom Row Tools */}
+          <View
+            style={[
+              styles.bottomToolsRow,
+              isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
+            ]}
+          >
+            {bottomTools.map((tool) => (
+              <TouchableOpacity
+                key={tool.id}
+                style={styles.bottomTool}
+                onPress={() => console.log(tool.name)}
+                activeOpacity={0.7}
               >
                 <MaterialIcons
                   name={tool.icon as any}
                   size={24}
-                  color={selectedTool === tool.id ? '#ffffff' : (isDarkMode ? '#ffffff' : '#000000')}
+                  color={isDarkMode ? '#ffffff' : '#000000'}
                 />
-              </View>
-              <Text
-                style={[
-                  styles.toolText,
-                  isDarkMode ? styles.textDark : styles.textLight,
-                ]}
-              >
-                {tool.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        {/* Bottom Row Tools */}
-        <View
-          style={[
-            styles.bottomToolsRow,
-            isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
-          ]}
-        >
-          {bottomTools.map((tool) => (
-            <TouchableOpacity
-              key={tool.id}
-              style={styles.bottomTool}
-              onPress={() => console.log(tool.name)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons
-                name={tool.icon as any}
-                size={24}
-                color={isDarkMode ? '#ffffff' : '#000000'}
-              />
-              <Text style={[styles.bottomToolText, isDarkMode ? styles.textDark : styles.textLight]}>
-                {tool.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text style={[styles.bottomToolText, isDarkMode ? styles.textDark : styles.textLight]}>
+                  {tool.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Crop Modal */}
       {hasImage && (
@@ -604,6 +655,21 @@ export default function ManualEditorScreen() {
           canvasWidth={canvasDimensions.width}
           canvasHeight={canvasDimensions.height}
           imageUri={imageUri}
+        />
+      )}
+
+      {/* Color Adjustment Panel */}
+      {hasImage && (
+        <ColorAdjustmentPanel
+          visible={showColorAdjustment}
+          onClose={() => {
+            setShowColorAdjustment(false);
+            setColorAdjustments({ ...defaultAdjustments });
+            setSelectedTool(null);
+          }}
+          onApply={handleColorAdjustmentApply}
+          onPreview={handleColorPreview}
+          imageUri={currentImageUri}
         />
       )}
 

@@ -13,6 +13,7 @@ import BackgroundEditing from './AI Studio Functions/BackgroundEditing';
 import CameraControls from './AI Studio Functions/CameraControls';
 import Lighting from './AI Studio Functions/Lighting';
 import SubjectEditing from './AI Studio Functions/SubjectEditing';
+import AddProps from './Manual Editor Tools/AddProps';
 import ShareButton from './ShareButton';
 
 interface AIStudioModalProps {
@@ -30,6 +31,7 @@ export default function AIStudioModal({ visible, onClose, currentImage }: AIStud
     const [showBackgroundEditing, setShowBackgroundEditing] = useState(false);
     const [showCameraControls, setShowCameraControls] = useState(false);
     const [showLighting, setShowLighting] = useState(false);
+    const [showProps, setShowProps] = useState(false);
 
     const tabs: { id: EditTab; icon: string; label: string }[] = [
         { id: 'subject', icon: 'person-outline', label: 'Subject' },
@@ -149,6 +151,8 @@ export default function AIStudioModal({ visible, onClose, currentImage }: AIStud
                                             setShowSubjectEditing(true);
                                         } else if (tab.id === 'background') {
                                             setShowBackgroundEditing(true);
+                                        } else if (tab.id === 'props') {
+                                            setShowProps(true);
                                         } else if (tab.id === 'camera') {
                                             setShowCameraControls(true);
                                         } else if (tab.id === 'lighting') {
@@ -211,6 +215,12 @@ export default function AIStudioModal({ visible, onClose, currentImage }: AIStud
             <Lighting
                 visible={showLighting}
                 onClose={() => setShowLighting(false)}
+            />
+
+            {/* Props Modal */}
+            <AddProps
+                visible={showProps}
+                onClose={() => setShowProps(false)}
             />
         </Modal>
     );

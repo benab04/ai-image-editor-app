@@ -1,7 +1,7 @@
 import axios from 'axios';
-import { readAsStringAsync } from 'expo-file-system/legacy';
+import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE = 'https://uditangshu--sketch2image-sketch2imagemodel-fastapi-app.modal.run';
+const API_BASE = 'https://uditangshu--sketch2image-pipeline-fastapi-app.modal.run';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -11,23 +11,7 @@ export type DoodleServiceResponse = {
 
 export class DoodleService {
   static async toBase64(uri: string): Promise<string> {
-    try {
-      if (uri.startsWith('data:')) {
-        const parts = uri.split(',');
-        if (parts.length > 1) {
-          return parts[1];
-        }
-      }
-
-      const base64String = await readAsStringAsync(uri, {
-        encoding: 'base64'
-      });
-
-      return base64String;
-    } catch (error) {
-      console.error('Error reading file:', error);
-      throw new Error('Failed to read image file');
-    }
+    return convertImageToBase64(uri);
   }
 
   static async processDoodle(
@@ -46,10 +30,10 @@ export class DoodleService {
       const response = await axios.post(`${API_BASE}/generate`, {
         original_image_base64: originalBase64,
         sketch_image_base64: doodledImageBase64,
-        flux_api_url: "https://uditangshu--flux-2-generator-fastapi-app.modal.run/",
-        guidance_scale: 2.5,
-        num_inference_steps: 50,
-        seed: 0
+        flux_api_url: "https://uditangshu--flux-2-generator-fastapi-app.modal.run/generate",
+        guidance_scale: 3,
+        num_inference_steps: 15,
+        seed: 42
       }, {
         timeout: 300000, // 5 minutes (300 seconds) timeout
         headers: {

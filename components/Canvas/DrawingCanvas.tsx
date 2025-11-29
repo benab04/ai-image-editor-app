@@ -201,7 +201,7 @@ export default function DrawingCanvas({
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
-              opacity={strokeOpacity * 0.8}
+              opacity={1}
             />
           )}
         </G>

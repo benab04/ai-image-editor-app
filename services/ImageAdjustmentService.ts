@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = 'http://10.145.35.211:8001'; // Your API base URL
+const API_BASE = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run'; // Your API base URL
 
 export interface AdjustmentResult {
   success: boolean;

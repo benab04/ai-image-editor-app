@@ -1,7 +1,7 @@
 import axios from 'axios';
-import { readAsStringAsync } from 'expo-file-system/legacy';
+import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE = 'http://10.145.35.211:8001';
+const API_BASE = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {
@@ -20,22 +20,7 @@ export class StyleTransferByTextandImageService {
    * Convert URI to base64 string
    */
   static async toBase64(uri: string): Promise<string> {
-    try {
-      if (uri.startsWith('data:')) {
-        const parts = uri.split(',');
-        if (parts.length > 1) {
-          return parts[1];
-        }
-      }
-
-      const base64String = await readAsStringAsync(uri, {
-        encoding: 'base64'
-      });
-      return base64String;
-    } catch (error) {
-      console.error('Error reading file:', error);
-      throw new Error('Failed to read image file');
-    }
+    return convertImageToBase64(uri);
   }
 
   /**

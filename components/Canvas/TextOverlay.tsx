@@ -1,17 +1,17 @@
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Dimensions,
-  PanResponder,
-  Keyboard,
-  Platform,
-} from 'react-native';
-import Slider from '@react-native-community/slider';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Slider from '@react-native-community/slider';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Dimensions,
+  FlatList,
+  Keyboard,
+  PanResponder,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -22,6 +22,7 @@ export interface TextElement {
   y: number;
   color: 'white' | 'black';
   fontSize: number;
+  fontFamily?: string;
   locked?: boolean;
 }
 
@@ -31,6 +32,7 @@ interface TextOverlayProps {
   canvasHeight: number;
   onTextsChange: (texts: TextElement[]) => void;
   existingTexts?: TextElement[];
+  onTextEditorStateChange?: (isOpen: boolean) => void;
 }
 
 export default function TextOverlay({
@@ -39,6 +41,7 @@ export default function TextOverlay({
   canvasHeight,
   onTextsChange,
   existingTexts = [],
+  onTextEditorStateChange,
 }: TextOverlayProps) {
   const [textElements, setTextElements] = useState<TextElement[]>(existingTexts);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
@@ -48,29 +51,56 @@ export default function TextOverlay({
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [draggingTextId, setDraggingTextId] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(24);
+  const [fontFamily, setFontFamily] = useState<string>('System');
+  const [showFontPicker, setShowFontPicker] = useState(false);
+
+  const fontOptions = [
+    { label: 'System Default', value: 'System' },
+    { label: 'Sans Serif', value: 'sans-serif' },
+    { label: 'Sans Serif Light', value: 'sans-serif-light' },
+    { label: 'Sans Serif Thin', value: 'sans-serif-thin' },
+    { label: 'Sans Serif Medium', value: 'sans-serif-medium' },
+    { label: 'Sans Serif Condensed', value: 'sans-serif-condensed' },
+    { label: 'Sans Serif Black', value: 'sans-serif-black' },
+    { label: 'Serif', value: 'serif' },
+    { label: 'Monospace', value: 'monospace' },
+    { label: 'Cursive', value: 'cursive' },
+    { label: 'Casual', value: 'casual' },
+    { label: 'Notoserif', value: 'notoserif' },
+    { label: 'Roboto', value: 'Roboto' },
+    { label: 'Roboto Light', value: 'Roboto_light' },
+    { label: 'Roboto Medium', value: 'Roboto_medium' },
+    { label: 'Roboto Bold', value: 'Roboto_bold' },
+    { label: 'Roboto Thin', value: 'Roboto_thin' },
+    { label: 'Roboto Condensed', value: 'RobotoCondensed-Regular' },
+    { label: 'Roboto Mono', value: 'RobotoMono-Regular' },
+    { label: 'Noto Sans', value: 'NotoSans-Regular' },
+    { label: 'Noto Sans Bold', value: 'NotoSans-Bold' },
+    { label: 'Droid Sans', value: 'DroidSans' },
+    { label: 'Droid Sans Bold', value: 'DroidSans-Bold' },
+    { label: 'Dancing Script', value: 'DancingScript-Regular' },
+    { label: 'Cutive Mono', value: 'CutiveMono-Regular' },
+    { label: 'Carrois Gothic', value: 'CarroisGothic-Regular' },
+  ];
 
   const inputRef = useRef<TextInput>(null);
 
-  // Update parent when texts change through user actions
   const updateParent = (newTexts: TextElement[]) => {
     setTextElements(newTexts);
     onTextsChange(newTexts);
   };
 
-  // Load existing texts only once
   useEffect(() => {
     if (existingTexts.length > 0 && textElements.length === 0) {
       setTextElements(existingTexts);
     }
   }, []);
 
-  // Handle tap on canvas to add new text
   const handleCanvasTap = (event: any) => {
     if (!enabled || draggingTextId) return;
 
     const { locationX, locationY } = event.nativeEvent;
 
-    // Check if tapped on existing text
     const tappedText = textElements.find(
       (text) =>
         locationX >= text.x - 50 &&
@@ -80,52 +110,50 @@ export default function TextOverlay({
     );
 
     if (tappedText && !tappedText.locked) {
-      // Edit existing text (only if not locked)
       setEditingTextId(tappedText.id);
       setInputText(tappedText.text);
       setInputPosition({ x: tappedText.x, y: tappedText.y });
       setSelectedColor(tappedText.color);
       setFontSize(tappedText.fontSize);
+      setFontFamily(tappedText.fontFamily || 'System');
       setShowColorPicker(true);
+      onTextEditorStateChange?.(true);
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
     } else if (!tappedText) {
-      // Add new text (only if didn't tap on existing text)
       setEditingTextId(null);
       setInputText('');
       setInputPosition({ x: locationX, y: locationY });
       setFontSize(24);
       setShowColorPicker(true);
+      onTextEditorStateChange?.(true);
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
     }
   };
 
-  // Delete text being edited OR discard new text
   const handleDeleteCurrentText = () => {
     if (editingTextId) {
-      // Delete existing text
       const newTexts = textElements.filter((text) => text.id !== editingTextId);
       updateParent(newTexts);
     }
-    // Just close modal and discard - don't save anything
     setInputText('');
     setInputPosition(null);
     setEditingTextId(null);
     setShowColorPicker(false);
+    onTextEditorStateChange?.(false);
     Keyboard.dismiss();
   };
 
-  // Save and lock the text in place
   const handleSaveAndLock = () => {
     if (!inputText.trim() || !inputPosition) {
-      // Just close if no text
       setShowColorPicker(false);
       setInputPosition(null);
       setInputText('');
       setEditingTextId(null);
+      onTextEditorStateChange?.(false);
       Keyboard.dismiss();
       return;
     }
@@ -133,14 +161,19 @@ export default function TextOverlay({
     let newTexts: TextElement[];
 
     if (editingTextId) {
-      // Update existing text and lock it
       newTexts = textElements.map((text) =>
         text.id === editingTextId
-          ? { ...text, text: inputText, color: selectedColor, fontSize: fontSize, locked: true }
+          ? {
+              ...text,
+              text: inputText,
+              color: selectedColor,
+              fontSize: fontSize,
+              fontFamily: fontFamily,
+              locked: true,
+            }
           : text
       );
     } else {
-      // Add new text and lock it
       const newText: TextElement = {
         id: Date.now().toString(),
         text: inputText,
@@ -148,6 +181,7 @@ export default function TextOverlay({
         y: inputPosition.y,
         color: selectedColor,
         fontSize: fontSize,
+        fontFamily: fontFamily,
         locked: true,
       };
       newTexts = [...textElements, newText];
@@ -155,23 +189,20 @@ export default function TextOverlay({
 
     updateParent(newTexts);
 
-    // Close modal
     setInputText('');
     setInputPosition(null);
     setEditingTextId(null);
     setShowColorPicker(false);
+    onTextEditorStateChange?.(false);
     Keyboard.dismiss();
   };
 
-  // Delete specific text
   const handleDeleteText = (textId: string) => {
     const newTexts = textElements.filter((text) => text.id !== textId);
     updateParent(newTexts);
   };
 
-  // Create pan responder for dragging texts
   const createPanResponder = (textElement: TextElement) => {
-    // Don't allow dragging if text is locked
     if (textElement.locked) {
       return { panHandlers: {} };
     }
@@ -183,26 +214,32 @@ export default function TextOverlay({
         setDraggingTextId(textElement.id);
       },
       onPanResponderMove: (evt, gestureState) => {
-        // Update position in real-time during drag
         const newX = Math.max(0, Math.min(canvasWidth - 100, textElement.x + gestureState.dx));
         const newY = Math.max(0, Math.min(canvasHeight - 40, textElement.y + gestureState.dy));
 
         const newTexts = textElements.map((text) =>
           text.id === textElement.id
-            ? { ...text, x: newX, y: newY }
+            ? {
+                ...text,
+                x: newX,
+                y: newY,
+              }
             : text
         );
 
         setTextElements(newTexts);
       },
       onPanResponderRelease: (evt, gestureState) => {
-        // Finalize the position
         const newX = Math.max(0, Math.min(canvasWidth - 100, textElement.x + gestureState.dx));
         const newY = Math.max(0, Math.min(canvasHeight - 40, textElement.y + gestureState.dy));
 
         const newTexts = textElements.map((text) =>
           text.id === textElement.id
-            ? { ...text, x: newX, y: newY }
+            ? {
+                ...text,
+                x: newX,
+                y: newY,
+              }
             : text
         );
 
@@ -212,17 +249,15 @@ export default function TextOverlay({
     });
   };
 
-  // Always render text elements even when tool is disabled
   return (
     <View
       style={[
         styles.container,
         { width: canvasWidth, height: canvasHeight },
       ]}
-      onStartShouldSetResponder={() => enabled}
-      onResponderRelease={enabled ? handleCanvasTap : undefined}
+      onStartShouldSetResponder={() => enabled && !showColorPicker}
+      onResponderRelease={enabled && !showColorPicker ? handleCanvasTap : undefined}
     >
-      {/* Render existing text elements - ALWAYS show these */}
       {textElements.map((textElement) => {
         const panResponder = enabled ? createPanResponder(textElement) : { panHandlers: {} };
 
@@ -244,6 +279,7 @@ export default function TextOverlay({
                 {
                   color: textElement.color,
                   fontSize: textElement.fontSize,
+                  fontFamily: textElement.fontFamily !== 'System' ? textElement.fontFamily : undefined,
                   textShadowColor: textElement.color === 'white' ? '#000' : '#fff',
                   textShadowOffset: { width: 1, height: 1 },
                   textShadowRadius: 2,
@@ -253,7 +289,6 @@ export default function TextOverlay({
               {textElement.text}
             </Text>
 
-            {/* Delete button for each text - only show when tool is enabled and NOT in modal and NOT locked */}
             {!showColorPicker && enabled && !textElement.locked && (
               <TouchableOpacity
                 style={styles.deleteIconButton}
@@ -266,48 +301,88 @@ export default function TextOverlay({
         );
       })}
 
-      {/* Input overlay when adding/editing text - only show when enabled */}
       {enabled && showColorPicker && inputPosition && (
-        <View style={styles.inputOverlay}>
-          {/* Top controls - Lock (tick) and Delete buttons */}
-          <View style={styles.topControls}>
-            {/* Lock/Tick button - saves and locks the text */}
+        <View
+          style={[
+            styles.inputOverlay,
+            { top: canvasHeight / 2 - 350,
+              marginBottom: 20
+             },
+          ]}
+        >
+          {/* <View style={styles.fontPickerContainer}>
             <TouchableOpacity
-              style={styles.deleteButton}
-              onPress={handleDeleteCurrentText}
+              style={styles.fontPickerButton}
+              onPress={() => setShowFontPicker(!showFontPicker)}
             >
-              <MaterialIcons name="delete" size={24} color="#ffffff" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.lockButton}
-              onPress={handleSaveAndLock}
-            >
+              <MaterialIcons name="text-format" size={20} color="#ffffff" />
+              <Text style={styles.fontPickerButtonText}>
+                {fontOptions.find((f) => f.value === fontFamily)?.label || 'System'}
+              </Text>
               <MaterialIcons
-                name="check"
-                size={24}
+                name={showFontPicker ? 'expand-less' : 'expand-more'}
+                size={20}
                 color="#ffffff"
               />
             </TouchableOpacity>
+            {showFontPicker && (
+              <FlatList
+                data={fontOptions}
+                keyExtractor={(item) => item.value}
+                style={styles.fontOptionsContainer}
+                nestedScrollEnabled
+                scrollEnabled
+                showsVerticalScrollIndicator
+                keyboardShouldPersistTaps="handled"
+                renderItem={({ item: font }) => (
+                  <TouchableOpacity
+                    style={[
+                      styles.fontOption,
+                      fontFamily === font.value && styles.fontOptionSelected,
+                    ]}
+                    onPress={() => {
+                      setFontFamily(font.value);
+                      setShowFontPicker(false);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.fontOptionText,
+                        { fontFamily: font.value !== 'System' ? font.value : undefined },
+                      ]}
+                    >
+                      {font.label}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              />
+            )}
+          </View> */}
 
-            {/* Delete/Discard button */}
+          <View style={styles.topControls}>
+            <TouchableOpacity style={styles.deleteButton} onPress={handleDeleteCurrentText}>
+              <MaterialIcons name="delete" size={24} color="#ffffff" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.lockButton} onPress={handleSaveAndLock}>
+              <MaterialIcons name="check" size={24} color="#ffffff" />
+            </TouchableOpacity>
           </View>
 
-          {/* Text input */}
           <View style={styles.inputContainer}>
             <TextInput
               ref={inputRef}
               style={[
                 styles.textInput,
-                { 
+                {
                   color: selectedColor === 'white' ? '#ffffff' : '#000000',
                   fontSize: fontSize,
+                  fontFamily: fontFamily !== 'System' ? fontFamily : undefined,
                 },
               ]}
               value={inputText}
               onChangeText={(text) => {
-                if (text.length <= 200) {
-                  setInputText(text);
-                }
+                if (text.length <= 200) setInputText(text);
               }}
               placeholder="Type here..."
               placeholderTextColor={selectedColor === 'white' ? '#ccc' : '#666'}
@@ -318,9 +393,7 @@ export default function TextOverlay({
             <Text style={styles.charCount}>{inputText.length}/200</Text>
           </View>
 
-          {/* Bottom controls - Font size slider AND Color picker */}
           <View style={styles.bottomControls}>
-            {/* Font Size Slider */}
             <View style={styles.sliderContainer}>
               <MaterialIcons name="text-fields" size={16} color="#ffffff" />
               <Slider
@@ -337,7 +410,6 @@ export default function TextOverlay({
               <Text style={styles.fontSizeLabel}>{fontSize}</Text>
             </View>
 
-            {/* Color picker buttons */}
             <View style={styles.colorPickerRow}>
               <TouchableOpacity
                 style={[
@@ -372,6 +444,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: 0,
+    right: 0,
+    bottom: 0,
   },
   textElement: {
     position: 'absolute',
@@ -395,14 +469,11 @@ const styles = StyleSheet.create({
   },
   inputOverlay: {
     position: 'absolute',
-    top: 0,
     left: 0,
     right: 0,
-    bottom: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.85)',
-    justifyContent: 'space-between',
     paddingTop: 60,
-    paddingBottom: 40,
+    paddingBottom: 60,
     paddingHorizontal: 20,
   },
   topControls: {
@@ -430,19 +501,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  lockIconBadge: {
-    position: 'absolute',
-    bottom: -8,
-    right: -8,
-    backgroundColor: '#31a8ff',
-    borderRadius: 10,
-    width: 20,
-    height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   inputContainer: {
-    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -519,5 +578,44 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 16,
     backgroundColor: '#000000',
+  },
+  fontPickerContainer: {
+    marginBottom: 40,
+    zIndex: 2000,
+  },
+  fontPickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#2a2a2a',
+    borderRadius: 12,
+    padding: 16,
+    gap: 12,
+  },
+  fontPickerButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
+    flex: 1,
+  },
+  fontOptionsContainer: {
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#333',
+    height: 200, // bounded height so FlatList can scroll
+  },
+  fontOption: {
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
+  fontOptionSelected: {
+    backgroundColor: '#0CC6FF',
+  },
+  fontOptionText: {
+    color: '#ffffff',
+    fontSize: 16,
   },
 });
