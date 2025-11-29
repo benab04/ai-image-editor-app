@@ -1,17 +1,18 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import PermissionModal from '../PermissionModal';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
-import { useRouter } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
+import PermissionModal from '../PermissionModal';
 
 export default function PhotoPicker() {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const { setCameraImage } = useCameraFlow();
   const { setCanvasData } = useCanvas();
+  const { setOriginalDimensions } = useFetchOriginalCoordinates();
   const router = useRouter();
 
   async function checkPermissionAndOpen() {
@@ -48,6 +49,10 @@ export default function PhotoPicker() {
       const uri = result.assets[0].uri;
       // Get the image's width and height
       Image.getSize(uri, (width, height) => {
+        console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
+
+        // Set original image dimensions in the coordinate context
+        setOriginalDimensions(width, height);
         setCanvasData('Image', `${width} x ${height}`, 'ai'); // mode could also be 'manual' if desired
         setCameraImage(uri); // Store image URI for the editor
         router.push('/canvas-editor');
@@ -57,7 +62,10 @@ export default function PhotoPicker() {
 
   return (
     <>
-      <TouchableOpacity style={styles.actionButton} onPress={checkPermissionAndOpen}>
+      <TouchableOpacity
+        style={styles.actionButton}
+        onPress={checkPermissionAndOpen}
+      >
         <View style={styles.iconCircle}>
           <Ionicons name="image-outline" size={28} color="#ffffff" />
         </View>

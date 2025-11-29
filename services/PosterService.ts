@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cacheDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'https://uditangshu--poster-generator-api-fastapi-app.modal.run';
+const API_BASE = 'https://nikhita-interiit--poster-generator-api-fastapi-app.modal.run';
 
 export interface MCQOption {
     key: string;

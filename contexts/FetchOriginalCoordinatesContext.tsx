@@ -18,9 +18,6 @@ interface FetchOriginalCoordinatesContextType {
 
     // Calculated ratios
     ratios: CoordinateRatios | null;
-
-    // Convert screen coordinates to original image coordinates
-    convertToOriginalCoordinates: (screenX: number, screenY: number) => { x: number; y: number } | null;
 }
 
 const FetchOriginalCoordinatesContext = createContext<FetchOriginalCoordinatesContextType | undefined>(undefined);
@@ -60,23 +57,6 @@ export function FetchOriginalCoordinatesProvider({ children }: { children: React
         }
     }, [originalWidth, originalHeight]);
 
-    const convertToOriginalCoordinates = useCallback((screenX: number, screenY: number) => {
-        if (!ratios || renderedWidth === 0 || renderedHeight === 0) {
-            console.log('⚠️ Cannot convert coordinates - ratios not calculated yet');
-            return null;
-        }
-
-        const originalX = Math.round(screenX * ratios.widthRatio);
-        const originalY = Math.round(screenY * ratios.heightRatio);
-
-        console.log(`🔄 Converting: screen (${screenX.toFixed(1)}, ${screenY.toFixed(1)}) → original (${originalX}, ${originalY}) using ratios (${ratios.widthRatio.toFixed(2)}, ${ratios.heightRatio.toFixed(2)})`);
-
-        return {
-            x: originalX,
-            y: originalY,
-        };
-    }, [ratios, renderedWidth, renderedHeight]);
-
     return (
         <FetchOriginalCoordinatesContext.Provider
             value={{
@@ -87,7 +67,6 @@ export function FetchOriginalCoordinatesProvider({ children }: { children: React
                 renderedHeight,
                 setRenderedDimensions,
                 ratios,
-                convertToOriginalCoordinates,
             }}
         >
             {children}

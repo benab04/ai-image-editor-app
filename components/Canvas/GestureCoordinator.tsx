@@ -9,7 +9,6 @@ import {
   Text,
   View
 } from 'react-native';
-import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
 interface SegmentResponse {
@@ -32,8 +31,8 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-const SEGMENT_API = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run/api/segment';
-const COMPOSE_API = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run/api/dnd/relocate';
+const SEGMENT_API = 'https://uditangshu--adobe-backend-api-webapp-serve.modal.run/api/segment';
+const COMPOSE_API = 'https://uditangshu--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
 const LONG_PRESS_DURATION = 2500; // 2.5 seconds
 
 const toDataUri = (base64: string): string =>
@@ -53,8 +52,19 @@ export default function GestureCoordinator({
   children,
   enabled,
 }: GestureCoordinatorProps) {
-  // Get coordinate conversion from context
-  const { convertToOriginalCoordinates, setRenderedDimensions } = useFetchOriginalCoordinates();
+  // Local dimension tracking
+  const [originalWidth, setOriginalWidth] = useState<number | null>(null);
+  const [originalHeight, setOriginalHeight] = useState<number | null>(null);
+  const [renderedWidth, setRenderedWidth] = useState<number | null>(null);
+  const [renderedHeight, setRenderedHeight] = useState<number | null>(null);
+
+  // Coordinate conversion ratios
+  const [widthRatio, setWidthRatio] = useState<number | null>(null);
+  const [heightRatio, setHeightRatio] = useState<number | null>(null);
+
+  // Store ratios in refs for immediate synchronous access
+  const widthRatioRef = useRef<number | null>(null);
+  const heightRatioRef = useRef<number | null>(null);
 
   // Zoom states
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -91,12 +101,62 @@ export default function GestureCoordinator({
     return Math.sqrt(dx * dx + dy * dy);
   };
 
+  // Set original image dimensions from props
+  useEffect(() => {
+    if (imageWidth && imageHeight) {
+      setOriginalWidth(imageWidth);
+      setOriginalHeight(imageHeight);
+      console.log('📐 Setting original image dimensions - Width:', imageWidth, 'Height:', imageHeight);
+    }
+  }, [imageWidth, imageHeight]);
+
+  // Calculate ratios when both dimensions are available
+  useEffect(() => {
+    if (originalWidth && originalHeight && renderedWidth && renderedHeight) {
+      const calcWidthRatio = originalWidth / renderedWidth;
+      const calcHeightRatio = originalHeight / renderedHeight;
+
+      // Store in refs for immediate access
+      widthRatioRef.current = calcWidthRatio;
+      heightRatioRef.current = calcHeightRatio;
+
+      // Store in state for reactivity
+      setWidthRatio(calcWidthRatio);
+      setHeightRatio(calcHeightRatio);
+
+      console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
+      console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
+    }
+  }, [originalWidth, originalHeight, renderedWidth, renderedHeight]);
+
+  // Log ratios when component mounts or when ratios change
+  useEffect(() => {
+    if (widthRatio !== null && heightRatio !== null) {
+      console.log('🎯 GestureCoordinator - Ratios Ready!');
+      console.log('   Width Ratio:', widthRatio.toFixed(4));
+      console.log('   Height Ratio:', heightRatio.toFixed(4));
+    }
+  }, [widthRatio, heightRatio]);
+
+  const convertToOriginalCoordinates = (screenX: number, screenY: number) => {
+    if (!widthRatioRef.current || !heightRatioRef.current) {
+      console.log('❌ Ratios not calculated yet');
+      return null;
+    }
+
+    const originalX = Math.round(screenX * widthRatioRef.current);
+    const originalY = Math.round(screenY * heightRatioRef.current);
+
+    return { x: originalX, y: originalY };
+  };
+
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
     try {
       console.log("🎯 Segmentation starting")
       console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
 
       const originalCoords = convertToOriginalCoordinates(tapX, tapY);
+      // const originalCoords = { x: 504, y: 352 };
 
       if (!originalCoords) {
         console.log('❌ Cannot calculate coordinates - ratios not ready yet');
@@ -142,10 +202,16 @@ export default function GestureCoordinator({
     targetScreenY: number
   ) => {
     try {
+      // const sourceOriginal = { x: 504, y: 352};
+      // const targetOriginal = { x:120, y: 379};
+
       const sourceOriginal = convertToOriginalCoordinates(sourceScreenX, sourceScreenY);
       const targetOriginal = convertToOriginalCoordinates(targetScreenX, targetScreenY);
 
       if (!sourceOriginal || !targetOriginal) {
+
+        console.log('sourceOriginal', sourceOriginal);
+        console.log('targetOriginal', targetOriginal);
         console.log('❌ Cannot calculate coordinates - ratios not ready yet');
         onComposeComplete(imageUri);
         return;
@@ -429,7 +495,9 @@ export default function GestureCoordinator({
       style={styles.container}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
-        setRenderedDimensions(width, height);
+        setRenderedWidth(width);
+        setRenderedHeight(height);
+        console.log('📐 Rendered dimensions set:', width, 'x', height);
       }}
     >
       <Animated.View

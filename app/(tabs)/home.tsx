@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import axios from 'axios';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
@@ -8,10 +9,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
-import PhotoPicker from '../../components/HomePage/PhotoPicker';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
+import PermissionModal from '../../components/PermissionModal';
+import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
+import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
 
 const demoData = [
   { id: '1', uri: 'https://i.pravatar.cc/300?img=1', name: 'IMG_1479', date: '12/11/25, 11:3AM' },
@@ -25,10 +28,13 @@ export default function HomeScreen() {
   const colorScheme = useColorScheme();
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
+  const { setCameraImage } = useCameraFlow();
+  const { setOriginalDimensions } = useFetchOriginalCoordinates();
   const router = useRouter();
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
   const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
 
   async function fetchProjects() {
     try {
@@ -63,6 +69,48 @@ export default function HomeScreen() {
     setShowAdobeStockModal(true);
   };
 
+  async function checkPermissionAndOpenPhotos() {
+    const { status } = await ImagePicker.getMediaLibraryPermissionsAsync();
+    if (status === 'granted') {
+      openImagePicker();
+    } else if (status === 'undetermined') {
+      setShowPermissionModal(true);
+    } else {
+      setShowPermissionModal(true);
+    }
+  }
+
+  async function handleAllowPermission() {
+    setShowPermissionModal(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status === 'granted') {
+      openImagePicker();
+    }
+  }
+
+  function handleDenyPermission() {
+    setShowPermissionModal(false);
+  }
+
+  async function openImagePicker() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      quality: 1,
+    });
+
+    if (!result.canceled) {
+      const uri = result.assets[0].uri;
+      Image.getSize(uri, (width, height) => {
+        console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
+        setOriginalDimensions(width, height);
+        setCanvasData('Image', `${width} x ${height}`, 'ai');
+        setCameraImage(uri);
+        router.push('/canvas-editor');
+      });
+    }
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
@@ -93,7 +141,15 @@ export default function HomeScreen() {
 
         <View style={styles.actionButtons}>
           {/* From your photos – keep current Adobe-style icon */}
-          <PhotoPicker />
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={checkPermissionAndOpenPhotos}
+          >
+            <View style={styles.iconCircle}>
+              <Ionicons name="image-outline" size={28} color="#ffffff" />
+            </View>
+            <Text style={styles.actionText}>From your{'\n'}photos</Text>
+          </TouchableOpacity>
 
           {/* New blank canvas – outlined doc */}
           <TouchableOpacity
@@ -150,6 +206,15 @@ export default function HomeScreen() {
       <AdobeStockModal
         visible={showAdobeStockModal}
         onClose={() => setShowAdobeStockModal(false)}
+      />
+
+      {/* Permission Modal */}
+      <PermissionModal
+        visible={showPermissionModal}
+        onAllow={handleAllowPermission}
+        onDeny={handleDenyPermission}
+        title="Photos2030 needs permissions for accessing camera. You've already granted permission to another Expo experience. Allow Photos2030 to also use it?"
+        message=""
       />
     </SafeAreaView>
   );
