@@ -38,9 +38,11 @@ import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
+import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './ColorAdjustmentPanel';
 import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
+import FilteredImage from './FilteredImage';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
@@ -161,6 +163,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showSketchColorModal, setShowSketchColorModal] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
+
+  // Color adjustment states
+  const [showColorAdjustment, setShowColorAdjustment] = useState(false);
+  const [colorAdjustments, setColorAdjustments] = useState<ColorAdjustments>({ ...defaultAdjustments });
 
   // Poster mode states
   const [isPosterMode, setIsPosterMode] = useState(false);
@@ -469,6 +475,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handleToolSelect = (toolId: string, color?: string) => {
     console.log('Tool selected:', toolId, 'Color:', color);
 
+    // Handle color adjustment tool
+    if (toolId === 'color') {
+      console.log('🎨 Color adjustment tool activated');
+      setShowColorAdjustment(true);
+      setShowAISidebar(false);
+      return;
+    }
+
     // Handle poster mode
     if (toolId === 'poster') {
       console.log('🎨 Poster mode activated');
@@ -517,6 +531,43 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const existingPaths = getCurrentPaths();
     console.log('🎨 Loading existing paths for drawing:', existingPaths.length);
     setCurrentDrawingPaths(existingPaths);
+  };
+
+  // Handle color adjustment preview
+  const handleColorPreview = (adjustments: ColorAdjustments) => {
+    setColorAdjustments(adjustments);
+  };
+
+  // Handle color adjustment application
+  const handleColorAdjustmentApply = async (adjustments: ColorAdjustments) => {
+    if (!currentImage) return;
+
+    try {
+      console.log('🎨 Applying color adjustments:', adjustments);
+
+      // Capture the canvas with the filter overlay applied
+      if (canvasRef.current) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        const uri = await canvasRef.current.capture();
+        console.log('✅ Captured adjusted image:', uri.substring(0, 50));
+
+        setPreviousImage(currentImage);
+        setCurrentImage(uri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(uri);
+        addToHistory(uri);
+        setOriginalImage(uri);
+        setCapturedCompositeImage(uri);
+        setSharedImage(uri);
+      }
+
+      setShowColorAdjustment(false);
+      setColorAdjustments({ ...defaultAdjustments });
+    } catch (error) {
+      console.error('❌ Error applying color adjustments:', error);
+      setShowColorAdjustment(false);
+    }
   };
 
   const handlePathsChange = (paths: PathData[]) => {
@@ -1292,11 +1343,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <View style={{ position: 'relative' }}>
               <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
                 <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-                  <Image
-                    source={{ uri: currentImage }}
-                    style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
-                    resizeMode="contain"
-                  />
+                  {showColorAdjustment ? (
+                    <FilteredImage
+                      uri={currentImage}
+                      adjustments={colorAdjustments}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Image
+                      source={{ uri: currentImage }}
+                      style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
+                      resizeMode="contain"
+                    />
+                  )}
                 </View>
 
                 <View style={[
@@ -1376,15 +1437,25 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   options={{ format: 'png', quality: 1.0 }}
                   style={{ width: canvasDimensions.width, height: canvasDimensions.height }}
                 >
-                  <Image
-                    key={shownImage}
-                    source={{ uri: shownImage }}
-                    style={[styles.referenceImage, {
-                      width: canvasDimensions.width,
-                      height: canvasDimensions.height
-                    }]}
-                    resizeMode="contain"
-                  />
+                  {showColorAdjustment ? (
+                    <FilteredImage
+                      uri={shownImage}
+                      adjustments={colorAdjustments}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Image
+                      key={shownImage}
+                      source={{ uri: shownImage }}
+                      style={[styles.referenceImage, {
+                        width: canvasDimensions.width,
+                        height: canvasDimensions.height
+                      }]}
+                      resizeMode="contain"
+                    />
+                  )}
 
                   {/* Render layers */}
                   {layers.map((layer, index) =>
@@ -1464,15 +1535,25 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   options={{ format: 'png', quality: 1.0 }}
                   style={{ width: canvasDimensions.width, height: canvasDimensions.height }}
                 >
-                  <Image
-                    key={shownImage}
-                    source={{ uri: shownImage }}
-                    style={[styles.referenceImage, {
-                      width: canvasDimensions.width,
-                      height: canvasDimensions.height
-                    }]}
-                    resizeMode="contain"
-                  />
+                  {showColorAdjustment ? (
+                    <FilteredImage
+                      uri={shownImage}
+                      adjustments={colorAdjustments}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Image
+                      key={shownImage}
+                      source={{ uri: shownImage }}
+                      style={[styles.referenceImage, {
+                        width: canvasDimensions.width,
+                        height: canvasDimensions.height
+                      }]}
+                      resizeMode="contain"
+                    />
+                  )}
 
                   {/* Render layers */}
                   {layers.map((layer, index) =>
@@ -1530,7 +1611,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
 
         {/* Layer controls */}
-        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && (
+        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && (
           <View style={styles.floatingLayerControls}>
             <TouchableOpacity
               style={styles.addLayerFloatingButton}
@@ -1557,7 +1638,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       </View>
 
       {/* Bottom Bar */}
-      {!showPromptModal && !showReplicationModal && (
+      {!showPromptModal && !showReplicationModal && !showColorAdjustment && (
         <View style={styles.bottomBar}>
           <View style={styles.bottomActions}>
             <TouchableOpacity
@@ -2001,6 +2082,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => setShowSketchColorModal(false)}
         onColorSelect={handleSketchColorSelect}
       />
+
+      {/* Color Adjustment Panel */}
+      {currentImage && (
+        <ColorAdjustmentPanel
+          visible={showColorAdjustment}
+          onClose={() => {
+            setShowColorAdjustment(false);
+            setColorAdjustments({ ...defaultAdjustments });
+            setSelectedTool(null);
+          }}
+          onApply={handleColorAdjustmentApply}
+          onPreview={handleColorPreview}
+          imageUri={currentImage}
+        />
+      )}
 
       <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
         <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>

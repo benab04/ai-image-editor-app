@@ -122,7 +122,10 @@ export default function AIToolsSidebar({
       }
       onClose();
     } else if (toolId === 'color') {
-      setShowColorPicker(true);
+      // Trigger color adjustment panel in CanvasEditor
+      setSelectedTool('color');
+      onToolSelect('color');
+      onClose();
     } else {
       setSelectedTool(toolId);
       onToolSelect(toolId);

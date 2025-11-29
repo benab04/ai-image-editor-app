@@ -18,7 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const PANEL_HEIGHT = 154;
+const PANEL_HEIGHT = 169;
 
 export interface ColorAdjustments {
   brightness: number;
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   },
   adjustmentButton: {
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 7.5,
     paddingHorizontal: 10,
     borderRadius: 12,
     minWidth: 60,
