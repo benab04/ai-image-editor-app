@@ -1,13 +1,13 @@
-import React, { useRef, useEffect } from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { ColorAdjustments } from '../../services/ColorProcessingService';
 
 interface CanvasImageProcessorProps {
-  imageUri: string;
-  adjustments: ColorAdjustments;
-  onProcessed: (processedUri: string) => void;
-  visible?: boolean;
+    imageUri: string;
+    adjustments: ColorAdjustments;
+    onProcessed: (processedUri: string) => void;
+    visible?: boolean;
 }
 
 /**
@@ -15,21 +15,21 @@ interface CanvasImageProcessorProps {
  * Matches the exact algorithms from the backend Python code
  */
 export default function CanvasImageProcessor({
-  imageUri,
-  adjustments,
-  onProcessed,
-  visible = false,
+    imageUri,
+    adjustments,
+    onProcessed,
+    visible = false,
 }: CanvasImageProcessorProps) {
-  const webViewRef = useRef<WebView>(null);
+    const webViewRef = useRef<WebView>(null);
 
-  useEffect(() => {
-    if (visible && imageUri && webViewRef.current) {
-      processImage();
-    }
-  }, [visible, imageUri, adjustments]);
+    useEffect(() => {
+        if (visible && imageUri && webViewRef.current) {
+            processImage();
+        }
+    }, [visible, imageUri, adjustments]);
 
-  const processImage = () => {
-    const html = `
+    const processImage = () => {
+        const html = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -253,54 +253,54 @@ export default function CanvasImageProcessor({
 </html>
     `;
 
-    webViewRef.current?.injectJavaScript(`
+        webViewRef.current?.injectJavaScript(`
       (function() {
         const event = new Event('load');
         window.dispatchEvent(event);
       })();
     `);
-  };
+    };
 
-  const handleMessage = (event: any) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      if (data.type === 'processed' && data.uri) {
-        onProcessed(data.uri);
-      }
-    } catch (error) {
-      console.error('Error processing message:', error);
-    }
-  };
+    const handleMessage = (event: any) => {
+        try {
+            const data = JSON.parse(event.nativeEvent.data);
+            if (data.type === 'processed' && data.uri) {
+                onProcessed(data.uri);
+            }
+        } catch (error) {
+            console.error('Error processing message:', error);
+        }
+    };
 
-  return (
-    <View style={styles.container}>
-      <WebView
-        ref={webViewRef}
-        source={{ html: '' }}
-        onMessage={handleMessage}
-        style={styles.webView}
-        javaScriptEnabled={true}
-        domStorageEnabled={true}
-        startInLoadingState={false}
-        scrollEnabled={false}
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-      />
-    </View>
-  );
+    return (
+        <View style={styles.container}>
+            <WebView
+                ref={webViewRef}
+                source={{ html: '' }}
+                onMessage={handleMessage}
+                style={styles.webView}
+                javaScriptEnabled={true}
+                domStorageEnabled={true}
+                startInLoadingState={false}
+                scrollEnabled={false}
+                showsVerticalScrollIndicator={false}
+                showsHorizontalScrollIndicator={false}
+            />
+        </View>
+    );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    opacity: 0,
-    overflow: 'hidden',
-  },
-  webView: {
-    width: 1,
-    height: 1,
-  },
+    container: {
+        position: 'absolute',
+        width: 1,
+        height: 1,
+        opacity: 0,
+        overflow: 'hidden',
+    },
+    webView: {
+        width: 1,
+        height: 1,
+    },
 });
 
