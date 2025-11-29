@@ -16,6 +16,7 @@ interface AIToolsSidebarProps {
   onTextToolPress?: () => void;
   onSelectToolPress?: () => void;
   onSmartLassoPress?: () => void;
+  onColorToolPress?: () => void;
 }
 
 const aiTools = [
@@ -49,6 +50,7 @@ export default function AIToolsSidebar({
   onTextToolPress,
   onSelectToolPress,
   onSmartLassoPress,
+  onColorToolPress,
 }: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -122,7 +124,11 @@ export default function AIToolsSidebar({
       }
       onClose();
     } else if (toolId === 'color') {
-      setShowColorPicker(true);
+      // Open color adjustment panel for image color adjustments
+      if (onColorToolPress) {
+        onColorToolPress();
+        onClose();
+      }
     } else {
       setSelectedTool(toolId);
       onToolSelect(toolId);

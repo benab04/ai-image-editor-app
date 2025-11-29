@@ -43,6 +43,8 @@ import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
+import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './ColorAdjustmentPanel';
+import ColorFilterPreview from './ColorFilterPreview';
 import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
@@ -65,6 +67,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [promptText, setPromptText] = useState<string>('');
   const [showReplicationModal, setShowReplicationModal] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
+  const [showColorAdjustmentPanel, setShowColorAdjustmentPanel] = useState(false);
+  const [originalImageBeforeColor, setOriginalImageBeforeColor] = useState<string | null>(null);
+  const [currentColorAdjustments, setCurrentColorAdjustments] = useState<ColorAdjustments | null>(null);
+  const [isProcessingColor, setIsProcessingColor] = useState(false);
+  const colorFilterPreviewRef = useRef<any>(null);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
@@ -287,6 +294,70 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setShowAISidebar(false);
   };
 
+  // Color adjustment panel handlers - Frontend only, no backend
+  const handleColorToolPress = () => {
+    if (!currentImage) {
+      Alert.alert('No Image', 'Please add an image first to adjust colors.');
+      return;
+    }
+    console.log('🎨 Color tool pressed - opening color adjustment panel');
+    setOriginalImageBeforeColor(currentImage);
+    setCurrentColorAdjustments({ ...defaultAdjustments });
+    setShowColorAdjustmentPanel(true);
+    setShowAISidebar(false);
+  };
+
+  const handleColorPreview = (adjustments: ColorAdjustments) => {
+    // Update adjustments for live preview overlay
+    console.log('🎨 Color preview update (frontend):', adjustments);
+    setCurrentColorAdjustments(adjustments);
+  };
+
+  const handleColorApply = async (adjustments: ColorAdjustments) => {
+    if (!originalImageBeforeColor || !colorFilterPreviewRef.current) return;
+
+    console.log('🎨 Applying color adjustments (frontend):', adjustments);
+
+    // Check if any adjustments are actually made
+    const hasAdjustments = Object.values(adjustments).some(v => v !== 0);
+    if (!hasAdjustments) {
+      setShowColorAdjustmentPanel(false);
+      setOriginalImageBeforeColor(null);
+      setCurrentColorAdjustments(null);
+      return;
+    }
+
+    setIsProcessingColor(true);
+
+    try {
+      // Trigger capture of the filtered preview
+      if (colorFilterPreviewRef.current) {
+        setIsProcessingColor(true);
+        const processedImageUri = await colorFilterPreviewRef.current.capture();
+
+        if (processedImageUri) {
+          // The onCapture callback will handle setting the image
+          return;
+        }
+      }
+      throw new Error('Failed to capture processed image');
+    } catch (error) {
+      console.error('Error applying color adjustments:', error);
+      Alert.alert('Error', 'Failed to apply color adjustments');
+      setIsProcessingColor(false);
+    }
+  };
+
+  const handleColorPanelClose = () => {
+    // Restore original image if cancelled
+    if (originalImageBeforeColor) {
+      setCurrentImage(originalImageBeforeColor);
+    }
+    setShowColorAdjustmentPanel(false);
+    setOriginalImageBeforeColor(null);
+    setCurrentColorAdjustments(null);
+  };
+
 
 
   const handleAdjustImage = async (strength: number) => {
@@ -502,6 +573,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     setSelectedTool(toolId);
     setIsPosterMode(false); // Disable poster mode when other tools are selected
+
+    // Handle color tool - open color adjustment panel
+    if (toolId === 'color') {
+      handleColorToolPress();
+      return;
+    }
 
     // Handle sketch_to_image tool
     if (toolId === 'sketch_to_image') {
@@ -1443,7 +1520,44 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       <View style={styles.canvasContainer}>
         {shownImage ? (
-          showComparisonSlider && previousImage ? (
+          // Color adjustment mode - show filtered preview overlay
+          showColorAdjustmentPanel && originalImageBeforeColor && currentColorAdjustments ? (
+            <View style={{ position: 'relative' }}>
+              <ColorFilterPreview
+                ref={colorFilterPreviewRef}
+                imageUri={originalImageBeforeColor}
+                adjustments={currentColorAdjustments}
+                width={canvasDimensions.width}
+                height={canvasDimensions.height}
+                onCapture={(uri) => {
+                  // Handle captured processed image
+                  if (uri && originalImageBeforeColor) {
+                    setPreviousImage(originalImageBeforeColor);
+                    setCurrentImage(uri);
+                    setHasRedoAvailable(false);
+                    setShowColorAdjustmentPanel(false);
+                    setOriginalImageBeforeColor(null);
+                    setCurrentColorAdjustments(null);
+                    setIsProcessingColor(false);
+                    Alert.alert('Success', 'Color adjustments applied!');
+                  }
+                }}
+                captureRequested={isProcessingColor}
+              />
+              <View style={{
+                position: 'absolute',
+                bottom: 10,
+                left: 20,
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 16,
+                zIndex: 100,
+              }}>
+                <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>Color Edit</Text>
+              </View>
+            </View>
+          ) : showComparisonSlider && previousImage ? (
             // Comparison slider mode - KEEP THIS AS IS, IT HAS ITS OWN PANRESPONDER
             <View style={{ position: 'relative' }}>
               <View style={[styles.comparisonContainer, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
@@ -2027,6 +2141,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         loading={adjustmentLoading}
       />
 
+      {/* Color Adjustment Panel */}
+      <ColorAdjustmentPanel
+        visible={showColorAdjustmentPanel}
+        onClose={handleColorPanelClose}
+        onApply={handleColorApply}
+        imageUri={currentImage}
+        onPreview={handleColorPreview}
+      />
+
       {showAISidebar && (
         <>
           <TouchableWithoutFeedback onPress={() => setShowAISidebar(false)}>
@@ -2044,6 +2167,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onTextToolPress={handleTextToolPress}
             onSelectToolPress={handleSelectToolPress}
             onSmartLassoPress={handleSmartLassoPress}
+            onColorToolPress={handleColorToolPress}
           />
         </>
       )}
