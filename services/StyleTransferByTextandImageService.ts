@@ -1,13 +1,13 @@
 import axios from 'axios';
+import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
-export type ChatMessage = {
-  from: 'user' | 'ai';
-  text: string;
-};
+
+const BASE_URL2 = 'https://nikhita-interiit--kontinuouskontext-fastapi-app.modal.run';
+const GENERATE_ENDPOINT2 = `${BASE_URL2}/generate`;
 
 export type AIServiceResponse = {
   success: boolean;
@@ -40,42 +40,89 @@ export class StyleTransferByTextandImageService {
     sourceImageUri: string,
     prompt: string
   ): Promise<AIServiceResponse> {
+    let tempFilePath: string | null = null;
+
     try {
+      // Convert image URI to base64
       const imgBase64 = await this.toBase64(sourceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/style-transfer-by-text`, {
-        source_image: imgBase64,
-        prompt: prompt.trim()
-      }, {
-        timeout: TIMEOUT_DURATION,
-        headers: {
-          'Content-Type': 'application/json'
-        }
+      console.log('🎨 Style transfer with fixed slider value: 0.5');
+
+      // Write base64 to temporary file for FormData
+      tempFilePath = `${cacheDirectory}refine_${Date.now()}.jpg`;
+      await writeAsStringAsync(tempFilePath, imgBase64, {
+        encoding: 'base64',
       });
 
-      let resultBase64 = response.data?.result_image || response.data?.result || response.data;
+      // Create FormData for multipart/form-data request
+      const formData = new FormData();
 
-      if (resultBase64 && typeof resultBase64 === "string") {
-        if (resultBase64.startsWith('data:')) {
-          resultBase64 = resultBase64.split(',')[1];
+      // Add image file as blob (React Native FormData format)
+      const imageBlob = {
+        uri: tempFilePath,
+        type: 'image/jpeg',
+        name: 'image.jpg',
+      } as any;
+
+      formData.append('file', imageBlob);
+
+      formData.append('prompt', prompt.trim());
+      formData.append('slider_value', 0.5 as any);
+      formData.append('num_inference_steps', '10');
+      formData.append('seed', '10');
+
+      const response = await axios.post<{
+        success: boolean;
+        image_base64?: string;
+        message?: string;
+        error?: string;
+      }>(
+        GENERATE_ENDPOINT2,
+        formData,
+        {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+          timeout: TIMEOUT_DURATION,
         }
+      );
 
-        const imageUri = `data:image/png;base64,${resultBase64}`;
+      // Clean up temporary file
+      if (tempFilePath) {
+        try {
+          await deleteAsync(tempFilePath, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
+        }
+      }
+
+      if (response.data.success && response.data.image_base64) {
+        console.log('✅ Style transfer successful');
+        const imageUri = response.data.image_base64.startsWith('data:')
+          ? response.data.image_base64
+          : `data:image/png;base64,${response.data.image_base64}`;
+        
         return {
           success: true,
           imageUri
         };
       } else {
-        let errMessage = "Could not process image.";
-        if (response.data && response.data.detail && response.data.detail[0]?.msg) {
-          errMessage = response.data.detail[0].msg;
-        }
+        const errMessage = response.data.error || response.data.message || 'Failed to process image';
         return {
           success: false,
           errorMessage: errMessage
         };
       }
     } catch (err: any) {
+      // Clean up temporary file on error
+      if (tempFilePath) {
+        try {
+          await deleteAsync(tempFilePath, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
+        }
+      }
+
       let errMessage = this.handleTimeout(err);
 
       if (!errMessage) {

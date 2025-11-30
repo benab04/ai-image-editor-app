@@ -32,7 +32,7 @@ import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
-import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
+import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
@@ -57,6 +57,11 @@ import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+
+type ChatMessage = {
+  from: 'user' | 'ai';
+  text: string;
+};
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
   const [promptText, setPromptText] = useState<string>('');
@@ -1045,6 +1050,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     const imageBeforeEdit = currentImage;
     let result;
+    const usedTextPrompt = !referenceImageForStyle && !!userPrompt;
 
     try {
       if (referenceImageForStyle) {
@@ -1052,6 +1058,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle);
         setReferenceImageForStyle(null);
       } else if (userPrompt) {
+        // Save the prompt and INPUT image before style transfer for refinement
+        setSavedPrompt(userPrompt);
+        // Save the INPUT image (x), not the output (y)
+        setGeneratedImage(currentImage);
+        console.log('💾 Saved prompt and INPUT image for refinement:', userPrompt);
+        
         result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt);
       }
 
@@ -1068,6 +1080,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setOriginalImage(result.imageUri);
         setCapturedCompositeImage(result.imageUri);
         setSharedImage(result.imageUri);
+
+        // Note: generatedImage was already set to the INPUT image above, not the output
 
         setChatMessages(msgs =>
           [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
@@ -2102,7 +2116,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           setCurrentImage(refinedImageUri);
           setCanvasImage(refinedImageUri);
           setSharedImage(refinedImageUri);
-          setGeneratedImage(refinedImageUri);
+          // Don't update generatedImage - keep the original INPUT image for future refinements
           setCapturedCompositeImage(refinedImageUri);
           addToHistory(refinedImageUri);
           setShowRefineModal(false);

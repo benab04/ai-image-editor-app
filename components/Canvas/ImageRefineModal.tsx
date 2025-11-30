@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { refineImage } from '../../services/ImageRefineService';
-import { convertImageToBase64 } from '../../utils/imageUtils';
 
 interface ImageRefineModalProps {
     visible: boolean;
@@ -34,11 +33,21 @@ export default function ImageRefineModal({
     const sliderWrapperWidth = useRef(0);
     const lastDragXRef = useRef(0);
     const accumulatedDragRef = useRef(0);
+    
+    // Store last slider value and associated prompt
+    const lastSliderValueRef = useRef<number>(5);
+    const lastPromptRef = useRef<string | null>(null);
+    
+    // Track the prompt that was active when modal was last opened (for slider reset logic)
+    const promptWhenModalLastOpenedRef = useRef<string | null>(null);
 
     // Handle slider change with debounce
     const handleSliderChange = (value: number) => {
         const discreteValue = Math.round(value);
         setSliderValue(discreteValue);
+        
+        // Store the slider value immediately
+        lastSliderValueRef.current = discreteValue;
 
         // Clear existing timer
         if (timerRef.current) {
@@ -61,17 +70,19 @@ export default function ImageRefineModal({
                 return;
             }
 
-            // Convert image URI to base64 if needed
-            let imageBase64 = generatedImage;
-            if (generatedImage.startsWith('file://') || generatedImage.startsWith('content://')) {
-                imageBase64 = await convertImageToBase64(generatedImage);
-            } else if (generatedImage.startsWith('data:image')) {
-                // Extract base64 from data URI
-                imageBase64 = generatedImage.split(',')[1] || generatedImage;
+            // Store the associated prompt when refinement happens
+            lastPromptRef.current = savedPrompt;
+            
+            // Use the input image (X) that was passed to styleTransferByText
+            // generatedImage contains the input image X, not the output Y
+            // Pass the URI directly - refineImage will handle conversion
+            if (!generatedImage) {
+                setError('No input image available for refinement');
+                return;
             }
 
-            console.log('🎨 Refining image with slider value:', value);
-            const refinedBase64 = await refineImage(imageBase64, savedPrompt, value);
+            console.log('🎨 Refining original input image with slider value:', value);
+            const refinedBase64 = await refineImage(generatedImage, savedPrompt, value);
 
             // Convert to data URI if not already
             const refinedUri = refinedBase64.startsWith('data:')
@@ -99,13 +110,38 @@ export default function ImageRefineModal({
         };
     }, []);
 
-    // Reset state when modal opens
+    // Track prompt changes
+    useEffect(() => {
+        const promptChanged = lastPromptRef.current !== savedPrompt;
+        
+        if (promptChanged && savedPrompt) {
+            lastPromptRef.current = savedPrompt;
+        } else if (!lastPromptRef.current && savedPrompt) {
+            lastPromptRef.current = savedPrompt;
+        }
+    }, [savedPrompt]);
+
+    // Reset or restore slider value when modal opens
     useEffect(() => {
         if (visible) {
             setError(null);
-            setSliderValue(5);
+            
+            // Check if prompt has changed since modal was last opened
+            const promptChanged = promptWhenModalLastOpenedRef.current !== savedPrompt;
+            
+            if (promptChanged || !promptWhenModalLastOpenedRef.current) {
+                // Reset to default only if prompt changed or no previous value
+                setSliderValue(5);
+                lastSliderValueRef.current = 5;
+            } else {
+                // Restore last slider value if same prompt
+                setSliderValue(lastSliderValueRef.current);
+            }
+            
+            // Update the prompt that was active when modal opened
+            promptWhenModalLastOpenedRef.current = savedPrompt;
         }
-    }, [visible]);
+    }, [visible, savedPrompt]);
 
     // PanResponder for dragging the badge to change slider value
     const panResponder = useRef(
@@ -169,29 +205,20 @@ export default function ImageRefineModal({
                 >
                     {/* Header */}
                     <View style={styles.header}>
-                        <Text style={styles.title}>Refine Image</Text>
+                        <View style={styles.titleContainer}>
+                            <Text style={styles.title}>Refine Image</Text>
+                            {processing && (
+                                <ActivityIndicator 
+                                    size="small" 
+                                    color="#31a8ff" 
+                                    style={styles.headerLoader}
+                                />
+                            )}
+                        </View>
                         <TouchableOpacity onPress={onClose} style={styles.closeButton}>
                             <Text style={styles.closeButtonText}>✕</Text>
                         </TouchableOpacity>
                     </View>
-
-                    {/* Processing Indicator */}
-                    {processing && (
-                        <View style={styles.processingContainer}>
-                            <ActivityIndicator size="large" color="#31a8ff" />
-                            <Text style={styles.processingText}>Refining image on canvas...</Text>
-                        </View>
-                    )}
-
-                    {/* Prompt Display */}
-                    {savedPrompt && (
-                        <View style={styles.promptContainer}>
-                            <Text style={styles.promptLabel}>Prompt:</Text>
-                            <Text style={styles.promptText} numberOfLines={3}>
-                                {savedPrompt}
-                            </Text>
-                        </View>
-                    )}
 
                     {/* Slider */}
                     <View style={styles.sliderContainer}>
@@ -266,16 +293,22 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginBottom: 20,
     },
+    titleContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
     title: {
         fontSize: 24,
         fontWeight: '700',
         color: '#ffffff',
     },
+    headerLoader: {
+        marginLeft: 12,
+    },
     closeButton: {
         width: 32,
         height: 32,
         borderRadius: 16,
-        backgroundColor: '#2a2a2a',
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -283,36 +316,6 @@ const styles = StyleSheet.create({
         fontSize: 20,
         color: '#ffffff',
         fontWeight: '600',
-    },
-    processingContainer: {
-        backgroundColor: '#2a2a2a',
-        padding: 20,
-        borderRadius: 12,
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    processingText: {
-        color: '#ffffff',
-        fontSize: 16,
-        marginTop: 12,
-        fontWeight: '600',
-    },
-    promptContainer: {
-        backgroundColor: '#2a2a2a',
-        padding: 12,
-        borderRadius: 8,
-        marginBottom: 16,
-    },
-    promptLabel: {
-        color: '#999999',
-        fontSize: 12,
-        marginBottom: 4,
-        fontWeight: '600',
-    },
-    promptText: {
-        color: '#ffffff',
-        fontSize: 14,
-        lineHeight: 20,
     },
     sliderContainer: {
         marginBottom: 20,
