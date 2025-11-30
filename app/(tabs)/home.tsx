@@ -1,16 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
-import PermissionModal from '../../components/PermissionModal';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
+import PermissionModal from '../../components/PermissionModal';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
@@ -106,7 +105,8 @@ export default function HomeScreen() {
       const uri = result.assets[0].uri;
       Image.getSize(uri, (width, height) => {
         console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
-        setCanvasData('Image', `${width} x ${height}`, 'ai');
+        // Set mode to 'manual' for imported photos - they shouldn't have blank canvas background
+        setCanvasData('Imported Photo', `${width} x ${height}`, 'manual');
         setCameraImage(uri);
         router.push('/canvas-editor');
       });

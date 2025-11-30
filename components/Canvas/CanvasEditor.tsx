@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   BackHandler,
   Dimensions, Image,
@@ -28,12 +30,15 @@ import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
 import { usePromptSaving } from '../../contexts/PromptSavingContext';
+import { useSAM } from '../../contexts/SAMContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
+import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
+import { convertImageToBase64 } from '../../utils/imageUtils';
 import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
@@ -71,6 +76,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showAspectRatioModal, setShowAspectRatioModal] = useState(false);
+  const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
+  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
+  const [showSaveNameModal, setShowSaveNameModal] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newItemName, setNewItemName] = useState('');
+  const [availableProjects, setAvailableProjects] = useState<any[]>([]);
+  const [selectedSaveProjectId, setSelectedSaveProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [canSendButton, setCanSendButton] = useState(false);
@@ -90,6 +102,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   // Layer management
   const [layers, setLayers] = useState<{ id: string; uri: string; name: string; visible: boolean }[]>([]);
 
+  // Track if current image is a blank canvas (needs white background)
+  const [isBlankCanvas, setIsBlankCanvas] = useState(false);
+
   // Drawing states
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
   const [drawingColor, setDrawingColor] = useState<string | null>(null);
@@ -105,7 +120,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const router = useRouter();
   const { cameraImage, setCameraImage } = useCameraFlow();
-  const { clear } = useLocalSearchParams<{ clear?: string }>();
+  const { clear, projectId, itemId, projectName, itemName, imageUri: paramImageUri } = useLocalSearchParams<{
+    clear?: string;
+    projectId?: string;
+    itemId?: string;
+    projectName?: string;
+    itemName?: string;
+    imageUri?: string;
+  }>();
   const { sharedImage, setSharedImage } = useImage();
   const { savedPrompt, generatedImage, setSavedPrompt, setGeneratedImage } = usePromptSaving();
 
@@ -128,6 +150,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle } = useDoodle();
   const [isDragDropActive, setIsDragDropActive] = useState(false);
+  const [dndActive, setDndActive] = useState(false);
+  const sam = useSAM();
+  const [dndProcessing, setDndProcessing] = useState(false);
   // Doodle context
   const {
     originalImage,
@@ -444,11 +469,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   }, []);
 
   const handleUndo = () => {
-    console.log('🔙 Undo pressed - canUndoDoodle:', canUndoDoodle, 'currentIndex:', currentDoodleIndex);
+    console.log('🔙 AI Mode Undo pressed - canUndoDoodle:', canUndoDoodle, 'previousImage:', !!previousImage);
 
+    // Prioritize doodle undo if there are drawing strokes, regardless of current tool
+    // This allows undoing drawings even when in AI mode
     if (canUndoDoodle) {
       const previousPaths = undoDoodle();
-      console.log('🔙 Undo doodle result:', previousPaths ? previousPaths.length : 'null');
+      console.log('🔙 Undo doodle result (works across modes):', previousPaths ? previousPaths.length : 'null');
 
       if (previousPaths !== null) {
         setCurrentDrawingPaths(previousPaths);
@@ -456,26 +483,36 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setCurrentDrawingPaths(getCurrentPaths());
       }
     } else if (previousImage && currentImage !== previousImage) {
+      // Fall back to AI-generated image undo
+      console.log('🔙 Undoing AI operation');
       setHasRedoAvailable(true);
       setCurrentImage(previousImage);
       setShowComparisonSlider(false);
+    } else {
+      console.log('⚠️ Nothing to undo');
     }
   };
 
   const handleRedo = () => {
-    console.log('🔜 Redo pressed - canRedoDoodle:', canRedoDoodle);
+    console.log('🔜 AI Mode Redo pressed - canRedoDoodle:', canRedoDoodle);
 
+    // Prioritize doodle redo if there are drawing strokes, regardless of current tool
+    // This allows redoing drawings even when in AI mode
     if (canRedoDoodle) {
       const nextPaths = redoDoodle();
-      console.log('🔜 Redo doodle result:', nextPaths ? nextPaths.length : 'null');
+      console.log('🔜 Redo doodle result (works across modes):', nextPaths ? nextPaths.length : 'null');
 
       if (nextPaths !== null) {
         setCurrentDrawingPaths(nextPaths);
       }
     } else if (canRedo && hasRedoAvailable && canvasImage) {
+      // Fall back to AI-generated image redo
+      console.log('🔜 Redoing AI operation');
       setPreviousImage(currentImage);
       setCurrentImage(canvasImage);
       setHasRedoAvailable(false);
+    } else {
+      console.log('⚠️ Nothing to redo');
     }
   };
 
@@ -876,6 +913,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setReferenceImage(cameraImage);
       addToHistory(cameraImage);
       setCameraImage(null);
+      setIsBlankCanvas(false); // Not a blank canvas - imported photo
 
       clearDoodleHistory();
       setCurrentDrawingPaths([]);
@@ -883,8 +921,106 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       setCapturedCompositeImage(cameraImage);
       setSharedImage(cameraImage);
+
+      console.log('✅ Imported photo set, isBlankCanvas:', false);
     }
   }, [cameraImage]);
+
+  // Load image from URL params when opening a saved project
+  useEffect(() => {
+    if (paramImageUri) {
+      console.log('📁 Loading image from saved project:', paramImageUri.substring(0, 50));
+      console.log('  🗂️ Project ID:', projectId);
+      console.log('  🗂️ Item ID:', itemId);
+
+      setOriginalImage(paramImageUri);
+      setPreviousImage(currentImage);
+      setCurrentImage(paramImageUri);
+      setHasRedoAvailable(false);
+      setReferenceImage(paramImageUri);
+      addToHistory(paramImageUri);
+      setIsBlankCanvas(false); // Not a blank canvas
+
+      clearDoodleHistory();
+      setCurrentDrawingPaths([]);
+      setPendingDoodle(null);
+
+      setCapturedCompositeImage(paramImageUri);
+      setSharedImage(paramImageUri);
+
+      // Fetch SAM masks in background
+      (async () => {
+        try {
+          console.log('🔎 CanvasEditor: Loading saved project, resetting SAM');
+          sam.resetForNewImage();
+
+          const ImageManipulator = (await import('expo-image-manipulator')).manipulateAsync;
+          const SaveFormat = (await import('expo-image-manipulator')).SaveFormat;
+
+          const manipResult = await ImageManipulator(
+            paramImageUri,
+            [],
+            { format: SaveFormat.PNG, base64: true }
+          );
+
+          if (manipResult.base64) {
+            await sam.fetchMasksForImage(manipResult.base64);
+            console.log('✅ SAM masks fetched for saved project image');
+          }
+        } catch (err) {
+          console.error('❌ SAM fetch error for saved project:', err);
+        }
+      })();
+    }
+  }, [paramImageUri, projectId, itemId]);
+
+  // Initialize blank canvas ONLY on first load without any image
+  const [hasInitialized, setHasInitialized] = useState(false);
+
+  useEffect(() => {
+    // Skip if already initialized
+    if (hasInitialized) return;
+
+    const initializeBlankCanvas = async () => {
+      // Only create blank canvas if we have absolutely no images at all
+      const hasAnyImage = currentImage || cameraImage || paramImageUri || sharedImage || originalImage;
+
+      if (hasAnyImage) {
+        // If we have any image, don't create blank canvas
+        console.log('📸 Image exists, skipping blank canvas creation');
+        setHasInitialized(true);
+        return;
+      }
+
+      // Only create blank canvas if dimensions are set (meaning user selected an option)
+      if (!dimensions) {
+        console.log('⏳ Waiting for dimensions to be set...');
+        return;
+      }
+
+      try {
+        console.log('📄 Initializing blank canvas with dimensions:', dimensions);
+        const { generateBlankCanvas } = await import('../../utils/imageUtils');
+        const blankCanvasUri = await generateBlankCanvas(dimensions);
+
+        console.log('✅ Blank canvas initialized:', blankCanvasUri.substring(0, 50));
+        setCurrentImage(blankCanvasUri);
+        setOriginalImage(blankCanvasUri);
+        setReferenceImage(blankCanvasUri);
+        setCapturedCompositeImage(blankCanvasUri);
+        setSharedImage(blankCanvasUri);
+        setIsBlankCanvas(true);
+
+        addToHistory(blankCanvasUri);
+        setHasInitialized(true);
+      } catch (error) {
+        console.error('❌ Failed to initialize blank canvas:', error);
+        setHasInitialized(true);
+      }
+    };
+
+    initializeBlankCanvas();
+  }, [dimensions, currentImage, cameraImage, paramImageUri, sharedImage, originalImage, hasInitialized]);
 
   useEffect(() => {
     const backAction = () => {
@@ -1046,52 +1182,115 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleImageEditing = async (userPrompt: string) => {
-    if (!currentImage) return;
-
     const imageBeforeEdit = currentImage;
     let result;
     const usedTextPrompt = !referenceImageForStyle && !!userPrompt;
 
     try {
-      if (referenceImageForStyle) {
-        setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
-        result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle);
-        setReferenceImageForStyle(null);
-      } else if (userPrompt) {
-        // Save the prompt and INPUT image before style transfer for refinement
-        setSavedPrompt(userPrompt);
-        // Save the INPUT image (x), not the output (y)
-        setGeneratedImage(currentImage);
-        console.log('💾 Saved prompt and INPUT image for refinement:', userPrompt);
-        
-        result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt);
-      }
+      // Check if we have an image or need to work with blank canvas
+      const hasImage = !!currentImage;
 
-      if (result && result.success && result.imageUri) {
-        console.log('✅ Image editing successful');
+      if (!hasImage) {
+        // Working with blank canvas
+        console.log('🎨 Working with blank canvas, dimensions:', dimensions);
 
-        setPreviousImage(imageBeforeEdit);
-        setCurrentImage(result.imageUri);
-        setHasRedoAvailable(false);
+        // Capture doodle if any
+        let doodleImageUri: string | undefined;
+        if (currentDrawingPaths.length > 0) {
+          console.log('✏️ Capturing doodle on blank canvas');
+          doodleImageUri = (await captureDoodleImage()) ?? undefined;
+        }
 
-        setCanvasImage(result.imageUri);
-        addToHistory(result.imageUri);
+        if (referenceImageForStyle) {
+          setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image on blank canvas...' }]);
+          result = await StyleTransferByTextandImageService.styleTransferByImageOnBlankCanvas(
+            dimensions,
+            referenceImageForStyle,
+            doodleImageUri
+          );
+          setReferenceImageForStyle(null);
+        } else if (userPrompt) {
+          setSavedPrompt(userPrompt);
+          console.log('💾 Saved prompt for blank canvas:', userPrompt);
 
-        setOriginalImage(result.imageUri);
-        setCapturedCompositeImage(result.imageUri);
-        setSharedImage(result.imageUri);
+          result = await StyleTransferByTextandImageService.styleTransferOnBlankCanvas(
+            dimensions,
+            userPrompt,
+            doodleImageUri
+          );
+        }
 
-        // Note: generatedImage was already set to the INPUT image above, not the output
+        if (result && result.success && result.imageUri) {
+          console.log('✅ Blank canvas style transfer successful');
 
-        setChatMessages(msgs =>
-          [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
-        );
+          setCurrentImage(result.imageUri);
+          setHasRedoAvailable(false);
 
-        setShowPromptModal(false);
+          setCanvasImage(result.imageUri);
+          addToHistory(result.imageUri);
+
+          setOriginalImage(result.imageUri);
+          setCapturedCompositeImage(result.imageUri);
+          setSharedImage(result.imageUri);
+          setGeneratedImage(result.imageUri);
+
+          // Clear doodles after successful generation
+          setCurrentDrawingPaths([]);
+          clearDoodleHistory();
+          setPendingDoodle(null);
+
+          setChatMessages(msgs =>
+            [...msgs, { from: 'ai', text: 'Image generated from blank canvas successfully!' }]
+          );
+
+          setShowPromptModal(false);
+        } else {
+          const errMessage = result?.errorMessage || "Could not generate image from blank canvas.";
+          setErrorMsg(errMessage);
+          setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+        }
       } else {
-        const errMessage = result?.errorMessage || "Could not process image.";
-        setErrorMsg(errMessage);
-        setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+        // Working with existing image
+        if (referenceImageForStyle) {
+          setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
+          result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle);
+          setReferenceImageForStyle(null);
+        } else if (userPrompt) {
+          // Save the prompt and INPUT image before style transfer for refinement
+          setSavedPrompt(userPrompt);
+          // Save the INPUT image (x), not the output (y)
+          setGeneratedImage(currentImage);
+          console.log('💾 Saved prompt and INPUT image for refinement:', userPrompt);
+
+          result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt);
+        }
+
+        if (result && result.success && result.imageUri) {
+          console.log('✅ Image editing successful');
+
+          setPreviousImage(imageBeforeEdit);
+          setCurrentImage(result.imageUri);
+          setHasRedoAvailable(false);
+
+          setCanvasImage(result.imageUri);
+          addToHistory(result.imageUri);
+
+          setOriginalImage(result.imageUri);
+          setCapturedCompositeImage(result.imageUri);
+          setSharedImage(result.imageUri);
+
+          // Note: generatedImage was already set to the INPUT image above, not the output
+
+          setChatMessages(msgs =>
+            [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
+          );
+
+          setShowPromptModal(false);
+        } else {
+          const errMessage = result?.errorMessage || "Could not process image.";
+          setErrorMsg(errMessage);
+          setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+        }
       }
     } catch (err: any) {
       const errMessage = "Image editing failed. Please try again.";
@@ -1252,13 +1451,127 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     router.replace('/home');
   };
 
-  const handleSaveAndLeave = () => {
-    clearAllState();
-    clearCameraFlow();
-    clearCanvasData();
-    clearAllDoodle();
+  const handleSaveAndLeave = async () => {
+    if (!currentImage) {
+      console.log('⚠️ No image to save');
+      clearAllState();
+      clearCameraFlow();
+      clearCanvasData();
+      clearAllDoodle();
+      setShowLeaveModal(false);
+      router.replace('/home');
+      return;
+    }
+
+    // If editing an existing item, show name input modal
+    if (projectId && itemId) {
+      setShowLeaveModal(false);
+      setNewItemName(itemName || 'AI Edit');
+      setShowSaveNameModal(true);
+      return;
+    }
+
+    // For new items, show project selection
     setShowLeaveModal(false);
-    router.replace('/home');
+    const projects = await ProjectService.getProjects();
+    setAvailableProjects(projects);
+    setSelectedSaveProjectId(null);
+    setNewProjectName('');
+    setNewItemName('');
+    setShowProjectSelectModal(true);
+  };
+
+  const handleSelectProject = (selectedProjectId: string) => {
+    setSelectedSaveProjectId(selectedProjectId);
+    setShowProjectSelectModal(false);
+    setNewItemName('');
+    setShowSaveNameModal(true);
+  };
+
+  const handleCreateNewProject = () => {
+    setShowProjectSelectModal(false);
+    setNewProjectName('');
+    setShowNewProjectModal(true);
+  };
+
+  const handleConfirmNewProject = async () => {
+    if (!newProjectName.trim()) {
+      Alert.alert('Error', 'Please enter a project name');
+      return;
+    }
+
+    const newProject = await ProjectService.createProject(newProjectName.trim());
+    if (newProject) {
+      setSelectedSaveProjectId(newProject.id);
+      setShowNewProjectModal(false);
+      setNewItemName('');
+      setShowSaveNameModal(true);
+    } else {
+      Alert.alert('Error', 'Failed to create project');
+    }
+  };
+
+  const handleCancelSave = () => {
+    setShowProjectSelectModal(false);
+    setShowNewProjectModal(false);
+    setShowSaveNameModal(false);
+    setSelectedSaveProjectId(null);
+    setNewProjectName('');
+    setNewItemName('');
+  };
+
+  const handleConfirmSaveName = () => {
+    if (!newItemName.trim()) {
+      Alert.alert('Error', 'Please enter a name for your edit');
+      return;
+    }
+    const targetProjectId = selectedSaveProjectId || projectId;
+    if (!targetProjectId) {
+      Alert.alert('Error', 'Please select a project');
+      return;
+    }
+    performSaveAndExit(targetProjectId, itemId, newItemName.trim());
+  };
+
+  const performSaveAndExit = async (saveProjectId?: string, saveItemId?: string, itemNameOverride?: string) => {
+    try {
+      console.log('💾 Saving project from AI mode...');
+      console.log('Project ID:', saveProjectId, 'Item ID:', saveItemId);
+
+      const name = itemNameOverride || itemName || 'AI Edit';
+      if (!currentImage) {
+        throw new Error('No image to save');
+      }
+      const result = await ProjectService.saveProject(
+        currentImage,
+        name,
+        saveProjectId,
+        saveItemId
+      );
+
+      if (result) {
+        console.log('✅ Project saved:', result.item.name, 'in project:', result.project.name);
+        Alert.alert(
+          'Success',
+          saveItemId ? 'Saved successfully' : `"${result.item.name}" saved to ${result.project.name}!`
+        );
+      } else {
+        console.error('❌ Failed to save project');
+        Alert.alert('Error', 'Failed to save project');
+        return;
+      }
+    } catch (error) {
+      console.error('❌ Error saving project:', error);
+      Alert.alert('Error', 'Failed to save project');
+      return;
+    } finally {
+      handleCancelSave();
+      clearAllState();
+      clearCameraFlow();
+      clearCanvasData();
+      clearAllDoodle();
+      router.replace('/home');
+    }
   };
 
   const handleAspectRatioSelect = async (label: string, size: string) => {
@@ -1306,6 +1619,29 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const canvasDimensions = getCanvasDimensions();
   const shownImage = currentImage;
+
+  // When image loads, request SAM masks in background
+  useEffect(() => {
+    let mounted = true;
+    if (!shownImage) return;
+
+    (async () => {
+      try {
+        console.log('🔎 Image changed, resetting SAM and fetching new masks');
+        // Reset SAM state and clear failed image cache for new image
+        sam.resetForNewImage();
+
+        console.log('🔎 Fetching SAM masks for shownImage');
+        const b64 = await convertImageToBase64(shownImage);
+        await sam.fetchMasksForImage(b64);
+        if (mounted) console.log('✅ SAM masks fetched, masks count:', sam.masks.length);
+      } catch (err) {
+        console.error('❌ SAM fetch failed:', err);
+      }
+    })();
+
+    return () => { mounted = false; };
+  }, [shownImage]);
 
   const closePromptModal = () => {
     if (loading) return;
@@ -1521,18 +1857,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 </View>
               </View>
 
-              <View style={{
-                position: 'absolute',
-                bottom: 10,
-                left: 20,
-                backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderRadius: 16,
-                zIndex: 100,
-              }}>
-                <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
-              </View>
             </View>
           ) : (
             // Normal mode - SPLIT into two paths based on tool active
@@ -1542,7 +1866,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <ViewShot
                   ref={canvasRef}
                   options={{ format: 'png', quality: 1.0 }}
-                  style={{ width: canvasDimensions.width, height: canvasDimensions.height }}
+                  style={{
+                    width: canvasDimensions.width,
+                    height: canvasDimensions.height,
+                    backgroundColor: 'transparent',
+                  }}
                 >
                   {showColorAdjustment ? (
                     <FilteredImage
@@ -1620,11 +1948,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   handleDragDropComplete(newImageUri);
                 }}
                 enabled={isDragDropEnabled && !loading}
+                dndMode={dndActive}
               >
                 <ViewShot
                   ref={canvasRef}
                   options={{ format: 'png', quality: 1.0 }}
-                  style={{ width: canvasDimensions.width, height: canvasDimensions.height }}
+                  style={{
+                    width: canvasDimensions.width,
+                    height: canvasDimensions.height,
+                    backgroundColor: 'transparent',
+                  }}
                 >
                   {showColorAdjustment ? (
                     <FilteredImage
@@ -1669,20 +2002,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           // No image loaded
           <View style={{ position: 'relative' }}>
             <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
-              <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text>
-            </View>
-
-            <View style={{
-              position: 'absolute',
-              bottom: 10,
-              left: 20,
-              backgroundColor: 'rgba(0, 0, 0, 0.7)',
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 16,
-              zIndex: 100,
-            }}>
-              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
+              {/* <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text> */}
             </View>
           </View>
         )}
@@ -2067,6 +2387,69 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onTextToolPress={handleTextToolPress}
             onSelectToolPress={handleSelectToolPress}
             onSmartLassoPress={handleSmartLassoPress}
+            // DnD controls
+            onDnDToggle={() => setDndActive(prev => !prev)}
+            dndActive={dndActive}
+            samAvailable={!!sam.masks && sam.masks.length > 0}
+            onSendDnD={async () => {
+              if (!sam.selectedMasks || sam.selectedMasks.length === 0) return;
+              try {
+                setDndProcessing(true);
+                // prepare final mask by combining selected masks
+                // prepare final mask by combining selected masks
+                const maskList = sam.selectedMasks.map(m => sam.masks[m.index]).filter(Boolean) as string[];
+                // TODO: Implement combineBase64Masks or handle maskList appropriately
+                const finalMaskBase64: string | null = null; // Placeholder, implement mask combining logic here if needed
+                if (!shownImage) {
+                  throw new Error('No image available for base64 conversion');
+                }
+                const imageBase64 = await convertImageToBase64(shownImage);
+                const new_coordinates = sam.selectedMasks.map(m => [m.offsetX, m.offsetY]);
+
+                const payload = {
+                  new_coordinates,
+                  image_base64: imageBase64,
+                  final_mask_base64: finalMaskBase64,
+                };
+
+                console.log('🎯 Hitting /api/dnd/relocate...');
+                console.log('📊 Payload:', {
+                  new_coordinates,
+                  image_base64_length: imageBase64.length,
+                  final_mask_base64_length: finalMaskBase64 && typeof finalMaskBase64 === 'string' ? finalMaskBase64.length : 0,
+                  selected_masks_count: sam.selectedMasks.length
+                });
+
+                const COMPOSE_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
+                const resp = await axios.post(COMPOSE_API, payload, { headers: { 'Content-Type': 'application/json' }, timeout: 120000 });
+
+                console.log('✅ /api/dnd/relocate SUCCESS');
+                console.log('📦 Response:', {
+                  image_base64_length: resp.data?.image_base64?.length || 0,
+                  processing_time: resp.data?.processing_time || 'N/A'
+                });
+
+                const dataUri = resp.data?.image_base64?.startsWith('data:') ? resp.data.image_base64 : `data:image/png;base64,${resp.data.image_base64}`;
+                if (dataUri) {
+                  setCurrentImage(dataUri);
+                  setCanvasImage(dataUri);
+                  addToHistory(dataUri);
+                }
+                sam.clearSelection();
+                setDndActive(false);
+              } catch (err: any) {
+                console.error('❌ /api/dnd/relocate ERROR:', err?.message || err);
+                if (err?.response) {
+                  console.error('📋 Error Response:', {
+                    status: err.response.status,
+                    statusText: err.response.statusText,
+                    data: err.response.data
+                  });
+                }
+              } finally {
+                setDndProcessing(false);
+              }
+            }}
           />
         </>
       )}
@@ -2261,6 +2644,130 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </TouchableWithoutFeedback>
       </Modal>
 
+      {/* Project Selection Modal */}
+      <Modal visible={showProjectSelectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+        <TouchableWithoutFeedback onPress={handleCancelSave}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.projectSelectModal}>
+                <Text style={styles.saveNameTitle}>Save To Project</Text>
+                <Text style={styles.saveNameSubtitle}>Select a project to save your edit</Text>
+
+                <ScrollView style={styles.projectList} showsVerticalScrollIndicator={false}>
+                  <TouchableOpacity
+                    style={styles.createProjectOption}
+                    onPress={handleCreateNewProject}
+                  >
+                    <View style={styles.createProjectIcon}>
+                      <MaterialIcons name="add" size={24} color="#31a8ff" />
+                    </View>
+                    <Text style={styles.createProjectText}>Create New Project</Text>
+                  </TouchableOpacity>
+
+                  {availableProjects.map((project) => (
+                    <TouchableOpacity
+                      key={project.id}
+                      style={styles.projectOption}
+                      onPress={() => handleSelectProject(project.id)}
+                    >
+                      {project.thumbnailUri ? (
+                        <Image
+                          source={{ uri: project.thumbnailUri }}
+                          style={styles.projectOptionThumbnail}
+                        />
+                      ) : (
+                        <View style={[styles.projectOptionThumbnail, styles.projectOptionPlaceholder]}>
+                          <Ionicons name="folder-outline" size={20} color="#666" />
+                        </View>
+                      )}
+                      <View style={styles.projectOptionInfo}>
+                        <Text style={styles.projectOptionName} numberOfLines={1}>{project.name}</Text>
+                        <Text style={styles.projectOptionCount}>
+                          {project.itemCount} {project.itemCount === 1 ? 'item' : 'items'}
+                        </Text>
+                      </View>
+                      <MaterialIcons name="chevron-right" size={24} color="#666" />
+                    </TouchableOpacity>
+                  ))}
+
+                  {availableProjects.length === 0 && (
+                    <Text style={styles.noProjectsText}>No projects yet. Create your first one!</Text>
+                  )}
+                </ScrollView>
+
+                <TouchableOpacity style={styles.cancelButton} onPress={handleCancelSave}>
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* New Project Name Modal */}
+      <Modal visible={showNewProjectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+        <TouchableWithoutFeedback onPress={handleCancelSave}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.saveNameModal}>
+                <Text style={styles.saveNameTitle}>New Project</Text>
+                <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
+
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newProjectName}
+                  onChangeText={setNewProjectName}
+                  placeholder="Project name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                />
+
+                <View style={styles.saveNameButtons}>
+                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
+                    <Text style={styles.saveNameCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmNewProject}>
+                    <Text style={styles.saveNameConfirmText}>Create</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Save Item Name Modal */}
+      <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+        <TouchableWithoutFeedback onPress={handleCancelSave}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.saveNameModal}>
+                <Text style={styles.saveNameTitle}>Name Your Edit</Text>
+                <Text style={styles.saveNameSubtitle}>Enter a name for this edit</Text>
+
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  placeholder="Edit name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                />
+
+                <View style={styles.saveNameButtons}>
+                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
+                    <Text style={styles.saveNameCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
+                    <Text style={styles.saveNameConfirmText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
       {currentDrawingPaths.length > 0 && (
         <ViewShot
           ref={doodleOnlyRef}
@@ -2270,7 +2777,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             left: -10000,
             top: -10000,
             width: canvasDimensions.width,
-            height: canvasDimensions.height
+            height: canvasDimensions.height,
+            backgroundColor: '#ffffff',
           }}
         >
           <DoodleOnlyCanvas
@@ -2861,5 +3369,157 @@ const styles = StyleSheet.create({
   posterResumeClose: {
     padding: 8,
     marginLeft: 8,
+  },
+  saveNameModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  saveNameModal: {
+    backgroundColor: '#2a2a2a',
+    borderRadius: 16,
+    padding: 24,
+    width: '85%',
+    maxWidth: 360,
+  },
+  saveNameTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  saveNameSubtitle: {
+    color: '#888',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  saveNameInput: {
+    backgroundColor: '#1a1a1a',
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 16,
+    color: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#3a3a3a',
+    marginBottom: 20,
+  },
+  saveNameButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  saveNameCancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginRight: 8,
+    borderRadius: 10,
+    backgroundColor: '#3a3a3a',
+    alignItems: 'center',
+  },
+  saveNameCancelText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  saveNameConfirmButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginLeft: 8,
+    borderRadius: 10,
+    backgroundColor: '#31a8ff',
+    alignItems: 'center',
+  },
+  saveNameConfirmText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  projectSelectModal: {
+    backgroundColor: '#2a2a2a',
+    borderRadius: 16,
+    padding: 24,
+    width: '90%',
+    maxWidth: 400,
+    maxHeight: '70%',
+  },
+  projectList: {
+    maxHeight: 300,
+    marginBottom: 16,
+  },
+  createProjectOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#31a8ff',
+    borderStyle: 'dashed',
+  },
+  createProjectIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: 'rgba(49, 168, 255, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  createProjectText: {
+    color: '#31a8ff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  projectOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  projectOptionThumbnail: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    marginRight: 12,
+    backgroundColor: '#333',
+  },
+  projectOptionPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  projectOptionInfo: {
+    flex: 1,
+  },
+  projectOptionName: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  projectOptionCount: {
+    color: '#888',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  noProjectsText: {
+    color: '#666',
+    fontSize: 14,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  cancelButton: {
+    paddingVertical: 14,
+    borderRadius: 10,
+    backgroundColor: '#3a3a3a',
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
   },
 });

@@ -63,7 +63,6 @@
     "fast-text-encoding": "^1.0.6",
     "gl-react": "^5.2.0",
     "gl-react-expo": "^5.2.1",
-    "jimp": "^1.6.0",
     "lucide-react": "^0.555.0",
     "onnxruntime-react-native": "^1.23.2",
     "pako": "^2.1.0",

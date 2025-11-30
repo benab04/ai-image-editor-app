@@ -1,7 +1,6 @@
 import axios from 'axios';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Image,
   PanResponder,
@@ -9,7 +8,9 @@ import {
   Text,
   View
 } from 'react-native';
+import { useSAM } from '../../contexts/SAMContext';
 import { convertImageToBase64 } from '../../utils/imageUtils';
+import { isPointInBase64Mask } from '../../utils/maskUtils';
 
 interface SegmentResponse {
   image_base64: string;
@@ -29,6 +30,8 @@ interface GestureCoordinatorProps {
   onComposeComplete: (newImageUri: string) => void;
   children: React.ReactNode;
   enabled: boolean;
+  // DnD selection mode (pre-fetched masks available)
+  dndMode?: boolean;
 }
 
 const SEGMENT_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/segment';
@@ -51,6 +54,7 @@ export default function GestureCoordinator({
   onComposeComplete,
   children,
   enabled,
+  dndMode,
 }: GestureCoordinatorProps) {
   // Local dimension tracking
   const [originalWidth, setOriginalWidth] = useState<number | null>(null);
@@ -76,6 +80,7 @@ export default function GestureCoordinator({
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [selectedMaskIndices, setSelectedMaskIndices] = useState<number[]>([]);
 
   // Gesture tracking refs
   const initialTouchCount = useRef(0);
@@ -96,12 +101,37 @@ export default function GestureCoordinator({
   const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null);
   const currentImageUri = useRef<string>(imageUri); // Track current image URI
 
+  const sam = useSAM();
+
   const getDistance = (touches: any[]) => {
     if (touches.length < 2) return 0;
     const [touch1, touch2] = touches;
     const dx = touch1.pageX - touch2.pageX;
     const dy = touch1.pageY - touch2.pageY;
     return Math.sqrt(dx * dx + dy * dy);
+  };
+
+  // Try toggle selection by checking each pre-fetched mask for the tapped point
+  const tryToggleSelectionFromMasks = async (tapX: number, tapY: number) => {
+    try {
+      if (!sam || !sam.masks || sam.masks.length === 0) return null;
+
+      const originalCoords = convertToOriginalCoordinates(tapX, tapY);
+      if (!originalCoords) return null;
+
+      for (let i = 0; i < sam.masks.length; i++) {
+        const maskB64 = sam.masks[i];
+        const hit = await isPointInBase64Mask(maskB64, originalCoords.x, originalCoords.y);
+        if (hit) {
+          sam.toggleSelectMask(i);
+          setSelectedMaskIndices(prev => prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i]);
+          return i;
+        }
+      }
+    } catch (err) {
+      console.error('tryToggleSelectionFromMasks error:', err);
+    }
+    return null;
   };
 
   // Update current image URI ref when prop changes
@@ -160,6 +190,7 @@ export default function GestureCoordinator({
   };
 
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
+
     try {
       console.log("🎯 Segmentation starting")
       console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
@@ -242,17 +273,37 @@ export default function GestureCoordinator({
 
       console.log('📤 Compose API payload - old_coordinates:', composePayload.old_coordinates, 'new_coordinates:', composePayload.new_coordinates);
 
+      console.log('🎯 Hitting /api/dnd/relocate (GestureCoordinator)...');
+      console.log('📊 Payload:', {
+        image_base64_length: image_base64.length,
+        old_coordinates: composePayload.old_coordinates,
+        new_coordinates: composePayload.new_coordinates
+      });
+
       const response = await axios.post<ComposeResponse>(
         COMPOSE_API,
         composePayload,
         { headers: { 'Content-Type': 'application/json' } }
       );
 
+      console.log('✅ /api/dnd/relocate SUCCESS (GestureCoordinator)');
+      console.log('📦 Response:', {
+        image_base64_length: response.data.image_base64?.length || 0,
+        processing_time: response.data.processing_time || 'N/A'
+      });
+
       const composedImageUri = toDataUri(response.data.image_base64);
       console.log('✅ Composition complete');
       onComposeComplete(composedImageUri);
     } catch (error: any) {
-      console.error('❌ Composition error:', error.message);
+      console.error('❌ /api/dnd/relocate ERROR (GestureCoordinator):', error.message);
+      if (error?.response) {
+        console.error('📋 Error Response:', {
+          status: error.response.status,
+          statusText: error.response.statusText,
+          data: error.response.data
+        });
+      }
       onComposeComplete(imageUri);
     } finally {
       setComposing(false);
@@ -314,7 +365,23 @@ export default function GestureCoordinator({
           }
 
           initialTouch.current = { x: locationX, y: locationY };
+          initialTouch.current = { x: locationX, y: locationY };
           savedTouchCoords.current = { x: locationX, y: locationY }; // Save for async use
+
+          // If DnD mode is active (pre-fetched masks available) then a tap should toggle selection
+          if ((dndMode as boolean) && sam && sam.masks && sam.masks.length > 0) {
+            try {
+              tryToggleSelectionFromMasks(locationX, locationY).then((idx: any) => {
+                if (idx !== null) {
+                  console.log('🟢 Mask toggled at index', idx);
+                }
+              });
+            } catch (err) {
+              console.error('Error toggling mask selection:', err);
+            }
+            // Do not start long-press segmentation when in dndMode
+            return;
+          }
 
           // Start long-press timer (2.5 seconds)
           console.log('⏱️ Starting 2.5s timer...');
@@ -421,10 +488,30 @@ export default function GestureCoordinator({
               translateY.setValue(0);
             }
           }
-        } else if (touchCount === 1 && isDraggingRef.current) {
-          // ONE FINGER + DRAGGING - Handle drag
-          dragPosition.x.setValue(baseDragPosition.current.x + gestureState.dx);
-          dragPosition.y.setValue(baseDragPosition.current.y + gestureState.dy);
+        } else if (touchCount === 1) {
+          // If DnD mode and there are selected masks, support multi-mask dragging
+          if ((dndMode as boolean) && sam && sam.selectedMasks && sam.selectedMasks.length > 0) {
+            // Start dragging if movement exceeds threshold
+            if (!isDraggingRef.current && (Math.abs(gestureState.dx) > 4 || Math.abs(gestureState.dy) > 4)) {
+              isDraggingRef.current = true;
+              setIsDragging(true);
+              // store base positions
+              baseDragPosition.current = { x: initialTouch.current?.x || 0, y: initialTouch.current?.y || 0 };
+              dragPosition.setValue({ x: baseDragPosition.current.x, y: baseDragPosition.current.y });
+            }
+
+            if (isDraggingRef.current) {
+              dragPosition.x.setValue(baseDragPosition.current.x + gestureState.dx);
+              dragPosition.y.setValue(baseDragPosition.current.y + gestureState.dy);
+            }
+            return;
+          }
+
+          // ONE FINGER + single-object dragging fallback
+          if (isDraggingRef.current) {
+            dragPosition.x.setValue(baseDragPosition.current.x + gestureState.dx);
+            dragPosition.y.setValue(baseDragPosition.current.y + gestureState.dy);
+          }
         }
       },
 
@@ -446,7 +533,25 @@ export default function GestureCoordinator({
           lastPinchDistance.current = null;
         } else if (touchCount === 1 || initialTouchCount.current === 1) {
           // ONE FINGER - Check if we were dragging
-          if (isDraggingRef.current && sourceCoordsRef.current && segmentedObjectRef.current) {
+          if ((dndMode as boolean) && sam && sam.selectedMasks && sam.selectedMasks.length > 0 && isDraggingRef.current) {
+            // Multi-mask drag completed: compute delta in original image coordinates and update offsets
+            const dx = gestureState.dx;
+            const dy = gestureState.dy;
+            const dxOriginal = widthRatioRef.current ? Math.round(dx * widthRatioRef.current) : 0;
+            const dyOriginal = heightRatioRef.current ? Math.round(dy * heightRatioRef.current) : 0;
+
+            sam.selectedMasks.forEach(m => {
+              const newX = (m.offsetX || 0) + dxOriginal;
+              const newY = (m.offsetY || 0) + dyOriginal;
+              sam.updateMaskOffset(m.index, newX, newY);
+            });
+
+            // Reset drag state
+            isDraggingRef.current = false;
+            setIsDragging(false);
+            dragPosition.setValue({ x: 0, y: 0 });
+            initialTouch.current = null;
+          } else if (isDraggingRef.current && sourceCoordsRef.current && segmentedObjectRef.current) {
             console.log('📍 Drag-drop completed, composing...');
 
             const capturedSource = sourceCoordsRef.current;
@@ -534,6 +639,27 @@ export default function GestureCoordinator({
         {...panResponder.panHandlers}
       >
         {children}
+
+        {/* Selected mask overlay - show highlighted mask when in DND mode and masks are selected */}
+        {dndMode && selectedMaskIndices.length > 0 && sam?.masks && (
+          <View style={[styles.maskOverlayContainer, { width: canvasWidth, height: canvasHeight }]} pointerEvents="none">
+            {selectedMaskIndices.map((maskIndex) => {
+              const maskBase64 = sam.masks[maskIndex];
+              if (!maskBase64) return null;
+
+              const maskUri = maskBase64.startsWith('data:') ? maskBase64 : `data:image/png;base64,${maskBase64}`;
+
+              return (
+                <Image
+                  key={maskIndex}
+                  source={{ uri: maskUri }}
+                  style={[styles.selectedMaskImage, { width: canvasWidth, height: canvasHeight }]}
+                  resizeMode="contain"
+                />
+              );
+            })}
+          </View>
+        )}
 
         {/* Dragged object overlay */}
         {isDragging && segmentedObject && (
@@ -658,5 +784,19 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginTop: 12,
     fontWeight: '600',
+  },
+  maskOverlayContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    zIndex: 2,
+    pointerEvents: 'none',
+  },
+  selectedMaskImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    opacity: 0.5,
+    tintColor: '#31a8ff',
   },
 });

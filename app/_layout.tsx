@@ -13,6 +13,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CanvasProvider } from '../contexts/CanvasContext';
 import { DoodleProvider } from '../contexts/DoodleContext';
 import { EditorProvider } from '../contexts/EditorContext';
+import { SAMProvider } from '../contexts/SAMContext';
 import { SessionProvider } from '../contexts/SessionContext';
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -23,6 +24,7 @@ function AppContent() {
 
   return (
     <SessionProvider>
+      <SAMProvider>
         <ToolProvider>
           <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
             <Stack
@@ -40,6 +42,7 @@ function AppContent() {
             <StatusBar style="light" backgroundColor="#000000" />
           </ThemeProvider>
         </ToolProvider>
+      </SAMProvider>
     </SessionProvider>
   );
 }

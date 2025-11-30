@@ -45,6 +45,7 @@ export default function DrawingCanvas({
   const isDrawingRef = useRef<boolean>(false);
   const pathRef = useRef<string>('');
   const enabledRef = useRef<boolean>(enabled);
+  const lastValidPointRef = useRef<{ x: number; y: number } | null>(null);
 
   // Update refs when props change
   useEffect(() => {
@@ -57,20 +58,67 @@ export default function DrawingCanvas({
     setPaths(existingPaths);
   }, [existingPaths]);
 
+  // Helper function to check if point is within canvas bounds using coordinate geometry
+  // Check if (x, y) coordinates are strictly within the rectangle bounds [0, canvasWidth] × [0, canvasHeight]
+  const isPointInBounds = (x: number, y: number): boolean => {
+    // Validate that coordinates are numbers
+    if (typeof x !== 'number' || typeof y !== 'number' || isNaN(x) || isNaN(y)) {
+      console.log('⚠️ Invalid coordinates:', { x, y });
+      return false;
+    }
+
+    // Use strict inequality to ensure point is within rectangle bounds
+    // x must be in range [0, canvasWidth], y must be in range [0, canvasHeight]
+    const withinBounds = x >= 0 && x <= canvasWidth && y >= 0 && y <= canvasHeight;
+
+    if (!withinBounds) {
+      console.log('⚠️ Coordinates outside canvas:', { x, y, canvasWidth, canvasHeight });
+    }
+
+    return withinBounds;
+  };
+
+  // Helper function to clamp point to canvas bounds
+  const clampPoint = (x: number, y: number): { x: number; y: number } => {
+    return {
+      x: Math.max(0, Math.min(canvasWidth, x)),
+      y: Math.max(0, Math.min(canvasHeight, y))
+    };
+  };
+
   const handleTouchStart = (event: any) => {
     if (!enabledRef.current) {
       console.log('⚠️ Touch start blocked - not enabled');
       return;
     }
 
-    console.log('✏️ Touch started - isEraser:', isEraser, 'strokeWidth:', strokeWidth);
-    isDrawingRef.current = true;
-
     const touch = event.nativeEvent.touches[0];
+    if (!touch) {
+      console.log('⚠️ No touch data available');
+      return;
+    }
+
     const { locationX, locationY } = touch;
 
+    // Validate coordinates exist and are within canvas bounds using coordinate geometry
+    if (locationX === undefined || locationY === undefined) {
+      console.log('⚠️ Touch coordinates undefined');
+      return;
+    }
+
+    // Check if starting point (x, y) is within the canvas rectangle [0, canvasWidth] × [0, canvasHeight]
+    if (!isPointInBounds(locationX, locationY)) {
+      console.log('⚠️ Touch start outside canvas bounds - blocking draw');
+      return;
+    }
+
+    console.log('✏️ Touch started at valid coordinates:', { x: locationX, y: locationY });
+    console.log('✏️ Canvas bounds:', { width: canvasWidth, height: canvasHeight });
+
+    isDrawingRef.current = true;
+    lastValidPointRef.current = { x: locationX, y: locationY };
+
     const newPath = `M${locationX},${locationY}`;
-    console.log('✏️ Initial path:', newPath, 'at', locationX, locationY);
 
     pathRef.current = newPath;
     setCurrentPath(newPath);
@@ -82,7 +130,35 @@ export default function DrawingCanvas({
     }
 
     const touch = event.nativeEvent.touches[0];
+    if (!touch) {
+      console.log('⚠️ No touch data, ending path');
+      handleTouchEnd();
+      return;
+    }
+
     const { locationX, locationY } = touch;
+
+    // Validate coordinates exist
+    if (locationX === undefined || locationY === undefined) {
+      console.log('⚠️ Touch coordinates undefined, ending path');
+      handleTouchEnd();
+      return;
+    }
+
+    // Use coordinate geometry to check if current point (x, y) is within canvas rectangle
+    // If point moved outside [0, canvasWidth] × [0, canvasHeight], stop drawing
+    if (!isPointInBounds(locationX, locationY)) {
+      console.log('⚠️ Coordinate geometry check: Point outside canvas bounds');
+      console.log('   Current point:', { x: locationX, y: locationY });
+      console.log('   Canvas bounds: [0, ' + canvasWidth + '] × [0, ' + canvasHeight + ']');
+      console.log('   Ending drawing stroke');
+      // Terminate the current stroke - user moved outside the drawable area
+      handleTouchEnd();
+      return;
+    }
+
+    // Point is valid and within bounds - continue drawing
+    lastValidPointRef.current = { x: locationX, y: locationY };
 
     pathRef.current = `${pathRef.current} L${locationX},${locationY}`;
     setCurrentPath(pathRef.current);
@@ -94,6 +170,7 @@ export default function DrawingCanvas({
       isDrawingRef.current = false;
       pathRef.current = '';
       setCurrentPath('');
+      lastValidPointRef.current = null;
       return;
     }
 
@@ -105,6 +182,7 @@ export default function DrawingCanvas({
       isDrawingRef.current = false;
       pathRef.current = '';
       setCurrentPath('');
+      lastValidPointRef.current = null;
       return;
     }
 
@@ -129,6 +207,7 @@ export default function DrawingCanvas({
     isDrawingRef.current = false;
     pathRef.current = '';
     setCurrentPath('');
+    lastValidPointRef.current = null;
 
     if (onDrawingComplete) {
       console.log('📤 Calling onDrawingComplete with', updatedPaths.length, 'paths');

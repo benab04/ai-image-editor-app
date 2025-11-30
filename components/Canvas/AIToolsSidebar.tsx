@@ -17,6 +17,11 @@ interface AIToolsSidebarProps {
   onSelectToolPress?: () => void;
   onSmartLassoPress?: () => void;
   onColorToolPress?: () => void;
+  // DnD controls
+  onDnDToggle?: () => void;
+  dndActive?: boolean;
+  onSendDnD?: () => void;
+  samAvailable?: boolean;
 }
 
 const aiTools = [
@@ -51,6 +56,11 @@ export default function AIToolsSidebar({
   onSelectToolPress,
   onSmartLassoPress,
   onColorToolPress,
+  // DnD props
+  onDnDToggle,
+  dndActive,
+  onSendDnD,
+  samAvailable,
 }: AIToolsSidebarProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -195,6 +205,40 @@ export default function AIToolsSidebar({
     </TouchableOpacity>
   );
 
+  const renderDnDButton = () => {
+    const label = dndActive ? 'STOP DND' : 'DO DND';
+    const disabled = !samAvailable;
+    return (
+      <TouchableOpacity
+        style={[styles.dndButton, disabled && styles.dndButtonDisabled]}
+        onPress={() => {
+          if (disabled) return;
+          if (onDnDToggle) onDnDToggle();
+          onClose();
+        }}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.dndText}>{label}</Text>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderSendButton = () => {
+    if (!dndActive || !onSendDnD) return null;
+    return (
+      <TouchableOpacity
+        style={[styles.dndButton, { backgroundColor: '#22c55e', marginTop: 8 }]}
+        onPress={() => {
+          onSendDnD();
+          onClose();
+        }}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.dndText}>SEND</Text>
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <>
       <View
@@ -206,6 +250,9 @@ export default function AIToolsSidebar({
         {/* Fixed tools */}
         <View style={styles.section}>
           {fixedTools.map(renderToolButton)}
+          {/* DnD control - appears alongside fixed tools */}
+          {renderDnDButton()}
+          {renderSendButton()}
         </View>
 
         <View style={styles.sectionDivider} />
@@ -311,5 +358,22 @@ const styles = StyleSheet.create({
   toolNameActive: {
     color: '#ffffff',
     fontWeight: '600',
+  },
+  dndButton: {
+    marginTop: 10,
+    width: '100%',
+    borderRadius: 14,
+    backgroundColor: '#1a73e8',
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  dndButtonDisabled: {
+    backgroundColor: '#333333',
+    opacity: 0.6,
+  },
+  dndText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 12,
   },
 });

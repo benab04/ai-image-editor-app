@@ -93,7 +93,7 @@ export default function AIStudioModal({ visible, onClose, currentImage }: AIStud
                         ) : (
                             <View style={styles.placeholderContainer}>
                                 <MaterialIcons name="image" size={64} color="#666" />
-                                <Text style={styles.placeholderText}>No image loaded</Text>
+                                {/* <Text style={styles.placeholderText}>No image loaded</Text> */}
                             </View>
                         )}
                     </View>

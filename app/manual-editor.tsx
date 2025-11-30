@@ -34,7 +34,9 @@ import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useCanvas } from '../contexts/CanvasContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import { useEditor } from '../contexts/EditorContext';
+import { useSAM } from '../contexts/SAMContext';
 import { Project, ProjectService } from '../services/ProjectService';
+import { convertImageToBase64 } from '../utils/imageUtils';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -144,6 +146,7 @@ export default function ManualEditorScreen() {
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage, getCurrentPaths, undoDoodle, canUndoDoodle, redoDoodle, canRedoDoodle, addDoodle } = useDoodle();
+  const sam = useSAM();
 
   // Track if we're currently undoing to prevent auto-capture
   const isUndoingRef = useRef(false);
@@ -182,6 +185,19 @@ export default function ManualEditorScreen() {
       setCurrentImageUri(initialImage);
       // Add initial image to history if not already there
       addToHistory(initialImage);
+      // trigger SAM masks in background
+      (async () => {
+        try {
+          console.log('🔎 Manual editor: Image changed, resetting SAM');
+          sam.resetForNewImage();
+
+          const b64 = await convertImageToBase64(initialImage);
+          await sam.fetchMasksForImage(b64);
+          console.log('✅ SAM masks fetched for manual editor');
+        } catch (err) {
+          console.error('❌ SAM fetch error (manual):', err);
+        }
+      })();
     }
   }, [capturedCompositeImage, canvasImage, referenceImage, paramImageUri]);
 
@@ -192,6 +208,42 @@ export default function ManualEditorScreen() {
       setCurrentImageUri(canvasImage);
     }
   }, [canvasImage]);
+
+  // Initialize blank canvas when entering manual mode without an image
+  useEffect(() => {
+    const initializeBlankCanvas = async () => {
+      // Check if we need to initialize a blank canvas
+      const needsBlankCanvas =
+        !currentImageUri &&
+        !capturedCompositeImage &&
+        !canvasImage &&
+        !referenceImage &&
+        !paramImageUri &&
+        dimensions;
+
+      if (needsBlankCanvas) {
+        try {
+          console.log('📄 [Manual] Initializing blank canvas with dimensions:', dimensions);
+          const { generateBlankCanvas } = await import('../utils/imageUtils');
+          const blankCanvasUri = await generateBlankCanvas(dimensions);
+
+          console.log('✅ [Manual] Blank canvas initialized:', blankCanvasUri.substring(0, 50));
+          setCurrentImageUri(blankCanvasUri);
+          setCanvasImage(blankCanvasUri);
+          addToHistory(blankCanvasUri);
+        } catch (error) {
+          console.error('❌ [Manual] Failed to initialize blank canvas:', error);
+        }
+      }
+    };
+
+    // Small delay to ensure all context values are settled
+    const timer = setTimeout(() => {
+      initializeBlankCanvas();
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [dimensions, currentImageUri, capturedCompositeImage, canvasImage, referenceImage, paramImageUri]);
 
   const hasImage = !!currentImageUri;
   const imageUri = currentImageUri || '';
@@ -259,18 +311,18 @@ export default function ManualEditorScreen() {
     }
   };
 
-  // Unified undo handler
+  // Unified undo handler - works across drawing and image edits
   const handleUndo = async () => {
     console.log('🔙 Undo triggered - canUndo:', canUndo, 'canUndoDoodle:', canUndoDoodle);
     isUndoingRef.current = true;
 
-    // Check if we have drawing history to undo
-    if (canUndoDoodle && (selectedTool === 'brush' || selectedTool === 'eraser')) {
-      console.log('🔙 Undoing drawing stroke');
+    // Prioritize doodle undo if there are drawing strokes, regardless of current tool
+    if (canUndoDoodle) {
+      console.log('🔙 Undoing drawing stroke (works across modes)');
       undoDoodle();
       // The canvas will automatically re-render with the previous paths
     } else if (canUndo) {
-      // Fall back to image history undo (for crop, color adjustments, text snapshots)
+      // Fall back to image history undo (for crop, color adjustments, text snapshots, AI operations)
       console.log('🔙 Undoing from image history');
       undo();
       // currentImageUri will be synced via useEffect when canvasImage updates
@@ -283,17 +335,17 @@ export default function ManualEditorScreen() {
     }, 200);
   };
 
-  // Unified redo handler
+  // Unified redo handler - works across drawing and image edits
   const handleRedo = async () => {
     console.log('🔜 Redo triggered - canRedo:', canRedo, 'canRedoDoodle:', canRedoDoodle);
 
-    // Check if we have drawing history to redo
-    if (canRedoDoodle && (selectedTool === 'brush' || selectedTool === 'eraser')) {
-      console.log('🔜 Redoing drawing stroke');
+    // Prioritize doodle redo if there are drawing strokes, regardless of current tool
+    if (canRedoDoodle) {
+      console.log('🔜 Redoing drawing stroke (works across modes)');
       redoDoodle();
       // The canvas will automatically re-render with the next paths
     } else if (canRedo) {
-      // Fall back to image history redo (for crop, color adjustments)
+      // Fall back to image history redo (for crop, color adjustments, AI operations)
       console.log('🔜 Redoing from image history');
       redo();
       // currentImageUri will be synced via useEffect when canvasImage updates
@@ -518,9 +570,12 @@ export default function ManualEditorScreen() {
   const performSaveAndExit = async (projectId?: string, itemId?: string, itemNameOverride?: string) => {
     if (currentImageUri) {
       try {
+        console.log('💾 Saving project from Manual mode...');
         const targetProjectId = projectId || currentProjectId;
         const targetItemId = itemId || currentItemId;
         const nameToUse = itemNameOverride || currentItemName;
+
+        console.log('Project ID:', targetProjectId, 'Item ID:', targetItemId, 'Name:', nameToUse);
 
         const result = await ProjectService.saveProject(
           currentImageUri,
@@ -530,21 +585,24 @@ export default function ManualEditorScreen() {
         );
 
         if (result) {
-          console.log('✅ Item saved:', result.item.name, 'in project:', result.project.name);
+          console.log('✅ Project saved:', result.item.name, 'in project:', result.project.name);
           if (targetItemId) {
             Alert.alert('Success', 'Saved successfully');
           } else {
             Alert.alert('Success', `"${result.item.name}" saved to ${result.project.name}!`);
           }
         } else {
+          console.error('❌ Failed to save project');
           Alert.alert('Error', 'Failed to save.');
           return;
         }
       } catch (error) {
-        console.error('Error saving:', error);
+        console.error('❌ Error saving project:', error);
         Alert.alert('Error', 'Failed to save.');
         return;
       }
+    } else {
+      console.log('⚠️ No image to save');
     }
 
     clearAllState();
@@ -653,6 +711,7 @@ export default function ManualEditorScreen() {
               style={{
                 width: canvasDimensions.width,
                 height: canvasDimensions.height,
+                backgroundColor: 'transparent',
               }}
             >
               {/* Base image */}
@@ -682,7 +741,7 @@ export default function ManualEditorScreen() {
                   width: canvasDimensions.width,
                   height: canvasDimensions.height
                 }]}>
-                  <Text style={styles.emptyText}>No image loaded</Text>
+                  {/* <Text style={styles.emptyText}>No image loaded</Text> */}
                 </View>
               )}
 
@@ -741,6 +800,7 @@ export default function ManualEditorScreen() {
               style={{
                 width: canvasDimensions.width,
                 height: canvasDimensions.height,
+                backgroundColor: 'transparent',
               }}
             >
               {hasImage ? (
@@ -769,7 +829,7 @@ export default function ManualEditorScreen() {
                   width: canvasDimensions.width,
                   height: canvasDimensions.height
                 }]}>
-                  <Text style={styles.emptyText}>No image loaded</Text>
+                  {/* <Text style={styles.emptyText}>No image loaded</Text> */}
                 </View>
               )}
             </ViewShot>

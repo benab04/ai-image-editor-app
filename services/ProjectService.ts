@@ -57,16 +57,43 @@ export class ProjectService {
    */
   static async generateThumbnail(imageUri: string, itemId: string): Promise<string | null> {
     try {
+      console.log('📸 Generating thumbnail for:', imageUri.substring(0, 50));
+
+      // For data URIs, we need to save them as a file first for manipulateAsync to work properly
+      let sourceUri = imageUri;
+      let tempFileCreated = false;
+
+      if (imageUri.startsWith('data:')) {
+        // Save data URI to a temporary file
+        const tempPath = `${cacheDirectory}temp_thumb_${Date.now()}.png`;
+        const base64Data = imageUri.split(',')[1];
+        await writeAsStringAsync(tempPath, base64Data, {
+          encoding: EncodingType.Base64,
+        });
+        sourceUri = tempPath;
+        tempFileCreated = true;
+      }
+
       // Create thumbnail (max 300px width, compressed JPEG)
       const result = await manipulateAsync(
-        imageUri,
+        sourceUri,
         [{ resize: { width: 300 } }],
-        { compress: 0.6, format: SaveFormat.JPEG }
+        { compress: 0.7, format: SaveFormat.JPEG }
       );
 
+      // Clean up temp file if created
+      if (tempFileCreated) {
+        try {
+          await deleteAsync(sourceUri, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('Failed to cleanup temp thumbnail file:', cleanupError);
+        }
+      }
+
+      console.log('✅ Thumbnail generated:', result.uri.substring(0, 50));
       return result.uri;
     } catch (error) {
-      console.error('Error generating thumbnail:', error);
+      console.error('❌ Error generating thumbnail:', error);
       return null;
     }
   }
