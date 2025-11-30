@@ -225,7 +225,7 @@ export class StyleTransferByTextandImageService {
   ): Promise<AIServiceResponse> {
     try {
       // Demo API call - replace with actual canvas API
-      const response = await axios.post(`${API_BASE}/api/canvas-generate`, {
+      const response = await axios.post(`${GENERATE_ENDPOINT2}`, {
         prompt: prompt.trim(),
         canvas_data: canvasData || {}
       }, {
@@ -283,7 +283,7 @@ export class StyleTransferByTextandImageService {
     try {
       const imgBase64 = await this.toBase64(sourceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/remove-background`, {
+      const response = await axios.post(`${GENERATE_ENDPOINT2}`, {
         source_image: imgBase64
       }, {
         timeout: TIMEOUT_DURATION,
@@ -341,7 +341,7 @@ export class StyleTransferByTextandImageService {
     try {
       const imgBase64 = await this.toBase64(sourceImageUri);
 
-      const response = await axios.post(`${API_BASE}/api/remove-object`, {
+      const response = await axios.post(`${GENERATE_ENDPOINT2}`, {
         source_image: imgBase64,
         mask: maskData
       }, {
