@@ -1072,11 +1072,28 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const userPrompt = promptText.trim();
     if (!userPrompt && !referenceImageForStyle) return;
 
+    // Close all modals immediately
+    setShowPromptModal(false);
+    setShowAISidebar(false);
+    setShowSuggestions(false);
+    setShowReplicationModal(false);
+    setShowIdeationModal(false);
+    setShowControlAIModal(false);
+    setShowAIStudioModal(false);
+    setShowRefineModal(false);
+    setShowSketchColorModal(false);
+    setShowCropModal(false);
+    setShowAspectRatioModal(false);
+    setShowColorAdjustment(false);
+    setShowLayersModal(false);
+    setShowSelectOverlay(false);
+    setShowSmartLasso(false);
+    Keyboard.dismiss();
+
     // POSTER MODE: Upload image and get MCQ questions
     if (isPosterMode && currentImage) {
       setLoading(true);
       setErrorMsg(null);
-      Keyboard.dismiss();
       setPromptText('');
 
       if (userPrompt) {
@@ -1090,7 +1107,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.log('✅ Got MCQ questions:', result.data.questions.length);
         setPosterMCQData(result.data);
         setShowPosterMCQModal(true);
-        setShowPromptModal(false);
       } else {
         const errMessage = result.errorMessage || 'Failed to get poster questions';
         setErrorMsg(errMessage);
@@ -1104,8 +1120,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     // NORMAL MODE: Continue with existing flow
     setLoading(true);
     setErrorMsg(null);
-    Keyboard.dismiss();
-
     setPromptText('');
 
     if (userPrompt) {
@@ -1184,113 +1198,75 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handleImageEditing = async (userPrompt: string) => {
     const imageBeforeEdit = currentImage;
     let result;
-    const usedTextPrompt = !referenceImageForStyle && !!userPrompt;
 
     try {
-      // Check if we have an image or need to work with blank canvas
-      const hasImage = !!currentImage;
-
-      if (!hasImage) {
-        // Working with blank canvas
-        console.log('🎨 Working with blank canvas, dimensions:', dimensions);
-
-        // Capture doodle if any
-        let doodleImageUri: string | undefined;
-        if (currentDrawingPaths.length > 0) {
-          console.log('✏️ Capturing doodle on blank canvas');
-          doodleImageUri = (await captureDoodleImage()) ?? undefined;
-        }
-
-        if (referenceImageForStyle) {
-          setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image on blank canvas...' }]);
-          result = await StyleTransferByTextandImageService.styleTransferByImageOnBlankCanvas(
-            dimensions,
-            referenceImageForStyle,
-            doodleImageUri
-          );
-          setReferenceImageForStyle(null);
-        } else if (userPrompt) {
-          setSavedPrompt(userPrompt);
-          console.log('💾 Saved prompt for blank canvas:', userPrompt);
-
-          result = await StyleTransferByTextandImageService.styleTransferOnBlankCanvas(
-            dimensions,
-            userPrompt,
-            doodleImageUri
-          );
-        }
-
-        if (result && result.success && result.imageUri) {
-          console.log('✅ Blank canvas style transfer successful');
-
-          setCurrentImage(result.imageUri);
-          setHasRedoAvailable(false);
-
-          setCanvasImage(result.imageUri);
-          addToHistory(result.imageUri);
-
-          setOriginalImage(result.imageUri);
-          setCapturedCompositeImage(result.imageUri);
-          setSharedImage(result.imageUri);
-          setGeneratedImage(result.imageUri);
-
-          // Clear doodles after successful generation
-          setCurrentDrawingPaths([]);
-          clearDoodleHistory();
-          setPendingDoodle(null);
-
-          setChatMessages(msgs =>
-            [...msgs, { from: 'ai', text: 'Image generated from blank canvas successfully!' }]
-          );
-
-          setShowPromptModal(false);
-        } else {
-          const errMessage = result?.errorMessage || "Could not generate image from blank canvas.";
-          setErrorMsg(errMessage);
-          setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
-        }
+      // Determine source image: use current image or generate blank canvas
+      let sourceImageUri: string;
+      if (currentImage) {
+        sourceImageUri = currentImage;
       } else {
-        // Working with existing image
-        if (referenceImageForStyle) {
-          setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
-          result = await StyleTransferByTextandImageService.styleTransferByImage(currentImage, referenceImageForStyle);
-          setReferenceImageForStyle(null);
-        } else if (userPrompt) {
-          // Save the prompt and INPUT image before style transfer for refinement
-          setSavedPrompt(userPrompt);
-          // Save the INPUT image (x), not the output (y)
-          setGeneratedImage(currentImage);
-          console.log('💾 Saved prompt and INPUT image for refinement:', userPrompt);
+        // Generate blank canvas if no image exists
+        console.log('📄 Generating blank canvas, dimensions:', dimensions);
+        const { generateBlankCanvas } = await import('../../utils/imageUtils');
+        sourceImageUri = await generateBlankCanvas(dimensions);
+      }
 
-          result = await StyleTransferByTextandImageService.styleTransferByText(currentImage, userPrompt);
+      // Capture doodle if any (works for both blank canvas and existing images)
+      let doodleImageUri: string | undefined;
+      if (currentDrawingPaths.length > 0) {
+        console.log('✏️ Capturing doodle');
+        doodleImageUri = (await captureDoodleImage()) ?? undefined;
+        if (doodleImageUri) {
+          sourceImageUri = doodleImageUri; // Use doodled image as source
         }
+      }
 
-        if (result && result.success && result.imageUri) {
-          console.log('✅ Image editing successful');
+      // Route to appropriate API based on input type
+      if (referenceImageForStyle) {
+        // Use Generate_Endpoint for reference image style transfer
+        setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
+        result = await StyleTransferByTextandImageService.styleTransferByImage(
+          sourceImageUri,
+          referenceImageForStyle
+        );
+        setReferenceImageForStyle(null);
+      } else if (userPrompt) {
+        // Use GENERATE_ENDPOINT2 for text prompt
+        setSavedPrompt(userPrompt);
+        setGeneratedImage(sourceImageUri); // Save the INPUT image for refinement
+        console.log('💾 Saved prompt and INPUT image for refinement:', userPrompt);
 
-          setPreviousImage(imageBeforeEdit);
-          setCurrentImage(result.imageUri);
-          setHasRedoAvailable(false);
+        result = await StyleTransferByTextandImageService.styleTransferByText(sourceImageUri, userPrompt);
+      }
 
-          setCanvasImage(result.imageUri);
-          addToHistory(result.imageUri);
+      if (result && result.success && result.imageUri) {
+        console.log('✅ Style transfer successful');
 
-          setOriginalImage(result.imageUri);
-          setCapturedCompositeImage(result.imageUri);
-          setSharedImage(result.imageUri);
+        setPreviousImage(imageBeforeEdit || null);
+        setCurrentImage(result.imageUri);
+        setHasRedoAvailable(false);
 
-          // Note: generatedImage was already set to the INPUT image above, not the output
+        setCanvasImage(result.imageUri);
+        addToHistory(result.imageUri);
 
-          setChatMessages(msgs =>
-            [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
-          );
+        setOriginalImage(result.imageUri);
+        setCapturedCompositeImage(result.imageUri);
+        setSharedImage(result.imageUri);
 
-          setShowPromptModal(false);
-        } else {
-          const errMessage = result?.errorMessage || "Could not process image.";
-          setErrorMsg(errMessage);
-          setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
-        }
+        // Clear doodles after successful generation
+        setCurrentDrawingPaths([]);
+        clearDoodleHistory();
+        setPendingDoodle(null);
+
+        setChatMessages(msgs =>
+          [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
+        );
+
+        setShowPromptModal(false);
+      } else {
+        const errMessage = result?.errorMessage || "Could not process image.";
+        setErrorMsg(errMessage);
+        setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
       }
     } catch (err: any) {
       const errMessage = "Image editing failed. Please try again.";
@@ -2011,13 +1987,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         {loading && (
           <View style={{
             ...StyleSheet.absoluteFillObject,
-            backgroundColor: 'rgba(0,0,0,0.30)',
+            backgroundColor: 'rgba(0,0,0,0.50)',
             justifyContent: 'center',
             alignItems: 'center',
-            zIndex: 10,
+            zIndex: 1000,
           }}>
             <ActivityIndicator size="large" color="#31a8ff" />
-            <Text style={{ color: '#ffffff', marginTop: 10 }}>Processing...</Text>
+            <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 16, fontWeight: '500' }}>Processing...</Text>
           </View>
         )}
 
@@ -2187,7 +2163,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
-      {!showPromptModal && (
+      {!showPromptModal && !loading && (
         <TouchableOpacity
           style={[
             styles.aiSidebarToggle,
@@ -2416,7 +2392,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 console.log('📊 Payload:', {
                   new_coordinates,
                   image_base64_length: imageBase64.length,
-                  final_mask_base64_length: finalMaskBase64 && typeof finalMaskBase64 === 'string' ? finalMaskBase64.length : 0,
+                  final_mask_base64_length: (finalMaskBase64 ?? '').length,
                   selected_masks_count: sam.selectedMasks.length
                 });
 
