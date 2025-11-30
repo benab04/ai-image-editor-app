@@ -1,20 +1,20 @@
 // CropModal.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import React, { useEffect, useState } from 'react';
 import {
   Dimensions,
+  GestureResponderEvent,
+  Image,
   Modal,
+  PanResponder,
+  PanResponderGestureState,
+  PanResponderInstance,
   StyleSheet,
   Text,
   TouchableOpacity,
   useColorScheme,
   View,
-  PanResponder,
-  PanResponderInstance,
-  GestureResponderEvent,
-  PanResponderGestureState,
-  Image,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 interface CropModalProps {
   visible: boolean;
@@ -93,7 +93,7 @@ export default function CropModal({
       },
       onPanResponderMove: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
         const next = { ...startCrop };
-        
+
         if (edge === 'left') {
           next.left = startCrop.left + gesture.dx;
         } else if (edge === 'right') {
@@ -103,7 +103,7 @@ export default function CropModal({
         } else if (edge === 'bottom') {
           next.bottom = startCrop.bottom + gesture.dy;
         }
-        
+
         setCrop(clampCrop(next));
       },
     });
@@ -121,7 +121,7 @@ export default function CropModal({
       },
       onPanResponderMove: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
         const next = { ...startCrop };
-        
+
         if (corner === 'topLeft') {
           next.left = startCrop.left + gesture.dx;
           next.top = startCrop.top + gesture.dy;
@@ -135,7 +135,7 @@ export default function CropModal({
           next.right = startCrop.right + gesture.dx;
           next.bottom = startCrop.bottom + gesture.dy;
         }
-        
+
         setCrop(clampCrop(next));
       },
     });
@@ -150,6 +150,41 @@ export default function CropModal({
   const topRightCornerPan = createCornerPanResponder('topRight');
   const bottomLeftCornerPan = createCornerPanResponder('bottomLeft');
   const bottomRightCornerPan = createCornerPanResponder('bottomRight');
+
+  // Pan responder for dragging the entire crop rectangle
+  const createDragPanResponder = (): PanResponderInstance => {
+    let startCrop = { ...crop };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        startCrop = { ...crop };
+      },
+      onPanResponderMove: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
+        const rectWidth = startCrop.right - startCrop.left;
+        const rectHeight = startCrop.bottom - startCrop.top;
+
+        let newLeft = startCrop.left + gesture.dx;
+        let newTop = startCrop.top + gesture.dy;
+
+        // Keep rectangle within canvas bounds
+        if (newLeft < 0) newLeft = 0;
+        if (newTop < 0) newTop = 0;
+        if (newLeft + rectWidth > canvasWidth) newLeft = canvasWidth - rectWidth;
+        if (newTop + rectHeight > canvasHeight) newTop = canvasHeight - rectHeight;
+
+        setCrop({
+          left: newLeft,
+          top: newTop,
+          right: newLeft + rectWidth,
+          bottom: newTop + rectHeight,
+        });
+      },
+    });
+  };
+
+  const dragPanResponder = createDragPanResponder();
 
   const handleCrop = () => {
     const { left, top, right, bottom } = crop;
@@ -226,7 +261,7 @@ export default function CropModal({
                 },
               ]}
             />
-            
+
             {/* Bottom overlay */}
             <View
               style={[
@@ -241,7 +276,7 @@ export default function CropModal({
                 },
               ]}
             />
-            
+
             {/* Left overlay */}
             <View
               style={[
@@ -256,7 +291,7 @@ export default function CropModal({
                 },
               ]}
             />
-            
+
             {/* Right overlay */}
             <View
               style={[
@@ -288,29 +323,35 @@ export default function CropModal({
             {/* Dashed border */}
             <View style={styles.cropBorder} />
 
+            {/* Draggable interior area */}
+            <View
+              style={styles.draggableArea}
+              {...dragPanResponder.panHandlers}
+            />
+
             {/* Interactive Corner Handles */}
-            <View 
+            <View
               style={[styles.cornerHandle, { left: -12, top: -12 }]}
               {...topLeftCornerPan.panHandlers}
             >
               <View style={styles.cornerDot} />
             </View>
-            
-            <View 
+
+            <View
               style={[styles.cornerHandle, { right: -12, top: -12 }]}
               {...topRightCornerPan.panHandlers}
             >
               <View style={styles.cornerDot} />
             </View>
-            
-            <View 
+
+            <View
               style={[styles.cornerHandle, { left: -12, bottom: -12 }]}
               {...bottomLeftCornerPan.panHandlers}
             >
               <View style={styles.cornerDot} />
             </View>
-            
-            <View 
+
+            <View
               style={[styles.cornerHandle, { right: -12, bottom: -12 }]}
               {...bottomRightCornerPan.panHandlers}
             >
@@ -422,6 +463,14 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#0CC6FF',
     borderStyle: 'dashed',
+  },
+  draggableArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'transparent',
   },
   cornerHandle: {
     position: 'absolute',

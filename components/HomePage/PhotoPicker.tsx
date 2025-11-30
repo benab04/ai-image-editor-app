@@ -5,14 +5,12 @@ import React, { useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
-import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
 import PermissionModal from '../PermissionModal';
 
 export default function PhotoPicker() {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const { setCameraImage } = useCameraFlow();
   const { setCanvasData } = useCanvas();
-  const { setOriginalDimensions } = useFetchOriginalCoordinates();
   const router = useRouter();
 
   async function checkPermissionAndOpen() {
@@ -52,7 +50,6 @@ export default function PhotoPicker() {
         console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
 
         // Set original image dimensions in the coordinate context
-        setOriginalDimensions(width, height);
         setCanvasData('Image', `${width} x ${height}`, 'ai'); // mode could also be 'manual' if desired
         setCameraImage(uri); // Store image URI for the editor
         router.push('/canvas-editor');

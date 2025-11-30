@@ -31,8 +31,8 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-const SEGMENT_API = 'https://uditangshu--adobe-backend-api-webapp-serve.modal.run/api/segment';
-const COMPOSE_API = 'https://uditangshu--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
+const SEGMENT_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/segment';
+const COMPOSE_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
 const LONG_PRESS_DURATION = 2500; // 2.5 seconds
 
 const toDataUri = (base64: string): string =>
@@ -89,10 +89,12 @@ export default function GestureCoordinator({
   const dragPosition = useRef(new Animated.ValueXY()).current;
   const baseDragPosition = useRef<{ x: number; y: number }>({ x: 0, y: 0 }); // Store base position
   const initialTouch = useRef<{ x: number; y: number } | null>(null);
+  const savedTouchCoords = useRef<{ x: number; y: number } | null>(null); // Save coords for async operations
   const longPressTimer = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
   const segmentedObjectRef = useRef<string | null>(null);
   const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null);
+  const currentImageUri = useRef<string>(imageUri); // Track current image URI
 
   const getDistance = (touches: any[]) => {
     if (touches.length < 2) return 0;
@@ -101,6 +103,12 @@ export default function GestureCoordinator({
     const dy = touch1.pageY - touch2.pageY;
     return Math.sqrt(dx * dx + dy * dy);
   };
+
+  // Update current image URI ref when prop changes
+  useEffect(() => {
+    currentImageUri.current = imageUri;
+    console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
+  }, [imageUri]);
 
   // Set original image dimensions from props
   useEffect(() => {
@@ -166,7 +174,9 @@ export default function GestureCoordinator({
 
       console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
 
-      const image_base64 = await uriToBase64(imageUri);
+      // Use currentImageUri.current to get the latest image (after compose)
+      console.log('📷 Using image URI for segmentation:', currentImageUri.current.substring(0, 50));
+      const image_base64 = await uriToBase64(currentImageUri.current);
 
       const segmentPayload = {
         image_base64,
@@ -304,6 +314,7 @@ export default function GestureCoordinator({
           }
 
           initialTouch.current = { x: locationX, y: locationY };
+          savedTouchCoords.current = { x: locationX, y: locationY }; // Save for async use
 
           // Start long-press timer (2.5 seconds)
           console.log('⏱️ Starting 2.5s timer...');
@@ -314,25 +325,25 @@ export default function GestureCoordinator({
               return;
             }
 
-            if (!initialTouch.current) return;
+            if (!savedTouchCoords.current) return;
 
             console.log('⏱️ 2.5 second long press completed!');
 
             const extractedUri = await segmentObject(
-              initialTouch.current.x,
-              initialTouch.current.y
+              savedTouchCoords.current.x,
+              savedTouchCoords.current.y
             );
 
             if (extractedUri) {
               console.log('✅ Drag-drop mode ACTIVATED');
 
               segmentedObjectRef.current = extractedUri;
-              sourceCoordsRef.current = { x: initialTouch.current.x, y: initialTouch.current.y };
+              sourceCoordsRef.current = { x: savedTouchCoords.current.x, y: savedTouchCoords.current.y };
               isDraggingRef.current = true;
 
               // Set initial position to the tap location (centered on the tap point)
-              const baseX = initialTouch.current.x - 75; // 75 is half of 150 (object width)
-              const baseY = initialTouch.current.y - 75; // 75 is half of 150 (object height)
+              const baseX = savedTouchCoords.current.x - 75; // 75 is half of 150 (object width)
+              const baseY = savedTouchCoords.current.y - 75; // 75 is half of 150 (object height)
               baseDragPosition.current = { x: baseX, y: baseY };
               dragPosition.setValue({ x: baseX, y: baseY });
 
@@ -340,7 +351,7 @@ export default function GestureCoordinator({
               setIsDragging(true);
             } else {
               console.log('❌ Segmentation failed');
-              initialTouch.current = null;
+              savedTouchCoords.current = null;
             }
           }, LONG_PRESS_DURATION) as unknown as number;
         }
@@ -544,26 +555,12 @@ export default function GestureCoordinator({
           </Animated.View>
         )}
       </Animated.View>
-
-      {/* Zoom indicator */}
-      <View style={styles.zoomIndicator}>
-        <Text style={styles.zoomText}>{zoomLevel}%</Text>
-      </View>
-
       {/* Active indicator */}
       {isDragging && !composing && (
         <View style={styles.activeOverlay} pointerEvents="none">
           <View style={styles.activeBox}>
             <Text style={styles.activeText}>Dragging - Release to place</Text>
           </View>
-        </View>
-      )}
-
-      {/* Composing overlay */}
-      {composing && (
-        <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color="#31a8ff" />
-          <Text style={styles.loadingText}>Composing image...</Text>
         </View>
       )}
     </View>

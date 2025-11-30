@@ -14,7 +14,6 @@ import { useCanvas } from '../../contexts/CanvasContext';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const tools = [
-  { id: 'move', name: 'Move', icon: 'open-with' },
   { id: 'select', name: 'Select', icon: 'check-box-outline-blank' },
   { id: 'crop', name: 'Crop', icon: 'crop' },
   { id: 'brush', name: 'Brush', icon: 'brush' },
@@ -25,11 +24,6 @@ const tools = [
   { id: 'color', name: 'Color', icon: 'palette' },
 ];
 
-const bottomTools = [
-  { id: 'layers', name: 'Layers', icon: 'layers' },
-  { id: 'adjust', name: 'Adjust', icon: 'tune' },
-  { id: 'aitools', name: 'AI Tools', icon: 'auto-awesome' },
-];
 
 export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
@@ -217,31 +211,6 @@ export default function ManualEditorScreen() {
           </TouchableOpacity>
         ))}
       </ScrollView>
-
-      {/* Bottom tools row */}
-      <View style={[
-        styles.bottomToolsRow,
-        isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
-        { paddingBottom: 12 }
-      ]}>
-        {bottomTools.map((tool) => (
-          <TouchableOpacity
-            key={tool.id}
-            style={styles.bottomTool}
-            onPress={() => { }}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons
-              name={tool.icon as any}
-              size={24}
-              color={isDarkMode ? '#ffffff' : '#000000'}
-            />
-            <Text style={[styles.bottomToolText, isDarkMode ? styles.textDark : styles.textLight]}>
-              {tool.name}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
 
       {/* Leave Modal */}
       <Modal
@@ -445,19 +414,6 @@ const styles = StyleSheet.create({
   toolText: {
     fontSize: 11,
     marginTop: 4,
-  },
-  bottomToolsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-  },
-  bottomToolsRowLight: {
-    borderTopColor: 'rgba(0, 0, 0, 0.1)',
-  },
-  bottomToolsRowDark: {
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
   },
   bottomTool: {
     alignItems: 'center',

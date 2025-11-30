@@ -1,16 +1,19 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Dimensions,
   Image,
   Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
   useColorScheme,
@@ -21,32 +24,27 @@ import ViewShot from 'react-native-view-shot';
 import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from '../components/Canvas/ColorAdjustmentPanel';
 import FilteredImage from '../components/Canvas/FilteredImage';
 import CropModal from '../components/Canvas/Manual Editor Tools/CropModal';
+import ManualBlurCanvas from '../components/Canvas/Manual Editor Tools/ManualBlurCanvas';
 import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualDoodleCanvas';
 import ManualTextOverlay, { TextElement } from '../components/Canvas/Manual Editor Tools/ManualTextOverlay';
 import ModeToggleSlider from '../components/Canvas/ModeToggleSlider';
 import ShareButton from '../components/Canvas/ShareButton';
-import ZoomableCanvasView from '../components/Canvas/ZoomableCanvasView'; // UPDATED IMPORT
+import ZoomableCanvasView from '../components/Canvas/ZoomableCanvasView';
 import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useCanvas } from '../contexts/CanvasContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import { useEditor } from '../contexts/EditorContext';
+import { Project, ProjectService } from '../services/ProjectService';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const tools = [
-  { id: 'move', name: 'Move', icon: 'open-with' },
   { id: 'crop', name: 'Crop', icon: 'crop' },
   { id: 'brush', name: 'Brush', icon: 'brush' },
   { id: 'eraser', name: 'Eraser', icon: 'auto-fix-off' },
   { id: 'text', name: 'Text', icon: 'text-fields' },
   { id: 'blur', name: 'Blur', icon: 'blur-on' },
   { id: 'color', name: 'Color', icon: 'palette' },
-];
-
-const bottomTools = [
-  { id: 'layers', name: 'Layers', icon: 'layers' },
-  { id: 'adjust', name: 'Adjust', icon: 'tune' },
-  { id: 'aitools', name: 'AI Tools', icon: 'auto-awesome' },
 ];
 
 // Color palette options
@@ -67,12 +65,21 @@ export default function ManualEditorScreen() {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const router = useRouter();
+  const { imageUri: paramImageUri, projectId, projectName, itemId, itemName } = useLocalSearchParams<{
+    imageUri?: string;
+    projectId?: string;
+    projectName?: string;
+    itemId?: string;
+    itemName?: string;
+  }>();
   const {
     canvasImage,
     referenceImage,
     setEditorMode,
     undo,
+    redo,
     canUndo,
+    canRedo,
     clearAllState,
     setCanvasImage,
     addToHistory,
@@ -83,8 +90,18 @@ export default function ManualEditorScreen() {
 
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
   const [showToolOptions, setShowToolOptions] = useState(false);
-  const [toolSize, setToolSize] = useState(25);
+  // Separate size states for each tool
+  const [brushSize, setBrushSize] = useState(5);
+  const [eraserSize, setEraserSize] = useState(5);
+  const [blurSize, setBlurSize] = useState(5);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
+  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
+  const [showSaveNameModal, setShowSaveNameModal] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newItemName, setNewItemName] = useState('');
+  const [availableProjects, setAvailableProjects] = useState<Project[]>([]);
+  const [selectedSaveProjectId, setSelectedSaveProjectId] = useState<string | null>(null);
   const [currentImageUri, setCurrentImageUri] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('#000000');
   const [showCropModal, setShowCropModal] = useState(false);
@@ -92,54 +109,108 @@ export default function ManualEditorScreen() {
   const [colorAdjustments, setColorAdjustments] = useState<ColorAdjustments>({ ...defaultAdjustments });
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
+  // Track current project/item info
+  const [currentProjectId, setCurrentProjectId] = useState<string | undefined>(projectId);
+  const [currentProjectName, setCurrentProjectName] = useState<string | undefined>(projectName);
+  const [currentItemId, setCurrentItemId] = useState<string | undefined>(itemId);
+  const [currentItemName, setCurrentItemName] = useState<string | undefined>(itemName);
+
   const isDrawingEnabled = selectedTool === 'brush' || selectedTool === 'eraser';
   const isEraser = selectedTool === 'eraser';
+  const isBlurEnabled = selectedTool === 'blur';
   const isTextToolActive = selectedTool === 'text';
+
+  // Get current tool's size and setter
+  const getCurrentToolSize = () => {
+    if (selectedTool === 'brush') return brushSize;
+    if (selectedTool === 'eraser') return eraserSize;
+    if (selectedTool === 'blur') return blurSize;
+    return 5;
+  };
+
+  const getCurrentToolSizeSetter = () => {
+    if (selectedTool === 'brush') return setBrushSize;
+    if (selectedTool === 'eraser') return setEraserSize;
+    if (selectedTool === 'blur') return setBlurSize;
+    return setBrushSize;
+  };
   const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
+
+  const [topBarHeight, setTopBarHeight] = useState(0);
+  const [bottomBarHeight, setBottomBarHeight] = useState(0);
 
   const canvasRef = useRef<any>(null);
 
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
-  const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage, getCurrentPaths } = useDoodle();
+  const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage, getCurrentPaths, undoDoodle, canUndoDoodle, redoDoodle, canRedoDoodle, addDoodle } = useDoodle();
 
-  // Load image from DoodleContext when entering manual mode
+  // Track if we're currently undoing to prevent auto-capture
+  const isUndoingRef = useRef(false);
+
+  // Load image from DoodleContext or params when entering manual mode
   useEffect(() => {
     console.log('🔄 ManualEditor mounted');
     console.log('  📦 canvasImage:', canvasImage?.substring(0, 50));
     console.log('  📦 capturedCompositeImage:', capturedCompositeImage?.substring(0, 50));
+    console.log('  📦 paramImageUri:', paramImageUri?.substring(0, 50));
 
-    // Priority: capturedCompositeImage > canvasImage > referenceImage
-    if (capturedCompositeImage) {
+    let initialImage: string | null = null;
+
+    // Priority: paramImageUri (from project) > capturedCompositeImage > canvasImage > referenceImage
+    if (paramImageUri) {
+      console.log('✅ Loading image from project params');
+      initialImage = paramImageUri;
+      setCurrentProjectId(projectId);
+      setCurrentProjectName(projectName);
+      setCurrentItemId(itemId);
+      setCurrentItemName(itemName);
+    } else if (capturedCompositeImage) {
       console.log('✅ Loading captured composite image from DoodleContext');
-      setCurrentImageUri(capturedCompositeImage);
+      initialImage = capturedCompositeImage;
     } else if (canvasImage) {
       console.log('✅ Loading canvas image from EditorContext');
-      setCurrentImageUri(canvasImage);
+      initialImage = canvasImage;
     } else if (referenceImage) {
       console.log('✅ Loading reference image from EditorContext');
-      setCurrentImageUri(referenceImage);
+      initialImage = referenceImage;
     } else {
       console.log('⚠️ No image available');
-      setCurrentImageUri(null);
     }
-  }, [capturedCompositeImage, canvasImage, referenceImage]);
+
+    if (initialImage) {
+      setCurrentImageUri(initialImage);
+      // Add initial image to history if not already there
+      addToHistory(initialImage);
+    }
+  }, [capturedCompositeImage, canvasImage, referenceImage, paramImageUri]);
+
+  // Sync currentImageUri when canvasImage changes (e.g., after undo)
+  useEffect(() => {
+    if (canvasImage && canvasImage !== currentImageUri) {
+      console.log('🔄 Syncing currentImageUri with canvasImage');
+      setCurrentImageUri(canvasImage);
+    }
+  }, [canvasImage]);
 
   const hasImage = !!currentImageUri;
   const imageUri = currentImageUri || '';
 
   const handleToolSelect = (toolId: string) => {
+    // Close any open modals/panels from previous tools
+    setShowCropModal(false);
+    setShowColorAdjustment(false);
+    setShowToolOptions(false);
+
     // Toggle tool if already selected
     if (selectedTool === toolId) {
       setSelectedTool('move');
-      setShowToolOptions(false);
       return;
     }
 
     // Open crop modal if crop tool selected
     if (toolId === 'crop') {
       setSelectedTool(toolId);
-      setShowToolOptions(false);
       setShowCropModal(true);
       return;
     }
@@ -148,13 +219,13 @@ export default function ManualEditorScreen() {
     if (toolId === 'text') {
       console.log('📝 Text tool activated');
       setSelectedTool(toolId);
-      setShowToolOptions(false);
       return;
     }
 
     // Open color adjustment panel
     if (toolId === 'color') {
       console.log('🎨 Color adjustment tool activated');
+      setSelectedTool(toolId);
       setShowColorAdjustment(true);
       return;
     }
@@ -162,14 +233,73 @@ export default function ManualEditorScreen() {
     setSelectedTool(toolId);
     if (toolId === 'brush' || toolId === 'eraser' || toolId === 'blur') {
       setShowToolOptions(true);
-    } else {
-      setShowToolOptions(false);
     }
   };
 
   const handleTextsChange = (texts: TextElement[]) => {
     console.log('📝 Text elements updated:', texts.length);
     setTextElements(texts);
+  };
+
+  // Capture canvas as snapshot for history
+  const captureCanvasSnapshot = async () => {
+    if (!canvasRef.current || isUndoingRef.current) return;
+
+    try {
+      console.log('📸 Capturing canvas snapshot');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const uri = await canvasRef.current.capture();
+      console.log('✅ Snapshot captured');
+      addToHistory(uri);
+      setCurrentImageUri(uri);
+      setCanvasImage(uri);
+      setCapturedCompositeImage(uri);
+    } catch (error) {
+      console.error('❌ Error capturing snapshot:', error);
+    }
+  };
+
+  // Unified undo handler
+  const handleUndo = async () => {
+    console.log('🔙 Undo triggered - canUndo:', canUndo, 'canUndoDoodle:', canUndoDoodle);
+    isUndoingRef.current = true;
+
+    // Check if we have drawing history to undo
+    if (canUndoDoodle && (selectedTool === 'brush' || selectedTool === 'eraser')) {
+      console.log('🔙 Undoing drawing stroke');
+      undoDoodle();
+      // The canvas will automatically re-render with the previous paths
+    } else if (canUndo) {
+      // Fall back to image history undo (for crop, color adjustments, text snapshots)
+      console.log('🔙 Undoing from image history');
+      undo();
+      // currentImageUri will be synced via useEffect when canvasImage updates
+    } else {
+      console.log('⚠️ Nothing to undo');
+    }
+
+    setTimeout(() => {
+      isUndoingRef.current = false;
+    }, 200);
+  };
+
+  // Unified redo handler
+  const handleRedo = async () => {
+    console.log('🔜 Redo triggered - canRedo:', canRedo, 'canRedoDoodle:', canRedoDoodle);
+
+    // Check if we have drawing history to redo
+    if (canRedoDoodle && (selectedTool === 'brush' || selectedTool === 'eraser')) {
+      console.log('🔜 Redoing drawing stroke');
+      redoDoodle();
+      // The canvas will automatically re-render with the next paths
+    } else if (canRedo) {
+      // Fall back to image history redo (for crop, color adjustments)
+      console.log('🔜 Redoing from image history');
+      redo();
+      // currentImageUri will be synced via useEffect when canvasImage updates
+    } else {
+      console.log('⚠️ Nothing to redo');
+    }
   };
 
   // Handle color adjustment preview
@@ -288,7 +418,16 @@ export default function ManualEditorScreen() {
     }
 
     setEditorMode('ai');
-    router.push('/canvas-editor');
+    // Pass project info when switching to AI mode
+    router.push({
+      pathname: '/canvas-editor',
+      params: {
+        projectId: currentProjectId,
+        projectName: currentProjectName,
+        itemId: currentItemId,
+        itemName: currentItemName,
+      },
+    });
   };
 
   const getCanvasDimensions = () => {
@@ -314,14 +453,118 @@ export default function ManualEditorScreen() {
     router.replace('/home');
   };
 
-  // Save and exit - clear state (for now both do the same)
-  const handleSaveAndExit = () => {
+  // Save and exit - save project then clear state
+  const handleSaveAndExit = async () => {
+    // If editing an existing item, save directly
+    if (currentImageUri && currentProjectId && currentItemId) {
+      performSaveAndExit(currentProjectId, currentItemId);
+      return;
+    }
+
+    // For new items, show project selection
+    if (currentImageUri) {
+      setShowLeaveModal(false);
+      const projects = await ProjectService.getProjects();
+      setAvailableProjects(projects);
+      setSelectedSaveProjectId(null);
+      setNewProjectName('');
+      setNewItemName('');
+      setShowProjectSelectModal(true);
+    }
+  };
+
+  const handleSelectProject = (projectId: string) => {
+    setSelectedSaveProjectId(projectId);
+    setShowProjectSelectModal(false);
+    setNewItemName('');
+    setShowSaveNameModal(true);
+  };
+
+  const handleCreateNewProject = () => {
+    setShowProjectSelectModal(false);
+    setNewProjectName('');
+    setShowNewProjectModal(true);
+  };
+
+  const handleConfirmNewProject = async () => {
+    if (!newProjectName.trim()) {
+      Alert.alert('Error', 'Please enter a project name');
+      return;
+    }
+
+    const newProject = await ProjectService.createProject(newProjectName.trim());
+    if (newProject) {
+      setSelectedSaveProjectId(newProject.id);
+      setShowNewProjectModal(false);
+      setNewItemName('');
+      setShowSaveNameModal(true);
+    } else {
+      Alert.alert('Error', 'Failed to create project');
+    }
+  };
+
+  const handleConfirmSaveName = () => {
+    if (!newItemName.trim()) {
+      Alert.alert('Error', 'Please enter a name for your edit');
+      return;
+    }
+    if (!selectedSaveProjectId) {
+      Alert.alert('Error', 'Please select a project');
+      return;
+    }
+    performSaveAndExit(selectedSaveProjectId, undefined, newItemName.trim());
+  };
+
+  const performSaveAndExit = async (projectId?: string, itemId?: string, itemNameOverride?: string) => {
+    if (currentImageUri) {
+      try {
+        const targetProjectId = projectId || currentProjectId;
+        const targetItemId = itemId || currentItemId;
+        const nameToUse = itemNameOverride || currentItemName;
+
+        const result = await ProjectService.saveProject(
+          currentImageUri,
+          nameToUse,
+          targetProjectId,
+          targetItemId
+        );
+
+        if (result) {
+          console.log('✅ Item saved:', result.item.name, 'in project:', result.project.name);
+          if (targetItemId) {
+            Alert.alert('Success', 'Saved successfully');
+          } else {
+            Alert.alert('Success', `"${result.item.name}" saved to ${result.project.name}!`);
+          }
+        } else {
+          Alert.alert('Error', 'Failed to save.');
+          return;
+        }
+      } catch (error) {
+        console.error('Error saving:', error);
+        Alert.alert('Error', 'Failed to save.');
+        return;
+      }
+    }
+
     clearAllState();
     clearCameraFlow();
     clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
+    setShowProjectSelectModal(false);
+    setShowNewProjectModal(false);
+    setShowSaveNameModal(false);
     router.replace('/home');
+  };
+
+  const handleCancelSave = () => {
+    setShowProjectSelectModal(false);
+    setShowNewProjectModal(false);
+    setShowSaveNameModal(false);
+    setNewProjectName('');
+    setNewItemName('');
+    setSelectedSaveProjectId(null);
   };
 
   return (
@@ -333,7 +576,13 @@ export default function ManualEditorScreen() {
 
       {/* Top Navigation Bar */}
       {!isTextEditorOpen && (
-        <View style={[styles.topBar, isDarkMode ? styles.topBarDark : styles.topBarLight]}>
+        <View
+          style={[styles.topBar, isDarkMode ? styles.topBarDark : styles.topBarLight]}
+          onLayout={(event) => {
+            const height = event.nativeEvent.layout.height;
+            setTopBarHeight(height);
+          }}
+        >
           <TouchableOpacity
             style={styles.iconButton}
             onPress={() => setShowLeaveModal(true)}
@@ -353,21 +602,26 @@ export default function ManualEditorScreen() {
 
             <TouchableOpacity
               style={styles.iconButton}
-              onPress={undo}
-              disabled={!canUndo}
+              onPress={handleUndo}
+              disabled={!canUndo && !canUndoDoodle}
             >
               <MaterialIcons
                 name="undo"
                 size={18}
-                color={canUndo ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
+                color={(canUndo || canUndoDoodle) ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
               />
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.iconButton}
-              onPress={() => console.log('Redo')}
+              onPress={handleRedo}
+              disabled={!canRedo && !canRedoDoodle}
             >
-              <MaterialIcons name="redo" size={18} color={isDarkMode ? '#ffffff' : '#000000'} />
+              <MaterialIcons
+                name="redo"
+                size={18}
+                color={(canRedo || canRedoDoodle) ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
+              />
             </TouchableOpacity>
 
             <ShareButton canvasRef={canvasRef} isDarkMode={isDarkMode} />
@@ -376,9 +630,17 @@ export default function ManualEditorScreen() {
       )}
 
       {/* Canvas Area - UPDATED WITH ZOOMABLE CANVAS VIEW */}
-      <View style={styles.canvasContainer}>
-        {isDrawingEnabled || isTextToolActive ? (
-          // Drawing or Text mode - Zoom DISABLED
+      <View
+        style={[
+          styles.canvasContainer,
+          {
+            justifyContent: topBarHeight > 0 && bottomBarHeight > 0 ? 'flex-start' : 'center',
+            paddingTop: topBarHeight > 0 && bottomBarHeight > 0 ? (screenHeight - topBarHeight - bottomBarHeight - canvasDimensions.height) / 2 : 0,
+          }
+        ]}
+      >
+        {isDrawingEnabled || isTextToolActive || isBlurEnabled ? (
+          // Drawing, Blur, or Text mode - Zoom DISABLED
           <ZoomableCanvasView
             width={canvasDimensions.width}
             height={canvasDimensions.height}
@@ -434,7 +696,20 @@ export default function ManualEditorScreen() {
                     isDrawingEnabled={isDrawingEnabled}
                     isEraser={isEraser}
                     color={selectedColor}
-                    brushSize={toolSize}
+                    brushSize={isEraser ? eraserSize : brushSize}
+                  />
+                </View>
+              )}
+
+              {/* Blur layer - always render to persist blur strokes */}
+              {hasImage && (
+                <View style={{ position: 'absolute', left: 0, top: 0, pointerEvents: isBlurEnabled ? 'auto' : 'none' }}>
+                  <ManualBlurCanvas
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                    baseImageUri={imageUri}
+                    isBlurEnabled={isBlurEnabled}
+                    blurSize={blurSize}
                   />
                 </View>
               )}
@@ -504,7 +779,13 @@ export default function ManualEditorScreen() {
 
       {/* Manual Tools Bottom Section */}
       {!isTextEditorOpen && (
-        <View style={[styles.toolsSection, isDarkMode ? styles.toolsSectionDark : styles.toolsSectionLight]}>
+        <View
+          style={[styles.toolsSection, isDarkMode ? styles.toolsSectionDark : styles.toolsSectionLight]}
+          onLayout={(event) => {
+            const height = event.nativeEvent.layout.height;
+            setBottomBarHeight(height);
+          }}
+        >
           {/* Tool Options Panel */}
           {showToolOptions && (
             <View style={[styles.toolOptions, isDarkMode ? styles.toolOptionsDark : styles.toolOptionsLight]}>
@@ -543,7 +824,7 @@ export default function ManualEditorScreen() {
                         {selectedColor === color && (
                           <MaterialIcons
                             name="check"
-                            size={20}
+                            size={12}
                             color={color === '#FFFFFF' || color === '#FFFF00' ? '#000000' : '#FFFFFF'}
                           />
                         )}
@@ -559,15 +840,16 @@ export default function ManualEditorScreen() {
                     Size
                   </Text>
                   <Text style={[styles.sliderValue, isDarkMode ? styles.textDark : styles.textLight]}>
-                    {toolSize}px
+                    {getCurrentToolSize()}px
                   </Text>
                 </View>
                 <Slider
                   style={styles.slider}
-                  minimumValue={5}
-                  maximumValue={100}
-                  value={toolSize}
-                  onValueChange={setToolSize}
+                  minimumValue={2}
+                  maximumValue={10}
+                  step={1}
+                  value={getCurrentToolSize()}
+                  onValueChange={getCurrentToolSizeSetter()}
                   minimumTrackTintColor="#31a8ff"
                   maximumTrackTintColor={isDarkMode ? '#404040' : '#d0d0d0'}
                   thumbTintColor="#31a8ff"
@@ -615,31 +897,6 @@ export default function ManualEditorScreen() {
             ))}
           </ScrollView>
 
-          {/* Bottom Row Tools */}
-          <View
-            style={[
-              styles.bottomToolsRow,
-              isDarkMode ? styles.bottomToolsRowDark : styles.bottomToolsRowLight,
-            ]}
-          >
-            {bottomTools.map((tool) => (
-              <TouchableOpacity
-                key={tool.id}
-                style={styles.bottomTool}
-                onPress={() => console.log(tool.name)}
-                activeOpacity={0.7}
-              >
-                <MaterialIcons
-                  name={tool.icon as any}
-                  size={24}
-                  color={isDarkMode ? '#ffffff' : '#000000'}
-                />
-                <Text style={[styles.bottomToolText, isDarkMode ? styles.textDark : styles.textLight]}>
-                  {tool.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
         </View>
       )}
 
@@ -716,6 +973,130 @@ export default function ManualEditorScreen() {
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+
+      {/* Project Selection Modal */}
+      <Modal visible={showProjectSelectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+        <TouchableWithoutFeedback onPress={handleCancelSave}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.projectSelectModal}>
+                <Text style={styles.saveNameTitle}>Save to Project</Text>
+                <Text style={styles.saveNameSubtitle}>Choose a project or create a new one</Text>
+
+                <ScrollView style={styles.projectList} showsVerticalScrollIndicator={false}>
+                  <TouchableOpacity
+                    style={styles.createProjectOption}
+                    onPress={handleCreateNewProject}
+                  >
+                    <View style={styles.createProjectIcon}>
+                      <MaterialIcons name="add" size={24} color="#31a8ff" />
+                    </View>
+                    <Text style={styles.createProjectText}>Create New Project</Text>
+                  </TouchableOpacity>
+
+                  {availableProjects.map((project) => (
+                    <TouchableOpacity
+                      key={project.id}
+                      style={styles.projectOption}
+                      onPress={() => handleSelectProject(project.id)}
+                    >
+                      {project.thumbnailUri ? (
+                        <Image
+                          source={{ uri: project.thumbnailUri }}
+                          style={styles.projectOptionThumbnail}
+                        />
+                      ) : (
+                        <View style={[styles.projectOptionThumbnail, styles.projectOptionPlaceholder]}>
+                          <Ionicons name="folder-outline" size={20} color="#666" />
+                        </View>
+                      )}
+                      <View style={styles.projectOptionInfo}>
+                        <Text style={styles.projectOptionName} numberOfLines={1}>{project.name}</Text>
+                        <Text style={styles.projectOptionCount}>
+                          {project.itemCount} {project.itemCount === 1 ? 'item' : 'items'}
+                        </Text>
+                      </View>
+                      <MaterialIcons name="chevron-right" size={24} color="#666" />
+                    </TouchableOpacity>
+                  ))}
+
+                  {availableProjects.length === 0 && (
+                    <Text style={styles.noProjectsText}>No projects yet. Create your first one!</Text>
+                  )}
+                </ScrollView>
+
+                <TouchableOpacity style={styles.cancelButton} onPress={handleCancelSave}>
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* New Project Name Modal */}
+      <Modal visible={showNewProjectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+        <TouchableWithoutFeedback onPress={handleCancelSave}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.saveNameModal}>
+                <Text style={styles.saveNameTitle}>New Project</Text>
+                <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
+
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newProjectName}
+                  onChangeText={setNewProjectName}
+                  placeholder="Project name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                />
+
+                <View style={styles.saveNameButtons}>
+                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
+                    <Text style={styles.saveNameCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmNewProject}>
+                    <Text style={styles.saveNameConfirmText}>Create</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Save Item Name Modal */}
+      <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+        <TouchableWithoutFeedback onPress={handleCancelSave}>
+          <View style={styles.saveNameModalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.saveNameModal}>
+                <Text style={styles.saveNameTitle}>Name Your Edit</Text>
+                <Text style={styles.saveNameSubtitle}>Enter a name for this edit</Text>
+
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  placeholder="Edit name"
+                  placeholderTextColor="#888"
+                  autoFocus
+                />
+
+                <View style={styles.saveNameButtons}>
+                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
+                    <Text style={styles.saveNameCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
+                    <Text style={styles.saveNameConfirmText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -740,6 +1121,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
     borderBottomWidth: 1,
     borderRadius: 50,
+    zIndex: 1000,
+    position: 'relative',
   },
   topBarLight: {
     backgroundColor: '#ffffff',
@@ -810,16 +1193,16 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   colorScrollView: {
-    marginTop: 8,
+    marginTop: 2,
   },
   colorScrollContent: {
-    paddingVertical: 4,
+    paddingVertical: 1,
     gap: 12,
   },
   colorOption: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -881,26 +1264,6 @@ const styles = StyleSheet.create({
   toolText: {
     fontSize: 11,
     marginTop: 4,
-  },
-  bottomToolsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-    borderTopWidth: 1,
-  },
-  bottomToolsRowLight: {
-    borderTopColor: 'rgba(0, 0, 0, 0.1)',
-  },
-  bottomToolsRowDark: {
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  bottomTool: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    flex: 1,
   },
   bottomToolText: {
     fontSize: 11,
@@ -979,5 +1342,157 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '600',
+  },
+  saveNameModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  saveNameModal: {
+    backgroundColor: '#2a2a2a',
+    borderRadius: 16,
+    padding: 24,
+    width: '85%',
+    maxWidth: 360,
+  },
+  saveNameTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  saveNameSubtitle: {
+    color: '#888',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  saveNameInput: {
+    backgroundColor: '#1a1a1a',
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 16,
+    color: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#3a3a3a',
+    marginBottom: 20,
+  },
+  saveNameButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  saveNameCancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginRight: 8,
+    borderRadius: 10,
+    backgroundColor: '#3a3a3a',
+    alignItems: 'center',
+  },
+  saveNameCancelText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  saveNameConfirmButton: {
+    flex: 1,
+    paddingVertical: 12,
+    marginLeft: 8,
+    borderRadius: 10,
+    backgroundColor: '#31a8ff',
+    alignItems: 'center',
+  },
+  saveNameConfirmText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  projectSelectModal: {
+    backgroundColor: '#2a2a2a',
+    borderRadius: 16,
+    padding: 24,
+    width: '90%',
+    maxWidth: 400,
+    maxHeight: '70%',
+  },
+  projectList: {
+    maxHeight: 300,
+    marginBottom: 16,
+  },
+  createProjectOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#31a8ff',
+    borderStyle: 'dashed',
+  },
+  createProjectIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: 'rgba(49, 168, 255, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  createProjectText: {
+    color: '#31a8ff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  projectOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  projectOptionThumbnail: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    marginRight: 12,
+    backgroundColor: '#333',
+  },
+  projectOptionPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  projectOptionInfo: {
+    flex: 1,
+  },
+  projectOptionName: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  projectOptionCount: {
+    color: '#888',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  noProjectsText: {
+    color: '#666',
+    fontSize: 14,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  cancelButton: {
+    paddingVertical: 14,
+    borderRadius: 10,
+    backgroundColor: '#3a3a3a',
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
   },
 });

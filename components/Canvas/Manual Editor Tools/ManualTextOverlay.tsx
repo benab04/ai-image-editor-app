@@ -30,6 +30,7 @@ interface ManualTextOverlayProps {
   onTextsChange: (texts: TextElement[]) => void;
   existingTexts?: TextElement[];
   onTextEditorStateChange?: (isOpen: boolean) => void;
+  onTextComplete?: () => void;
 }
 
 export default function ManualTextOverlay({
@@ -39,6 +40,7 @@ export default function ManualTextOverlay({
   onTextsChange,
   existingTexts = [],
   onTextEditorStateChange,
+  onTextComplete,
 }: ManualTextOverlayProps) {
   const [textElements, setTextElements] = useState<TextElement[]>(existingTexts);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
@@ -88,6 +90,10 @@ export default function ManualTextOverlay({
   const updateParent = (newTexts: TextElement[]) => {
     setTextElements(newTexts);
     onTextsChange(newTexts);
+    // Notify when text operation is complete
+    if (onTextComplete) {
+      onTextComplete();
+    }
   };
 
   // Load existing texts only once

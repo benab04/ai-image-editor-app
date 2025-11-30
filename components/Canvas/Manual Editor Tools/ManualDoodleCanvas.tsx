@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
-import DrawingCanvas, { PathData } from '../DrawingCanvas';
+import { StyleSheet, View } from 'react-native';
 import { useDoodle } from '../../../contexts/DoodleContext';
+import DrawingCanvas, { PathData } from '../DrawingCanvas';
 
 interface ManualDoodleCanvasProps {
   width: number;
@@ -11,6 +11,7 @@ interface ManualDoodleCanvasProps {
   isEraser: boolean;
   color: string;
   brushSize?: number;
+  onStrokeComplete?: () => void;
 }
 
 export default function ManualDoodleCanvas({
@@ -21,14 +22,17 @@ export default function ManualDoodleCanvas({
   isEraser,
   color,
   brushSize = 25,
+  onStrokeComplete,
 }: ManualDoodleCanvasProps) {
   const {
     addDoodle,
     getCurrentPaths,
+    currentDoodleIndex,
   } = useDoodle();
 
   const [currentPaths, setCurrentPaths] = useState<PathData[]>([]);
 
+  // Load existing paths on mount
   useEffect(() => {
     const existing = getCurrentPaths();
     if (existing.length > 0) {
@@ -36,6 +40,13 @@ export default function ManualDoodleCanvas({
       setCurrentPaths(existing);
     }
   }, []);
+
+  // Update paths when doodle history changes (e.g., undo/redo)
+  useEffect(() => {
+    const paths = getCurrentPaths();
+    console.log('📝 ManualDoodleCanvas: Doodle index changed, updating paths:', paths.length);
+    setCurrentPaths(paths);
+  }, [currentDoodleIndex]);
 
   const handlePathsChange = (paths: PathData[]) => {
     console.log('📝 ManualDoodleCanvas: Paths changed:', paths.length);
@@ -46,6 +57,10 @@ export default function ManualDoodleCanvas({
     console.log('✅ ManualDoodleCanvas: Drawing complete:', paths.length);
     if (paths.length > 0) {
       addDoodle(paths);
+      // Notify parent that a stroke was completed
+      if (onStrokeComplete) {
+        onStrokeComplete();
+      }
     }
   };
 

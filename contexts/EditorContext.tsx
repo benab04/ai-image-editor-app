@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, ReactNode, useContext, useState } from 'react';
 
 type EditorMode = 'ai' | 'manual';
 
@@ -21,9 +21,11 @@ interface EditorContextType {
   editHistory: string[];
   addToHistory: (imageUri: string) => void;
   undo: () => void;
+  redo: () => void;
   canUndo: boolean;
+  canRedo: boolean;
   clearAllState: () => void;
-  
+
   // Text elements persistence
   textElements: TextElement[];
   setTextElements: (texts: TextElement[]) => void;
@@ -36,6 +38,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const [canvasImage, setCanvasImage] = useState<string | null>(null);
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [editHistory, setEditHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
   const [textElements, setTextElements] = useState<TextElement[]>([]);
 
   const setEditorMode = (mode: EditorMode) => {
@@ -44,16 +47,42 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   };
 
   const addToHistory = (imageUri: string) => {
-    setEditHistory(prev => [...prev, imageUri]);
+    console.log('📝 Adding to history. Current index:', historyIndex, 'History length:', editHistory.length);
+
+    // Remove any future history when adding new item
+    const newHistory = editHistory.slice(0, historyIndex + 1);
+    newHistory.push(imageUri);
+
+    setEditHistory(newHistory);
+    setHistoryIndex(newHistory.length - 1);
     setCanvasImage(imageUri);
+
+    console.log('📝 New history length:', newHistory.length, 'New index:', newHistory.length - 1);
   };
 
   const undo = () => {
-    if (editHistory.length > 1) {
-      const newHistory = [...editHistory];
-      newHistory.pop();
-      setEditHistory(newHistory);
-      setCanvasImage(newHistory[newHistory.length - 1] || null);
+    console.log('🔙 Undo - Current index:', historyIndex, 'History length:', editHistory.length);
+
+    if (historyIndex > 0) {
+      const newIndex = historyIndex - 1;
+      setHistoryIndex(newIndex);
+      setCanvasImage(editHistory[newIndex]);
+      console.log('🔙 Moved to index:', newIndex);
+    } else {
+      console.log('🔙 Cannot undo - at beginning of history');
+    }
+  };
+
+  const redo = () => {
+    console.log('🔜 Redo - Current index:', historyIndex, 'History length:', editHistory.length);
+
+    if (historyIndex < editHistory.length - 1) {
+      const newIndex = historyIndex + 1;
+      setHistoryIndex(newIndex);
+      setCanvasImage(editHistory[newIndex]);
+      console.log('🔜 Moved to index:', newIndex);
+    } else {
+      console.log('🔜 Cannot redo - at end of history');
     }
   };
 
@@ -63,6 +92,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     setCanvasImage(null);
     setReferenceImage(null);
     setEditHistory([]);
+    setHistoryIndex(-1);
     setEditorModeState('ai');
     setTextElements([]); // Clear text elements
   };
@@ -79,7 +109,9 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         editHistory,
         addToHistory,
         undo,
-        canUndo: editHistory.length > 1,
+        redo,
+        canUndo: historyIndex > 0,
+        canRedo: historyIndex < editHistory.length - 1,
         clearAllState,
         textElements,
         setTextElements,

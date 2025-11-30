@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE = 'https://uditangshu--adobe-backend-api-webapp-serve.modal.run';
+const API_BASE = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 export type ChatMessage = {

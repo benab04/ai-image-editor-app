@@ -1,6 +1,6 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import Svg, { Path, Mask, Rect, G } from 'react-native-svg';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Svg, { G, Mask, Path, Rect } from 'react-native-svg';
 
 interface DrawingCanvasProps {
   baseImageUri: string;
@@ -22,6 +22,7 @@ export interface PathData {
   strokeWidth: number;
   isEraser: boolean;
   opacity?: number;
+  timestamp?: number; // Track when path was created
 }
 
 export default function DrawingCanvas({
@@ -39,7 +40,7 @@ export default function DrawingCanvas({
 }: DrawingCanvasProps) {
   const [paths, setPaths] = useState<PathData[]>(existingPaths);
   const [currentPath, setCurrentPath] = useState<string>('');
-  
+
   // Use refs to avoid closure issues
   const isDrawingRef = useRef<boolean>(false);
   const pathRef = useRef<string>('');
@@ -67,10 +68,10 @@ export default function DrawingCanvas({
 
     const touch = event.nativeEvent.touches[0];
     const { locationX, locationY } = touch;
-    
+
     const newPath = `M${locationX},${locationY}`;
     console.log('✏️ Initial path:', newPath, 'at', locationX, locationY);
-    
+
     pathRef.current = newPath;
     setCurrentPath(newPath);
   };
@@ -82,7 +83,7 @@ export default function DrawingCanvas({
 
     const touch = event.nativeEvent.touches[0];
     const { locationX, locationY } = touch;
-    
+
     pathRef.current = `${pathRef.current} L${locationX},${locationY}`;
     setCurrentPath(pathRef.current);
   };
@@ -115,6 +116,7 @@ export default function DrawingCanvas({
       strokeWidth: isEraser ? (strokeWidth * 2) : strokeWidth,
       isEraser: isEraser,
       opacity: strokeOpacity,
+      timestamp: Date.now(), // Add timestamp to track order
     };
 
     const updatedPaths = [...paths, newPath];
@@ -136,8 +138,24 @@ export default function DrawingCanvas({
 
   const currentStrokeWidth = isEraser ? (strokeWidth * 2) : strokeWidth;
 
+  // Separate paths into those before last eraser and those after
+  const lastEraserIndex = paths.reduce((lastIndex, path, index) =>
+    path.isEraser ? index : lastIndex, -1);
+
+  const pathsBeforeEraser = lastEraserIndex >= 0
+    ? paths.slice(0, lastEraserIndex + 1)
+    : paths;
+
+  const pathsAfterEraser = lastEraserIndex >= 0
+    ? paths.slice(lastEraserIndex + 1)
+    : [];
+
+  const drawingPathsBeforeEraser = pathsBeforeEraser.filter(p => !p.isEraser);
+  const eraserPaths = pathsBeforeEraser.filter(p => p.isEraser);
+  const drawingPathsAfterEraser = pathsAfterEraser.filter(p => !p.isEraser);
+
   return (
-    <View 
+    <View
       style={[styles.container, { width: canvasWidth, height: canvasHeight }]}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -146,65 +164,85 @@ export default function DrawingCanvas({
     >
       <Svg width={canvasWidth} height={canvasHeight} style={styles.svg}>
         {/* Define mask for eraser */}
-        <Mask id="eraserMask">
-          {/* White rectangle - shows everything */}
-          <Rect x="0" y="0" width={canvasWidth} height={canvasHeight} fill="white" />
-          
-          {/* Black paths - hides where eraser was used */}
-          {paths.filter(p => p.isEraser).map((pathData, index) => (
-            <Path
-              key={`eraser-${index}`}
-              d={pathData.path}
-              stroke="black"
-              strokeWidth={pathData.strokeWidth}
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ))}
+        {eraserPaths.length > 0 && (
+          <Mask id="eraserMask">
+            <Rect x="0" y="0" width={canvasWidth} height={canvasHeight} fill="white" />
+            {eraserPaths.map((pathData, index) => (
+              <Path
+                key={`eraser-${index}`}
+                d={pathData.path}
+                stroke="black"
+                strokeWidth={pathData.strokeWidth}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+          </Mask>
+        )}
 
-          {/* Current eraser path */}
-          {currentPath && isDrawingRef.current && isEraser && currentPath.length > 5 && (
-            <Path
-              d={currentPath}
-              stroke="black"
-              strokeWidth={currentStrokeWidth}
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-        </Mask>
+        {/* Drawing paths BEFORE eraser - apply mask to these */}
+        {eraserPaths.length > 0 && drawingPathsBeforeEraser.length > 0 && (
+          <G mask="url(#eraserMask)">
+            {drawingPathsBeforeEraser.map((pathData, index) => (
+              <Path
+                key={`path-before-${index}`}
+                d={pathData.path}
+                stroke={pathData.color}
+                strokeWidth={pathData.strokeWidth}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={pathData.opacity || 1}
+              />
+            ))}
+          </G>
+        )}
 
-        {/* Drawing paths with mask applied */}
-        <G mask="url(#eraserMask)">
-          {/* Render all drawing paths (non-eraser) */}
-          {paths.filter(p => !p.isEraser).map((pathData, index) => (
-            <Path
-              key={`path-${index}`}
-              d={pathData.path}
-              stroke={pathData.color}
-              strokeWidth={pathData.strokeWidth}
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity={pathData.opacity || 1}
-            />
-          ))}
-          
-          {/* Render current path being drawn (if not eraser) */}
-          {currentPath && isDrawingRef.current && currentPath.length > 5 && !isEraser && (
-            <Path
-              d={currentPath}
-              stroke={drawingColor}
-              strokeWidth={currentStrokeWidth}
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity={1}
-            />
-          )}
-        </G>
+        {/* If no eraser, render all drawing paths normally */}
+        {eraserPaths.length === 0 && (
+          <>
+            {drawingPathsBeforeEraser.map((pathData, index) => (
+              <Path
+                key={`path-${index}`}
+                d={pathData.path}
+                stroke={pathData.color}
+                strokeWidth={pathData.strokeWidth}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={pathData.opacity || 1}
+              />
+            ))}
+          </>
+        )}
+
+        {/* Drawing paths AFTER eraser - NO mask applied, they appear on top */}
+        {drawingPathsAfterEraser.map((pathData, index) => (
+          <Path
+            key={`path-after-${index}`}
+            d={pathData.path}
+            stroke={pathData.color}
+            strokeWidth={pathData.strokeWidth}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={pathData.opacity || 1}
+          />
+        ))}
+
+        {/* Render current path being drawn (if not eraser) */}
+        {currentPath && isDrawingRef.current && currentPath.length > 5 && !isEraser && (
+          <Path
+            d={currentPath}
+            stroke={drawingColor}
+            strokeWidth={currentStrokeWidth}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={1}
+          />
+        )}
 
         {/* Show current eraser path in real-time (semi-transparent red) */}
         {currentPath && isDrawingRef.current && currentPath.length > 5 && isEraser && (
@@ -220,9 +258,7 @@ export default function DrawingCanvas({
       </Svg>
     </View>
   );
-}
-
-const styles = StyleSheet.create({
+} const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     top: 0,

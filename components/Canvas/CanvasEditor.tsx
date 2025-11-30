@@ -20,14 +20,14 @@ import {
   TouchableWithoutFeedback,
   View
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import ViewShot from 'react-native-view-shot';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
-import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
 import { useImage } from '../../contexts/ImageContext';
+import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
@@ -45,6 +45,8 @@ import DrawingCanvas, { PathData } from './DrawingCanvas';
 import FilteredImage from './FilteredImage';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
+import ImageRefineModal from './ImageRefineModal';
+import CropModal from './Manual Editor Tools/CropModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
@@ -55,7 +57,6 @@ import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
-
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
   const [promptText, setPromptText] = useState<string>('');
@@ -98,11 +99,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const promptInputRef = useRef<any>(null);
 
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { cameraImage, setCameraImage } = useCameraFlow();
-  const { setOriginalDimensions, setRenderedDimensions } = useFetchOriginalCoordinates();
   const { clear } = useLocalSearchParams<{ clear?: string }>();
   const { sharedImage, setSharedImage } = useImage();
+  const { savedPrompt, generatedImage, setSavedPrompt, setGeneratedImage } = usePromptSaving();
 
   const {
     editorMode,
@@ -159,8 +159,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showIdeationModal, setShowIdeationModal] = useState(false);
   const [showControlAIModal, setShowControlAIModal] = useState(false);
   const [showAIStudioModal, setShowAIStudioModal] = useState(false);
+  const [showRefineModal, setShowRefineModal] = useState(false);
   const [showSelectOverlay, setShowSelectOverlay] = useState(false);
   const [showSketchColorModal, setShowSketchColorModal] = useState(false);
+  const [showCropModal, setShowCropModal] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
 
@@ -475,6 +477,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handleToolSelect = (toolId: string, color?: string) => {
     console.log('Tool selected:', toolId, 'Color:', color);
 
+    // Handle crop tool
+    if (toolId === 'crop') {
+      console.log('✂️ Crop tool activated');
+      setShowCropModal(true);
+      setShowAISidebar(false);
+      return;
+    }
+
     // Handle color adjustment tool
     if (toolId === 'color') {
       console.log('🎨 Color adjustment tool activated');
@@ -567,6 +577,69 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     } catch (error) {
       console.error('❌ Error applying color adjustments:', error);
       setShowColorAdjustment(false);
+    }
+  };
+
+  const handleCropApply = async (cropRegion: { left: number; top: number; right: number; bottom: number }) => {
+    if (!currentImage) return;
+
+    try {
+      console.log('✂️ Applying crop:', cropRegion);
+      setLoading(true);
+
+      const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+
+      // Get actual image dimensions
+      const imageSize = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        Image.getSize(
+          currentImage,
+          (width, height) => resolve({ width, height }),
+          (error) => reject(error)
+        );
+      });
+
+      // Convert normalized crop values (0-1) to pixel values
+      const originX = Math.round(cropRegion.left * imageSize.width);
+      const originY = Math.round(cropRegion.top * imageSize.height);
+      const width = Math.round((cropRegion.right - cropRegion.left) * imageSize.width);
+      const height = Math.round((cropRegion.bottom - cropRegion.top) * imageSize.height);
+
+      console.log('📐 Image size:', imageSize);
+      console.log('📐 Crop pixels:', { originX, originY, width, height });
+
+      const result = await manipulateAsync(
+        currentImage,
+        [
+          {
+            crop: {
+              originX,
+              originY,
+              width,
+              height,
+            },
+          },
+        ],
+        { compress: 1, format: SaveFormat.PNG }
+      );
+
+      if (result.uri) {
+        console.log('✅ Crop applied successfully');
+        setPreviousImage(currentImage);
+        setCurrentImage(result.uri);
+        setHasRedoAvailable(false);
+        setCanvasImage(result.uri);
+        addToHistory(result.uri);
+        setOriginalImage(result.uri);
+        setCapturedCompositeImage(result.uri);
+        setSharedImage(result.uri);
+      }
+
+      setShowCropModal(false);
+    } catch (error) {
+      console.error('❌ Error applying crop:', error);
+      alert('Failed to crop image');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1023,6 +1096,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     try {
+      // Save the prompt before generation
+      setSavedPrompt(userPrompt);
+      console.log('💾 Saved prompt for refinement:', userPrompt);
+
       const result = await StyleTransferByTextandImageService.canvasOperation(userPrompt);
 
       if (result.success && result.imageUri) {
@@ -1040,6 +1117,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
         setCapturedCompositeImage(result.imageUri);
         setSharedImage(result.imageUri);
+
+        // Save the generated image for refinement
+        setGeneratedImage(result.imageUri);
+        console.log('💾 Saved generated image for refinement');
 
         setChatMessages(msgs =>
           [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
@@ -1197,7 +1278,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [actualWidth, setActualWidth] = useState<number | null>(null);
   const [actualHeight, setActualHeight] = useState<number | null>(null);
 
-  const getCanvasDimensions = () => {
+  const [topBarHeight, setTopBarHeight] = useState(0);
+  const [bottomBarHeight, setBottomBarHeight] = useState(0); const getCanvasDimensions = () => {
     const currentDimensions = aspectRatioHistory[aspectRatioIndex] || dimensions;
     const [widthStr, heightStr] = currentDimensions.split(' x ');
     const width = parseInt(widthStr);
@@ -1246,9 +1328,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setActualWidth(w);
         setActualHeight(h);
         console.log('📐 Actual image size:', w, h);
-
-        // Set original dimensions in context
-        setOriginalDimensions(w, h);
       },
       error => {
         console.warn('Failed to get image size', error);
@@ -1283,7 +1362,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       {/* Top Bar */}
       {!isTextEditorOpen && (
-        <View style={styles.topBar}>
+        <View
+          style={styles.topBar}
+          onLayout={(event) => {
+            const height = event.nativeEvent.layout.height;
+            setTopBarHeight(height);
+          }}
+        >
           <TouchableOpacity style={styles.iconButton} onPress={() => setShowLeaveModal(true)}>
             <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
           </TouchableOpacity>
@@ -1336,7 +1421,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
-      <View style={styles.canvasContainer}>
+      <View
+        style={[
+          styles.canvasContainer,
+          {
+            justifyContent: topBarHeight > 0 && bottomBarHeight > 0 ? 'flex-start' : 'center',
+            paddingTop: topBarHeight > 0 && bottomBarHeight > 0 ? (screenHeight - topBarHeight - bottomBarHeight - canvasDimensions.height) / 2 : 0,
+          }
+        ]}
+      >
         {shownImage ? (
           showComparisonSlider && previousImage ? (
             // Comparison slider mode - KEEP THIS AS IS, IT HAS ITS OWN PANRESPONDER
@@ -1500,22 +1593,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     />
                   )}
                 </ViewShot>
-
-                {/* Zoom indicator for drawing mode */}
-                {!isTextEditorOpen && (
-                  <View style={{
-                    position: 'absolute',
-                    bottom: 10,
-                    left: 20,
-                    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 16,
-                    zIndex: 100,
-                  }}>
-                    <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '600' }}>100%</Text>
-                  </View>
-                )}
               </View>
             ) : (
               // PATH 2: Zoom/Drag-drop mode - WITH GestureCoordinator
@@ -1639,7 +1716,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       {/* Bottom Bar */}
       {!showPromptModal && !showReplicationModal && !showColorAdjustment && (
-        <View style={styles.bottomBar}>
+        <View
+          style={styles.bottomBar}
+          onLayout={(event) => {
+            const height = event.nativeEvent.layout.height;
+            setBottomBarHeight(height);
+          }}
+        >
           <View style={styles.bottomActions}>
             <TouchableOpacity
               style={[styles.bottomActionButton, showSuggestions && { backgroundColor: "#232325", borderRadius: 12 }]}
@@ -1661,7 +1744,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               <MaterialIcons name="content-copy" size={24} color="#ffffff" />
             </TouchableOpacity>
 
-
             <TouchableOpacity
               style={styles.bottomActionButton}
               onPress={() => setShowIdeationModal(true)}
@@ -1672,7 +1754,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
-              onPress={() => setShowControlAIModal(true)}
+              onPress={() => setShowRefineModal(true)}
               disabled={loading}
             >
               <MaterialIcons name="dashboard" size={24} color="#ffffff" />
@@ -2011,6 +2093,22 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         currentImage={currentImage}
       />
 
+      {/* Image Refine Modal */}
+      <ImageRefineModal
+        visible={showRefineModal}
+        onClose={() => setShowRefineModal(false)}
+        onImageRefined={(refinedImageUri) => {
+          console.log('✅ Image refined, updating canvas');
+          setCurrentImage(refinedImageUri);
+          setCanvasImage(refinedImageUri);
+          setSharedImage(refinedImageUri);
+          setGeneratedImage(refinedImageUri);
+          setCapturedCompositeImage(refinedImageUri);
+          addToHistory(refinedImageUri);
+          setShowRefineModal(false);
+        }}
+      />
+
       {/* Poster MCQ Modal */}
       {posterMCQData && (
         <PosterMCQModal
@@ -2098,6 +2196,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         />
       )}
 
+      {/* Crop Modal */}
+      {currentImage && (
+        <CropModal
+          visible={showCropModal}
+          onClose={() => {
+            setShowCropModal(false);
+            setSelectedTool(null);
+          }}
+          onApplyCrop={handleCropApply}
+          canvasWidth={canvasDimensions.width}
+          canvasHeight={canvasDimensions.height}
+          imageUri={currentImage}
+        />
+      )}
+
       <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
         <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
           <View style={styles.modalOverlay}>
@@ -2174,7 +2287,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a1a1a',
     borderBottomWidth: 1,
     borderBottomColor: '#333',
-    borderRadius: 50
+    borderRadius: 50,
+    zIndex: 1000,
+    position: 'relative',
   },
   iconButton: {
     padding: 6,

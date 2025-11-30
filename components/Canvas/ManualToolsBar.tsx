@@ -13,7 +13,6 @@ import {
 import CropModal from './Manual Editor Tools/CropModal';
 
 const tools = [
-  { id: 'move', name: 'Move', icon: 'open-with' },
   { id: 'crop', name: 'Crop', icon: 'crop' },
   { id: 'brush', name: 'Brush', icon: 'brush' },
   { id: 'eraser', name: 'Eraser', icon: 'auto-fix-off' },

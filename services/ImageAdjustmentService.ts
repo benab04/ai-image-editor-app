@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = 'https://uditangshu--adobe-backend-api-webapp-serve.modal.run'; // Your API base URL
+const API_BASE = 'https://nikhita-interiit--poster-generator-api-fastapi-app.modal.run';
+// const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000'; // Your API base URL
 
 export interface AdjustmentResult {
   success: boolean;
@@ -9,7 +10,7 @@ export interface AdjustmentResult {
 }
 
 export class ImageAdjustmentService {
-  
+
   private static async callAdjustmentAPI(
     imageUri: string,
     adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur',
@@ -23,7 +24,7 @@ export class ImageAdjustmentService {
       }
 
       const endpoint = `/adjust/${adjustmentType}`;
-      
+
       const response = await axios.post(`${API_BASE}${endpoint}`, {
         image: base64Image,
         strength: strength
@@ -49,9 +50,9 @@ export class ImageAdjustmentService {
       }
     } catch (error: any) {
       console.error(`❌ Error calling ${adjustmentType} API:`, error);
-      
+
       let errMessage = `${adjustmentType} adjustment failed`;
-      
+
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (error.response?.status === 500) {

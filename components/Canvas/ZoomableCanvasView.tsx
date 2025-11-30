@@ -153,13 +153,6 @@ export default function ZoomableCanvasView({
           {children}
         </Animated.View>
       </GestureDetector>
-
-      {/* Zoom indicator - positioned bottom-left, matching AI mode */}
-      {!hideZoomIndicator && (
-        <View style={styles.zoomIndicator}>
-          <Text style={styles.zoomText}>{zoomLevel}%</Text>
-        </View>
-      )}
     </View>
   );
 }

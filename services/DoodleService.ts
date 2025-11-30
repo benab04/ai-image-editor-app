@@ -1,7 +1,7 @@
 import axios from 'axios';
-import { convertImageToBase64 } from '../utils/imageUtils';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'https://uditangshu--sketch2image-pipeline-fastapi-app.modal.run';
+const API_BASE = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -11,29 +11,46 @@ export type DoodleServiceResponse = {
 
 export class DoodleService {
   static async toBase64(uri: string): Promise<string> {
-    return convertImageToBase64(uri);
-  }
+    try {
+      if (uri.startsWith('data:')) {
+        const parts = uri.split(',');
+        if (parts.length > 1) {
+          return parts[1];
+        }
+      }
+      
+      const base64String = await readAsStringAsync(uri, {
+        encoding: 'base64'
+      });
 
+      return base64String;
+    } catch (error) {
+      console.error('Error reading file:', error);
+      throw new Error('Failed to read image file');
+    }
+  }
+  
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
     doodleOnlyImageUri: string
   ): Promise<DoodleServiceResponse> {
     try {
-      // Convert images to base64
+      // Convert all three images to base64
       const originalBase64 = await this.toBase64(originalImageUri);
-      const doodledImageBase64 = await this.toBase64(compositeImageUri);
+      const doodleBase64 = await this.toBase64(doodleOnlyImageUri);
+      const compositeBase64 = await this.toBase64(compositeImageUri);
 
-      console.log('📤 Sending doodle request to API...');
+      console.log('📤 Sending three images to API...');
+      // console.log('  📦 original_image base64 length:', originalBase64.length);
+      // console.log('  📦 doodle_image base64 length:', doodleBase64.length);
+      // console.log('  📦 composite_image base64 length:', compositeBase64.length);
 
-      // Send to /generate endpoint with required fields
-      const response = await axios.post(`${API_BASE}/generate`, {
-        original_image_base64: originalBase64,
-        sketch_image_base64: doodledImageBase64,
-        flux_api_url: "https://uditangshu--flux-2-generator-fastapi-app.modal.run/generate",
-        guidance_scale: 3,
-        num_inference_steps: 15,
-        seed: 42
+      // Send to /api/doodle endpoint with correct field names
+      const response = await axios.post(`${API_BASE}/api/doodle`, {
+        original_image: originalBase64,      // Base64 encoded original image
+        doodle_image: doodleBase64,          // Base64 encoded doodle on canvas
+        composite_image: compositeBase64     // Base64 encoded image + doodle
       }, {
         timeout: 300000, // 5 minutes (300 seconds) timeout
         headers: {
@@ -43,8 +60,8 @@ export class DoodleService {
 
       console.log('📥 Received response from API');
 
-      // Extract generated_image_base64 from response
-      const resultBase64 = response.data?.generated_image_base64;
+      // Extract result_image from response
+      const resultBase64 = response.data?.result_image;
 
       if (resultBase64 && typeof resultBase64 === "string") {
         // Clean up base64 string if it has data URI prefix
@@ -54,31 +71,17 @@ export class DoodleService {
         }
 
         const imageUri = `data:image/png;base64,${cleanBase64}`;
-        console.log('✅ Doodle processed successfully');
+        // console.log('✅ Doodle processed successfully');
 
         return {
           success: true,
           imageUri
         };
       } else {
-        let errMessage = "Could not process doodle - no generated image returned.";
+        let errMessage = "Could not process doodle - no result image returned.";
 
-        if (response.data && response.data.detail && Array.isArray(response.data.detail) && response.data.detail.length > 0) {
-          // Extract validation error details
-          console.error('❌ Validation errors:', response.data.detail);
-
-          response.data.detail.forEach((err: any, index: number) => {
-            console.log(`  Error ${index + 1}:`);
-            console.log(`    msg: ${err.msg || 'N/A'}`);
-            console.log(`    type: ${err.type || 'N/A'}`);
-            console.log(`    loc: ${Array.isArray(err.loc) ? err.loc.join(' > ') : 'N/A'}`);
-          });
-
-          const errorDetails = response.data.detail.map((err: any) => {
-            const location = Array.isArray(err.loc) ? err.loc.join(' > ') : 'unknown';
-            return `${location}: ${err.msg || 'validation error'} (${err.type || 'unknown type'})`;
-          }).join(', ');
-          errMessage = `Validation Error: ${errorDetails}`;
+        if (response.data && response.data.detail && response.data.detail[0]?.msg) {
+          errMessage = response.data.detail[0].msg;
         } else if (response.data && response.data.error) {
           errMessage = response.data.error;
         }
@@ -97,57 +100,11 @@ export class DoodleService {
       if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
         errMessage = "Request timeout after 5 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
       } else if (err.response?.status === 500) {
-        errMessage = "Server error (500). The server encountered an internal error while processing your request.";
-
-        // Log additional server error details if available
-        if (err.response?.data) {
-          try {
-            // Try to stringify if it's an object, otherwise just log it
-            const dataStr = typeof err.response.data === 'string'
-              ? err.response.data
-              : JSON.stringify(err.response.data, null, 2);
-            console.error('📋 Server error details:', dataStr);
-          } catch {
-            console.error('📋 Server error details:', err.response.data);
-          }
-
-          // Try to extract more specific error message
-          if (typeof err.response.data === 'string') {
-            errMessage = `Server error: ${err.response.data}`;
-          } else if (err.response.data?.detail) {
-            if (typeof err.response.data.detail === 'string') {
-              errMessage = `Server error: ${err.response.data.detail}`;
-            } else if (Array.isArray(err.response.data.detail) && err.response.data.detail.length > 0) {
-              const errorDetails = err.response.data.detail.map((error: any) => {
-                const location = Array.isArray(error.loc) ? error.loc.join(' > ') : 'unknown';
-                return `${location}: ${error.msg || 'validation error'}`;
-              }).join(', ');
-              errMessage = `Server error: ${errorDetails}`;
-            }
-          } else if (err.response.data?.error) {
-            errMessage = `Server error: ${err.response.data.error}`;
-          } else if (err.response.data?.message) {
-            errMessage = `Server error: ${err.response.data.message}`;
-          }
-        }
+        errMessage = "Server error. Please try again later.";
       } else if (err.response?.status === 503) {
         errMessage = "Service unavailable. The server might be overloaded. Please try again later.";
-      } else if (err.response?.data && err.response.data.detail && Array.isArray(err.response.data.detail) && err.response.data.detail.length > 0) {
-        // Extract validation error details from error response
-        console.error('❌ Validation errors:', err.response.data.detail);
-
-        err.response.data.detail.forEach((error: any, index: number) => {
-          console.log(`  Error ${index + 1}:`);
-          console.log(`    msg: ${error.msg || 'N/A'}`);
-          console.log(`    type: ${error.type || 'N/A'}`);
-          console.log(`    loc: ${Array.isArray(error.loc) ? error.loc.join(' > ') : 'N/A'}`);
-        });
-
-        const errorDetails = err.response.data.detail.map((error: any) => {
-          const location = Array.isArray(error.loc) ? error.loc.join(' > ') : 'unknown';
-          return `${location}: ${error.msg || 'validation error'} (${error.type || 'unknown type'})`;
-        }).join(', ');
-        errMessage = `Validation Error: ${errorDetails}`;
+      } else if (err.response?.data && err.response.data.detail && err.response.data.detail[0]?.msg) {
+        errMessage = err.response.data.detail[0].msg;
       } else if (err.response?.data && err.response.data.error) {
         errMessage = err.response.data.error;
       } else if (err.message) {
