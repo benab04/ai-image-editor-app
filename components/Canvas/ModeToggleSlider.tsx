@@ -60,7 +60,7 @@ export default function ModeToggleSlider({
         />
         <Text style={[
           styles.modeText,
-          currentMode === 'ai' && styles.modeTextActive
+          currentMode === 'ai' && styles.modeTextActive && {paddingHorizontal: 6, color: 'white'}
         ]}>
           AI
         </Text>

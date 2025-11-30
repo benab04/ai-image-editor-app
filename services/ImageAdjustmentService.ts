@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run'; // Your API base URL
+const API_BASE = 'https://nikhita-interiit--poster-generator-api-fastapi-app.modal.run';
 // const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3000'; // Your API base URL
 
 export interface AdjustmentResult {

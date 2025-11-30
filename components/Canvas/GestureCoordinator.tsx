@@ -9,7 +9,6 @@ import {
   Text,
   View
 } from 'react-native';
-import { useFetchOriginalCoordinates } from '../../contexts/FetchOriginalCoordinatesContext';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
 interface SegmentResponse {
@@ -32,10 +31,9 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-const SEGMENT_API = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run/api/segment';
-const COMPOSE_API = 'https://uditangshu--adobe-backend-api-fastapi-app.modal.run/api/dnd/relocate';
+const SEGMENT_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/segment';
+const COMPOSE_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
 const LONG_PRESS_DURATION = 2500; // 2.5 seconds
-const RIPPLE_START_DELAY = 1000; // 1 second
 
 const toDataUri = (base64: string): string =>
   base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
@@ -54,17 +52,19 @@ export default function GestureCoordinator({
   children,
   enabled,
 }: GestureCoordinatorProps) {
-  // Get coordinate conversion from context
-  const { convertToOriginalCoordinates, setRenderedDimensions, ratios } = useFetchOriginalCoordinates();
+  // Local dimension tracking
+  const [originalWidth, setOriginalWidth] = useState<number | null>(null);
+  const [originalHeight, setOriginalHeight] = useState<number | null>(null);
+  const [renderedWidth, setRenderedWidth] = useState<number | null>(null);
+  const [renderedHeight, setRenderedHeight] = useState<number | null>(null);
 
-  // Log when ratios change
-  useEffect(() => {
-    if (ratios) {
-      console.log('🔢 GestureCoordinator: Ratios available:', ratios);
-    } else {
-      console.log('⚠️ GestureCoordinator: Ratios not available yet');
-    }
-  }, [ratios]);
+  // Coordinate conversion ratios
+  const [widthRatio, setWidthRatio] = useState<number | null>(null);
+  const [heightRatio, setHeightRatio] = useState<number | null>(null);
+
+  // Store ratios in refs for immediate synchronous access
+  const widthRatioRef = useRef<number | null>(null);
+  const heightRatioRef = useRef<number | null>(null);
 
   // Zoom states
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -76,21 +76,10 @@ export default function GestureCoordinator({
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [showRipple, setShowRipple] = useState(false);
-  const [ripplePosition, setRipplePosition] = useState({ x: 0, y: 0 });
-
-  // Ripple animation refs - multiple rings for spreading effect
-  const rippleScale1 = useRef(new Animated.Value(0)).current;
-  const rippleOpacity1 = useRef(new Animated.Value(1)).current;
-  const rippleScale2 = useRef(new Animated.Value(0)).current;
-  const rippleOpacity2 = useRef(new Animated.Value(1)).current;
-  const rippleScale3 = useRef(new Animated.Value(0)).current;
-  const rippleOpacity3 = useRef(new Animated.Value(1)).current;
-  const rippleAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
 
   // Gesture tracking refs
   const initialTouchCount = useRef(0);
-  const currentTouchCount = useRef(0);
+  const currentTouchCount = useRef(0); // Track CURRENT touch count
   const initialPinchDistance = useRef<number | null>(null);
   const initialScale = useRef(1);
   const initialTranslate = useRef({ x: 0, y: 0 });
@@ -98,12 +87,14 @@ export default function GestureCoordinator({
 
   // Drag-drop refs
   const dragPosition = useRef(new Animated.ValueXY()).current;
+  const baseDragPosition = useRef<{ x: number; y: number }>({ x: 0, y: 0 }); // Store base position
   const initialTouch = useRef<{ x: number; y: number } | null>(null);
+  const savedTouchCoords = useRef<{ x: number; y: number } | null>(null); // Save coords for async operations
   const longPressTimer = useRef<number | null>(null);
-  const rippleTimer = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
   const segmentedObjectRef = useRef<string | null>(null);
   const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null);
+  const currentImageUri = useRef<string>(imageUri); // Track current image URI
 
   const getDistance = (touches: any[]) => {
     if (touches.length < 2) return 0;
@@ -113,78 +104,59 @@ export default function GestureCoordinator({
     return Math.sqrt(dx * dx + dy * dy);
   };
 
-  const startRippleEffect = (x: number, y: number) => {
-    console.log('🌊 Ripple effect started at:', x, y);
-    setRipplePosition({ x, y });
-    setShowRipple(true);
+  // Update current image URI ref when prop changes
+  useEffect(() => {
+    currentImageUri.current = imageUri;
+    console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
+  }, [imageUri]);
 
-    // Reset animation values
-    rippleScale1.setValue(0);
-    rippleOpacity1.setValue(1);
-    rippleScale2.setValue(0);
-    rippleOpacity2.setValue(1);
-    rippleScale3.setValue(0);
-    rippleOpacity3.setValue(1);
-
-    // Create staggered ripple animations - each ring starts with delay
-    const createRippleAnimation = (scaleAnim: Animated.Value, opacityAnim: Animated.Value, delay: number) => {
-      return Animated.sequence([
-        Animated.delay(delay),
-        Animated.loop(
-          Animated.sequence([
-            Animated.parallel([
-              Animated.timing(scaleAnim, {
-                toValue: 2.5,
-                duration: 2000,
-                useNativeDriver: true,
-              }),
-              Animated.timing(opacityAnim, {
-                toValue: 0,
-                duration: 2000,
-                useNativeDriver: true,
-              }),
-            ]),
-            Animated.parallel([
-              Animated.timing(scaleAnim, {
-                toValue: 0,
-                duration: 0,
-                useNativeDriver: true,
-              }),
-              Animated.timing(opacityAnim, {
-                toValue: 1,
-                duration: 0,
-                useNativeDriver: true,
-              }),
-            ]),
-          ])
-        ),
-      ]);
-    };
-
-    // Start all three ripple rings with staggered delays
-    rippleAnimationRef.current = Animated.parallel([
-      createRippleAnimation(rippleScale1, rippleOpacity1, 0),
-      createRippleAnimation(rippleScale2, rippleOpacity2, 400),
-      createRippleAnimation(rippleScale3, rippleOpacity3, 800),
-    ]);
-
-    rippleAnimationRef.current.start();
-    console.log('✅ Ripple animation started with 3 rings');
-  };
-
-  const stopRippleEffect = () => {
-    console.log('🛑 Stopping ripple effect');
-    if (rippleAnimationRef.current) {
-      rippleAnimationRef.current.stop();
-      rippleAnimationRef.current = null;
+  // Set original image dimensions from props
+  useEffect(() => {
+    if (imageWidth && imageHeight) {
+      setOriginalWidth(imageWidth);
+      setOriginalHeight(imageHeight);
+      console.log('📐 Setting original image dimensions - Width:', imageWidth, 'Height:', imageHeight);
     }
-    setShowRipple(false);
-    rippleScale1.setValue(0);
-    rippleOpacity1.setValue(0);
-    rippleScale2.setValue(0);
-    rippleOpacity2.setValue(0);
-    rippleScale3.setValue(0);
-    rippleOpacity3.setValue(0);
+  }, [imageWidth, imageHeight]);
+
+  // Calculate ratios when both dimensions are available
+  useEffect(() => {
+    if (originalWidth && originalHeight && renderedWidth && renderedHeight) {
+      const calcWidthRatio = originalWidth / renderedWidth;
+      const calcHeightRatio = originalHeight / renderedHeight;
+
+      // Store in refs for immediate access
+      widthRatioRef.current = calcWidthRatio;
+      heightRatioRef.current = calcHeightRatio;
+
+      // Store in state for reactivity
+      setWidthRatio(calcWidthRatio);
+      setHeightRatio(calcHeightRatio);
+
+      console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
+      console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
+    }
+  }, [originalWidth, originalHeight, renderedWidth, renderedHeight]);
+
+  // Log ratios when component mounts or when ratios change
+  useEffect(() => {
+    if (widthRatio !== null && heightRatio !== null) {
+      console.log('🎯 GestureCoordinator - Ratios Ready!');
+      console.log('   Width Ratio:', widthRatio.toFixed(4));
+      console.log('   Height Ratio:', heightRatio.toFixed(4));
+    }
+  }, [widthRatio, heightRatio]);
+
+  const convertToOriginalCoordinates = (screenX: number, screenY: number) => {
+    if (!widthRatioRef.current || !heightRatioRef.current) {
+      console.log('❌ Ratios not calculated yet');
+      return null;
+    }
+
+    const originalX = Math.round(screenX * widthRatioRef.current);
+    const originalY = Math.round(screenY * heightRatioRef.current);
+
+    return { x: originalX, y: originalY };
   };
 
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
@@ -192,24 +164,19 @@ export default function GestureCoordinator({
       console.log("🎯 Segmentation starting")
       console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
 
-      // Check if ratios are available
-      if (!ratios) {
-        console.log('❌ Cannot segment - ratios not calculated yet', { ratios });
-        return null;
-      }
-
-      console.log('✅ Using ratios:', ratios);
-
       const originalCoords = convertToOriginalCoordinates(tapX, tapY);
+      // const originalCoords = { x: 504, y: 352 };
 
       if (!originalCoords) {
-        console.log('❌ Cannot calculate coordinates - conversion failed');
+        console.log('❌ Cannot calculate coordinates - ratios not ready yet');
         return null;
       }
 
       console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
 
-      const image_base64 = await uriToBase64(imageUri);
+      // Use currentImageUri.current to get the latest image (after compose)
+      console.log('📷 Using image URI for segmentation:', currentImageUri.current.substring(0, 50));
+      const image_base64 = await uriToBase64(currentImageUri.current);
 
       const segmentPayload = {
         image_base64,
@@ -246,10 +213,16 @@ export default function GestureCoordinator({
     targetScreenY: number
   ) => {
     try {
+      // const sourceOriginal = { x: 504, y: 352};
+      // const targetOriginal = { x:120, y: 379};
+
       const sourceOriginal = convertToOriginalCoordinates(sourceScreenX, sourceScreenY);
       const targetOriginal = convertToOriginalCoordinates(targetScreenX, targetScreenY);
 
       if (!sourceOriginal || !targetOriginal) {
+
+        console.log('sourceOriginal', sourceOriginal);
+        console.log('targetOriginal', targetOriginal);
         console.log('❌ Cannot calculate coordinates - ratios not ready yet');
         onComposeComplete(imageUri);
         return;
@@ -311,15 +284,6 @@ export default function GestureCoordinator({
             longPressTimer.current = null;
           }
 
-          // Clear ripple timer
-          if (rippleTimer.current) {
-            clearTimeout(rippleTimer.current);
-            rippleTimer.current = null;
-          }
-
-          // Stop ripple effect
-          stopRippleEffect();
-
           // Clear any drag-drop state
           initialTouch.current = null;
 
@@ -350,14 +314,7 @@ export default function GestureCoordinator({
           }
 
           initialTouch.current = { x: locationX, y: locationY };
-
-          // Start ripple effect after 1 second
-          rippleTimer.current = setTimeout(() => {
-            if (initialTouch.current && currentTouchCount.current === 1) {
-              console.log('🌊 Starting ripple effect...');
-              startRippleEffect(initialTouch.current.x, initialTouch.current.y);
-            }
-          }, RIPPLE_START_DELAY) as unknown as number;
+          savedTouchCoords.current = { x: locationX, y: locationY }; // Save for async use
 
           // Start long-press timer (2.5 seconds)
           console.log('⏱️ Starting 2.5s timer...');
@@ -365,47 +322,36 @@ export default function GestureCoordinator({
             // Check if still only 1 finger
             if (currentTouchCount.current !== 1) {
               console.log('⚠️ Touch count changed, aborting drag-drop');
-              stopRippleEffect();
               return;
             }
 
-            if (!initialTouch.current) {
-              console.log('⚠️ Touch already released, aborting');
-              stopRippleEffect();
-              return;
-            }
+            if (!savedTouchCoords.current) return;
 
             console.log('⏱️ 2.5 second long press completed!');
 
-            // Capture coordinates BEFORE async call
-            const capturedTouch = { ...initialTouch.current };
-
             const extractedUri = await segmentObject(
-              capturedTouch.x,
-              capturedTouch.y
+              savedTouchCoords.current.x,
+              savedTouchCoords.current.y
             );
-
-            // Stop ripple effect when segmentation completes
-            stopRippleEffect();
-
-            // Check if touch was released during segmentation
-            if (!initialTouch.current) {
-              console.log('⚠️ Touch was released during segmentation, aborting drag-drop');
-              return;
-            }
 
             if (extractedUri) {
               console.log('✅ Drag-drop mode ACTIVATED');
 
               segmentedObjectRef.current = extractedUri;
-              sourceCoordsRef.current = { x: capturedTouch.x, y: capturedTouch.y };
+              sourceCoordsRef.current = { x: savedTouchCoords.current.x, y: savedTouchCoords.current.y };
               isDraggingRef.current = true;
+
+              // Set initial position to the tap location (centered on the tap point)
+              const baseX = savedTouchCoords.current.x - 75; // 75 is half of 150 (object width)
+              const baseY = savedTouchCoords.current.y - 75; // 75 is half of 150 (object height)
+              baseDragPosition.current = { x: baseX, y: baseY };
+              dragPosition.setValue({ x: baseX, y: baseY });
 
               setSegmentedObject(extractedUri);
               setIsDragging(true);
             } else {
               console.log('❌ Segmentation failed');
-              initialTouch.current = null;
+              savedTouchCoords.current = null;
             }
           }, LONG_PRESS_DURATION) as unknown as number;
         }
@@ -431,15 +377,6 @@ export default function GestureCoordinator({
               clearTimeout(longPressTimer.current);
               longPressTimer.current = null;
             }
-
-            // Clear ripple timer
-            if (rippleTimer.current) {
-              clearTimeout(rippleTimer.current);
-              rippleTimer.current = null;
-            }
-
-            // Stop ripple effect
-            stopRippleEffect();
 
             // Clear drag-drop state
             initialTouch.current = null;
@@ -486,8 +423,8 @@ export default function GestureCoordinator({
           }
         } else if (touchCount === 1 && isDraggingRef.current) {
           // ONE FINGER + DRAGGING - Handle drag
-          dragPosition.x.setValue(gestureState.dx);
-          dragPosition.y.setValue(gestureState.dy);
+          dragPosition.x.setValue(baseDragPosition.current.x + gestureState.dx);
+          dragPosition.y.setValue(baseDragPosition.current.y + gestureState.dy);
         }
       },
 
@@ -496,19 +433,9 @@ export default function GestureCoordinator({
 
         // Clear long-press timer
         if (longPressTimer.current) {
-          console.log('⏹️ Cancelling long-press timer on release');
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
         }
-
-        // Clear ripple timer
-        if (rippleTimer.current) {
-          clearTimeout(rippleTimer.current);
-          rippleTimer.current = null;
-        }
-
-        // Stop ripple effect
-        stopRippleEffect();
 
         const touchCount = currentTouchCount.current;
 
@@ -560,12 +487,6 @@ export default function GestureCoordinator({
           longPressTimer.current = null;
         }
 
-        if (rippleTimer.current) {
-          clearTimeout(rippleTimer.current);
-          rippleTimer.current = null;
-        }
-
-        stopRippleEffect();
         isDraggingRef.current = false;
         segmentedObjectRef.current = null;
         sourceCoordsRef.current = null;
@@ -584,9 +505,6 @@ export default function GestureCoordinator({
       if (longPressTimer.current) {
         clearTimeout(longPressTimer.current);
       }
-      if (rippleTimer.current) {
-        clearTimeout(rippleTimer.current);
-      }
     };
   }, []);
 
@@ -595,7 +513,9 @@ export default function GestureCoordinator({
       style={styles.container}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
-        setRenderedDimensions(width, height);
+        setRenderedWidth(width);
+        setRenderedHeight(height);
+        console.log('📐 Rendered dimensions set:', width, 'x', height);
       }}
     >
       <Animated.View
@@ -615,69 +535,14 @@ export default function GestureCoordinator({
       >
         {children}
 
-        {/* Ripple effect during long press */}
-        {showRipple && (
-          <View style={styles.rippleContainer} pointerEvents="none">
-            {/* Center dot - larger and more prominent */}
-            <View
-              style={[
-                styles.centerDot,
-                {
-                  left: ripplePosition.x - 16,
-                  top: ripplePosition.y - 16,
-                },
-              ]}
-            />
-            {/* First ripple ring */}
-            <Animated.View
-              style={[
-                styles.ripple,
-                {
-                  left: ripplePosition.x - 60,
-                  top: ripplePosition.y - 60,
-                  transform: [{ scale: rippleScale1 }],
-                  opacity: rippleOpacity1,
-                },
-              ]}
-            />
-            {/* Second ripple ring (staggered) */}
-            <Animated.View
-              style={[
-                styles.ripple,
-                styles.ripple2,
-                {
-                  left: ripplePosition.x - 60,
-                  top: ripplePosition.y - 60,
-                  transform: [{ scale: rippleScale2 }],
-                  opacity: rippleOpacity2,
-                },
-              ]}
-            />
-            {/* Third ripple ring (more staggered) */}
-            <Animated.View
-              style={[
-                styles.ripple,
-                styles.ripple3,
-                {
-                  left: ripplePosition.x - 60,
-                  top: ripplePosition.y - 60,
-                  transform: [{ scale: rippleScale3 }],
-                  opacity: rippleOpacity3,
-                },
-              ]}
-            />
-          </View>
-        )}
-
         {/* Dragged object overlay */}
         {isDragging && segmentedObject && (
           <Animated.View
             style={[
               styles.draggedObject,
               {
-                width: canvasWidth,
-                height: canvasHeight,
                 transform: dragPosition.getTranslateTransform(),
+                opacity: 0.8,
               },
             ]}
             pointerEvents="none"
@@ -690,26 +555,12 @@ export default function GestureCoordinator({
           </Animated.View>
         )}
       </Animated.View>
-
-      {/* Zoom indicator */}
-      <View style={styles.zoomIndicator}>
-        <Text style={styles.zoomText}>{zoomLevel}%</Text>
-      </View>
-
       {/* Active indicator */}
       {isDragging && !composing && (
         <View style={styles.activeOverlay} pointerEvents="none">
           <View style={styles.activeBox}>
             <Text style={styles.activeText}>Dragging - Release to place</Text>
           </View>
-        </View>
-      )}
-
-      {/* Composing overlay */}
-      {composing && (
-        <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color="#31a8ff" />
-          <Text style={styles.loadingText}>Composing image...</Text>
         </View>
       )}
     </View>
@@ -725,50 +576,13 @@ const styles = StyleSheet.create({
   zoomContainer: {
     position: 'relative',
   },
-  rippleContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 10,
-  },
-  ripple: {
-    position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 3,
-    borderColor: '#1a73e8',
-    backgroundColor: 'transparent',
-  },
-  ripple2: {
-    borderWidth: 2,
-    borderColor: '#4285f4',
-  },
-  ripple3: {
-    borderWidth: 1.5,
-    borderColor: '#64b5f6',
-  },
-  centerDot: {
-    position: 'absolute',
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#1a73e8',
-    shadowColor: '#1a73e8',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    elevation: 8,
-    borderWidth: 3,
-    borderColor: '#ffffff',
-  },
   draggedObject: {
     position: 'absolute',
+    width: 150,
+    height: 150,
     left: 0,
     top: 0,
-    zIndex: 15,
+    zIndex: 10,
   },
   objectImage: {
     width: '100%',
