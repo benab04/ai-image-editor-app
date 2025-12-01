@@ -1,5 +1,7 @@
+import PreviousFiles from '@/components/HomePage/PreviousFiles';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
@@ -27,6 +29,7 @@ export default function HomeScreen() {
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
   const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [localFileCount, setLocalFileCount] = useState(0);
 
   // Load projects when screen comes into focus
   useFocusEffect(
@@ -113,6 +116,15 @@ export default function HomeScreen() {
     }
   }
 
+  // When a previously saved local file is tapped, open it in the editor
+  const handleOpenLocalFile = (uri: string) => {
+    Image.getSize(uri, (width, height) => {
+      setCanvasData('Imported Photo', `${width} x ${height}`, 'manual');
+      setCameraImage(uri);
+      router.push('/canvas-editor');
+    });
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
@@ -147,9 +159,15 @@ export default function HomeScreen() {
             style={styles.actionButton}
             onPress={checkPermissionAndOpenPhotos}
           >
-            <View style={styles.iconCircle}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
               <Ionicons name="image-outline" size={28} color="#ffffff" />
-            </View>
+            </LinearGradient>
+
             <Text style={styles.actionText}>From your{'\n'}photos</Text>
           </TouchableOpacity>
 
@@ -158,9 +176,14 @@ export default function HomeScreen() {
             style={styles.actionButton}
             onPress={handleNewBlankCanvas}
           >
-            <View style={styles.iconCircle}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
               <Ionicons name="document-text-outline" size={28} color="#ffffff" />
-            </View>
+            </LinearGradient>
             <Text style={styles.actionText}>New blank{'\n'}canvas</Text>
           </TouchableOpacity>
 
@@ -169,9 +192,14 @@ export default function HomeScreen() {
             style={styles.actionButton}
             onPress={handleGenerateImage}
           >
-            <View style={styles.iconCircle}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
               <Ionicons name="sparkles-outline" size={28} color="#ffffff" />
-            </View>
+            </LinearGradient>
             <Text style={styles.actionText}>Generate{'\n'}an image</Text>
           </TouchableOpacity>
 
@@ -180,11 +208,24 @@ export default function HomeScreen() {
             style={styles.actionButton}
             onPress={handleAdobeStock}
           >
-            <View style={styles.iconCircle}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
               <Ionicons name="images-outline" size={28} color="#ffffff" />
-            </View>
+            </LinearGradient>
             <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Previous Files Section */}
+        <View style={styles.projectsSection}>
+          {localFileCount > 0 && (
+            <Text style={styles.sectionTitle}>Previous Files</Text>
+          )}
+          <PreviousFiles onLoaded={setLocalFileCount} onSelectFile={handleOpenLocalFile} />
         </View>
 
         {/* Previous Projects Section */}
@@ -202,6 +243,7 @@ export default function HomeScreen() {
             />
           )}
         </View>
+
       </ScrollView>
 
       {/* Floating Plus Button */}
@@ -297,18 +339,31 @@ const styles = StyleSheet.create({
   actionButton: {
     alignItems: 'center',
     flex: 1,
+    paddingVertical: 4,
   },
   iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#2a2a2a',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
+    width: 72,
+  height: 72,
+  borderRadius: 36,
+  justifyContent: "center",
+  alignItems: "center",
+  marginBottom: 10,
+
+  // Core look
+  backgroundColor: "rgba(0,0,0,0.85)",
+  borderWidth: 1,
+  borderColor: "rgba(255,255,255,0.25)",
+
+  // Glow + depth
+  shadowColor: "#000",
+  shadowOpacity: 0.8,
+  shadowRadius: 18,
+  shadowOffset: { width: 0, height: 6 },
+  elevation: 12, // Android
+  overflow: "hidden",
   },
   actionText: {
-    color: '#ffffff',
+    color: '#f5f5f5',
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 16,

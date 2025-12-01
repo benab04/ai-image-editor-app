@@ -1,5 +1,15 @@
 import { Asset } from 'expo-asset';
-import { cacheDirectory, deleteAsync, downloadAsync, readAsStringAsync } from 'expo-file-system/legacy';
+import {
+  cacheDirectory,
+  copyAsync,
+  deleteAsync,
+  documentDirectory,
+  downloadAsync,
+  EncodingType,
+  readAsStringAsync,
+  readDirectoryAsync,
+  writeAsStringAsync,
+} from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 
 /**
@@ -98,6 +108,74 @@ export async function downloadRemoteImage(uri: string): Promise<string> {
 }
 
 /**
+ * Save an image locally into the app's document directory.
+ * Accepts remote URLs, data URIs, and local file/cache URIs.
+ * Optionally takes a base name that will be used in the file name.
+ * Returns the final file URI or null if it cannot be saved.
+ */
+export async function saveImageLocally(
+  sourceUri: string,
+  fileNameBase?: string
+): Promise<string | null> {
+  try {
+    if (!documentDirectory) {
+      console.warn('⚠️ No documentDirectory available');
+      return null;
+    }
+
+    let workingUri = sourceUri;
+
+    // Sanitize base name for use in filename (fallback to "image")
+    const safeBase =
+      fileNameBase && fileNameBase.trim().length > 0
+        ? fileNameBase
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, '_')
+            .replace(/[^a-z0-9_\-]/g, '')
+        : 'image';
+
+    // If it's a remote URL, download it first
+    if (workingUri.startsWith('http://') || workingUri.startsWith('https://')) {
+      workingUri = await downloadRemoteImage(workingUri);
+    }
+
+    // If it's a data URI, write the base64 directly
+    if (workingUri.startsWith('data:')) {
+      const parts = workingUri.split(',');
+      if (parts.length < 2) {
+        console.warn('⚠️ Invalid data URI passed to saveImageLocally');
+        return null;
+      }
+
+      const base64Data = parts[1];
+      const fileName = `${safeBase}.png`;
+      const filePath = `${documentDirectory}${fileName}`;
+
+      await writeAsStringAsync(filePath, base64Data, {
+        encoding: EncodingType.Base64,
+      });
+
+      console.log('💾 Saved data URI image to:', filePath);
+      return filePath;
+    }
+
+    // For local file/cache URIs, copy the file into documentDirectory
+    const extMatch = workingUri.match(/\.(\w+)(\?|$)/);
+    const extension = extMatch ? extMatch[0].replace('?', '') : '.jpg';
+    const fileName = `${safeBase}${extension}`;
+    const destination = `${documentDirectory}${fileName}`;
+
+    await copyAsync({ from: workingUri, to: destination });
+    console.log('💾 Saved local image to:', destination);
+    return destination;
+  } catch (error) {
+    console.error('❌ Error saving image locally:', error);
+    return null;
+  }
+}
+
+/**
  * Generate a blank white canvas image with the specified dimensions
  * Returns a file URI of the blank canvas PNG
  */
@@ -140,3 +218,108 @@ export async function generateBlankCanvas(dimensions: string): Promise<string> {
     throw new Error(`Failed to generate blank canvas: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }
+
+// to  get locally stored images locally using expo-service
+export async function getLocalImageUris(): Promise<string[]> {
+  try {
+    if (!documentDirectory) {
+      console.warn("⚠️ No documentDirectory available");
+      return [];
+    }
+
+    const files = await readDirectoryAsync(documentDirectory);
+
+    const imageFiles = files.filter(name =>
+      /\.(png|jpe?g|webp|gif)$/i.test(name)
+    );
+
+    const uris = imageFiles.map(name => documentDirectory + name);
+
+    console.log("🖼️ Local images:", uris);
+    return uris;
+  } catch (error) {
+    console.error("❌ Error listing local image files:", error);
+    return [];
+  }
+}
+
+
+export async function deleteLocalImage(uri: string | null): Promise<boolean> {
+  try {
+    // Guard documentDirectory first
+    const rootDir = documentDirectory; // string | null
+
+    if (!rootDir) {
+      console.warn("⚠️ No documentDirectory available");
+      return false;
+    }
+
+    // Now rootDir is treated as string
+    if (typeof uri !== "string" || !uri.startsWith(rootDir)) {
+      console.warn("⚠️ Invalid or non-local file URI:", uri);
+      return false;
+    }
+
+    // Delete the file — idempotent avoids crashes if already removed
+    await deleteAsync(uri, { idempotent: true });
+
+    console.log("🗑️ Deleted image:", uri);
+    return true;
+  } catch (error) {
+    console.error("❌ Error deleting local image:", error);
+    return false;
+  }
+}
+
+
+export async function updateLocalImage(
+  existingUri: string | null,
+  newSourceUri: string
+): Promise<string | null> {
+  try {
+    const rootDir = documentDirectory; // string | null
+    if (!rootDir) {
+      console.warn('⚠️ No documentDirectory available');
+      return null;
+    }
+
+    if (typeof existingUri !== 'string' || !existingUri.startsWith(rootDir)) {
+      console.warn('⚠️ Invalid or non-local existing file URI:', existingUri);
+      return null;
+    }
+
+    let workingUri = newSourceUri;
+
+    // If new source is a remote URL, download first
+    if (workingUri.startsWith('http://') || workingUri.startsWith('https://')) {
+      workingUri = await downloadRemoteImage(workingUri);
+    }
+
+    // If new source is a data URI, overwrite file with base64 contents
+    if (workingUri.startsWith('data:')) {
+      const parts = workingUri.split(',');
+      if (parts.length < 2) {
+        console.warn('⚠️ Invalid data URI passed to updateLocalImage');
+        return null;
+      }
+
+      const base64Data = parts[1];
+
+      await writeAsStringAsync(existingUri, base64Data, {
+        encoding: EncodingType.Base64,
+      });
+
+      console.log('✏️ Updated local image (data URI) at:', existingUri);
+      return existingUri;
+    }
+
+    // Otherwise, treat as local file/cache URI: copy over the old file
+    await copyAsync({ from: workingUri, to: existingUri });
+    console.log('✏️ Updated local image (file copy) at:', existingUri);
+    return existingUri;
+  } catch (error) {
+    console.error('❌ Error updating local image:', error);
+    return null;
+  }
+}
+

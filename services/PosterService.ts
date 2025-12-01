@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = 'http://13.203.222.194';
+// const API_BASE = 'http://13.203.222.194';
+const API_BASE = "https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run/api/v1/poster"
 
 export interface MCQOption {
     key: string;

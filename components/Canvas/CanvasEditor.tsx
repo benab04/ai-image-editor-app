@@ -39,7 +39,7 @@ import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
-import { convertImageToBase64 } from '../../utils/imageUtils';
+import { convertImageToBase64, saveImageLocally } from '../../utils/imageUtils';
 import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
@@ -1669,7 +1669,37 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     router.replace('/home');
   };
 
-  const handleSaveAndLeave = async () => {
+  // Save current image to local storage using the name from the "Edit name" field.
+  const handleSave = async () => {
+    if (!currentImage) {
+      Alert.alert('Error', 'No image to save');
+      return;
+    }
+
+    const trimmedName = newItemName.trim();
+    if (!trimmedName) {
+      Alert.alert('Error', 'Please enter a name in "Edit name" before saving');
+      return;
+    }
+
+    try {
+      console.log('💾 Saving image locally from CanvasEditor with name:', trimmedName);
+      const localUri = await saveImageLocally(currentImage, trimmedName);
+
+      if (!localUri) {
+        Alert.alert('Error', 'Failed to save image locally');
+        return;
+      }
+
+      Alert.alert('Success', `"${trimmedName}" saved to device files.`);
+      handleLeave();
+    } catch (error) {
+      console.error('❌ Error saving image locally from CanvasEditor:', error);
+      Alert.alert('Error', 'Failed to save image locally');
+    }
+  };
+
+  const handleAddToProjects = async () => {
     if (!currentImage) {
       console.log('⚠️ No image to save');
       clearAllState();
@@ -1736,6 +1766,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setSelectedSaveProjectId(null);
     setNewProjectName('');
     setNewItemName('');
+    // After cancelling the Add to Projects flow, return to the Leave Editor menu
+    setShowLeaveModal(true);
   };
 
   const handleConfirmSaveName = () => {
@@ -2576,6 +2608,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     ref={chatScrollRef}
                     style={styles.chatScroll}
                     contentContainerStyle={styles.chatScrollContent}
+                    keyboardShouldPersistTaps="handled"
                   >
                     {chatMessages.map((msg, idx) => (
                       <View
@@ -2676,7 +2709,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     <Text style={styles.emptyLayersSubtext}>Tap the + button to add a layer</Text>
                   </View>
                 ) : (
-                  <ScrollView style={styles.layersList}>
+                  <ScrollView keyboardShouldPersistTaps="handled" style={styles.layersList}>
                     {layers.map((layer, index) => (
                       <TouchableOpacity
                         key={layer.id}
@@ -3068,21 +3101,32 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 </TouchableOpacity>
 
                 <Text style={styles.leaveModalTitle}>Leave Editor?</Text>
-                <Text style={styles.leaveModalText}>
-                  Do you want to save your work before leaving?
-                </Text>
+                <TouchableOpacity
+                  onPress={handleAddToProjects}
+                  style={[styles.saveNameInput, styles.addToProjectButton]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.saveLeaveButtonText}>Add To Project</Text>
+                </TouchableOpacity>
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  placeholder="Edit name"
+                  placeholderTextColor="#888"
+                />
                 <View style={styles.leaveModalButtons}>
                   <TouchableOpacity
-                    style={styles.leaveButton}
                     onPress={handleLeave}
+                    style={styles.leaveButton}
                   >
-                    <Text style={styles.leaveButtonText}>Exit</Text>
+                    <Text style={styles.leaveButtonText}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
+                    onPress={handleSave}
                     style={styles.saveLeaveButton}
-                    onPress={handleSaveAndLeave}
                   >
-                    <Text style={styles.saveLeaveButtonText}>Save & Exit</Text>
+                    <Text style={styles.saveLeaveButtonText}>Save</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -3100,7 +3144,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <Text style={styles.saveNameTitle}>Save To Project</Text>
                 <Text style={styles.saveNameSubtitle}>Select a project to save your edit</Text>
 
-                <ScrollView style={styles.projectList} showsVerticalScrollIndicator={false}>
+                <ScrollView keyboardShouldPersistTaps="handled" style={styles.projectList} showsVerticalScrollIndicator={false}>
                   <TouchableOpacity
                     style={styles.createProjectOption}
                     onPress={handleCreateNewProject}
@@ -3744,6 +3788,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#cccccc',
     marginBottom: 24,
+  },
+  addToProjectButton: {
+    backgroundColor: '#31a8ff',
+    borderColor: '#31a8ff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   leaveModalButtons: {
     flexDirection: 'row',
