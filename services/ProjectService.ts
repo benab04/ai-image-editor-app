@@ -651,12 +651,12 @@ export class ProjectService {
       // If no project specified, create or use "My Edits" default project
       if (!projectId) {
         const projects = await this.getProjects();
-        let defaultProject = projects.find(p => p.name === 'My Edits');
-
+        let defaultProject: Project | null = projects.find(p => p.name === 'My Edits') || null;
+  
         if (!defaultProject) {
           defaultProject = await this.createProject('My Edits');
         }
-
+  
         if (!defaultProject) return null;
         projectId = defaultProject.id;
       }
