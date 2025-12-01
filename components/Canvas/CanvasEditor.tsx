@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Slider from '@react-native-community/slider';
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -59,6 +60,7 @@ import PosterMCQModal from './PosterMCQModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
+import SharpenedImage from './SharpenedImage';
 import SketchColorModal from './SketchColorModal';
 import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
@@ -177,11 +179,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const canRedo = hasRedoAvailable || canRedoDoodle;
 
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
+  const [showSharpenUI, setShowSharpenUI] = useState(false);
+  const [sharpenAmount, setSharpenAmount] = useState(1.0);
   const [currentAdjustmentType, setCurrentAdjustmentType] = useState<
     'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur' | null
   >(null);
   const [adjustmentLoading, setAdjustmentLoading] = useState(false);
   const [originalImageBeforeAdjustment, setOriginalImageBeforeAdjustment] = useState<string | null>(null);
+  const [previewSharpenAmount, setPreviewSharpenAmount] = useState<number | null>(null);
 
   const [isListening, setIsListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -314,7 +319,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     setCurrentAdjustmentType(adjustmentType);
-    setShowAdjustmentModal(true);
+
+    if (adjustmentType === 'sharpen') {
+      console.log('✨ Activating sharpen UI with amount: 1.0');
+      setShowSharpenUI(true);
+      setSharpenAmount(1.0);
+      setPreviewSharpenAmount(1.0);
+    } else {
+      setShowAdjustmentModal(true);
+    }
+
     setShowAISidebar(false);
   };
 
@@ -347,6 +361,42 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     setAdjustmentLoading(false);
+  };
+
+  const handleApplySharpen = async () => {
+    if (!originalImageBeforeAdjustment || !canvasRef.current) {
+      console.warn('⚠️ No original image to sharpen');
+      return;
+    }
+
+    console.log('✨ Applying sharpen with amount:', sharpenAmount);
+
+    try {
+      // Capture the current canvas with sharpen effect applied
+      const viewShotRef = canvasRef.current;
+      if (viewShotRef && viewShotRef.capture) {
+        const uri = await viewShotRef.capture();
+        if (uri) {
+          // Add to history for undo/redo
+          addToHistory(uri);
+          setCurrentImage(uri);
+          console.log('✅ Sharpen applied successfully');
+        }
+      }
+    } catch (error: any) {
+      console.error('❌ Error applying sharpen:', error);
+    } finally {
+      setShowSharpenUI(false);
+      setPreviewSharpenAmount(null);
+      setOriginalImageBeforeAdjustment(null);
+    }
+  };
+
+  const handleCancelSharpen = () => {
+    setShowSharpenUI(false);
+    setPreviewSharpenAmount(null);
+    setSharpenAmount(1.0);
+    setOriginalImageBeforeAdjustment(null);
   };
 
   const handleAspectRatioChange = async (label: string, size: string) => {
@@ -1893,7 +1943,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     backgroundColor: 'transparent',
                   }}
                 >
-                  {showColorAdjustment ? (
+                  {showSharpenUI && previewSharpenAmount !== null ? (
+                    // Show only sharpened image when sharpen UI is active
+                    <SharpenedImage
+                      imageUri={shownImage}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      amount={previewSharpenAmount}
+                    />
+                  ) : showColorAdjustment ? (
                     <FilteredImage
                       uri={shownImage}
                       adjustments={colorAdjustments}
@@ -1980,7 +2038,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     backgroundColor: 'transparent',
                   }}
                 >
-                  {showColorAdjustment ? (
+                  {showSharpenUI && previewSharpenAmount !== null ? (
+                    // Show only sharpened image when sharpen UI is active
+                    <SharpenedImage
+                      imageUri={shownImage}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      amount={previewSharpenAmount}
+                    />
+                  ) : showColorAdjustment ? (
                     <FilteredImage
                       uri={shownImage}
                       adjustments={colorAdjustments}
@@ -2069,8 +2135,46 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
       </View>
 
+      {/* Sharpen UI */}
+      {showSharpenUI && (
+        <View style={styles.sharpenUIContainer}>
+          <View style={styles.sharpenHeader}>
+            <TouchableOpacity onPress={handleCancelSharpen} style={styles.sharpenCloseButton}>
+              <MaterialIcons name="close" size={24} color="#ffffff" />
+            </TouchableOpacity>
+            <Text style={styles.sharpenTitle}>Sharpen</Text>
+            <View style={styles.sharpenActions}>
+              <TouchableOpacity onPress={handleApplySharpen} style={styles.sharpenActionButton}>
+                <MaterialIcons name="check" size={24} color="#31a8ff" />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={styles.sharpenSliderContainer}>
+            <Text style={styles.sharpenLabel}>Amount: {sharpenAmount.toFixed(1)}</Text>
+            <Slider
+              style={styles.sharpenSlider}
+              minimumValue={0}
+              maximumValue={3}
+              value={sharpenAmount}
+              onValueChange={(value) => {
+                console.log('📊 Sharpen slider changed to:', value);
+                setSharpenAmount(value);
+                setPreviewSharpenAmount(value);
+              }}
+              minimumTrackTintColor="#31a8ff"
+              maximumTrackTintColor="#555555"
+              thumbTintColor="#31a8ff"
+            />
+            <View style={styles.sharpenLabelsRow}>
+              <Text style={styles.sharpenSliderLabel}>0</Text>
+              <Text style={styles.sharpenSliderLabel}>3</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       {/* Bottom Bar */}
-      {!showPromptModal && !showReplicationModal && !showColorAdjustment && (
+      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !showSharpenUI && (
         <View
           style={styles.bottomBar}
           onLayout={(event) => {
@@ -3630,5 +3734,65 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#31a8ff',
+  },
+  sharpenUIContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#000000',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingBottom: 8,
+    zIndex: 50,
+  },
+  sharpenHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  sharpenCloseButton: {
+    padding: 8,
+  },
+  sharpenTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '600',
+    flex: 1,
+    textAlign: 'center',
+    marginLeft: -32, // Offset the close button width to center the title
+  },
+  sharpenActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  sharpenActionButton: {
+    padding: 8,
+  },
+  sharpenSliderContainer: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+  },
+  sharpenLabel: {
+    color: '#ffffff',
+    fontSize: 16,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  sharpenSlider: {
+    width: '100%',
+    height: 40,
+  },
+  sharpenLabelsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  sharpenSliderLabel: {
+    color: '#999',
+    fontSize: 12,
   },
 });
