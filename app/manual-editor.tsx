@@ -29,6 +29,7 @@ import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualD
 import ManualTextOverlay, { TextElement } from '../components/Canvas/Manual Editor Tools/ManualTextOverlay';
 import ModeToggleSlider from '../components/Canvas/ModeToggleSlider';
 import ShareButton from '../components/Canvas/ShareButton';
+import SharpenedImage from '../components/Canvas/SharpenedImage';
 import ZoomableCanvasView from '../components/Canvas/ZoomableCanvasView';
 import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useCanvas } from '../contexts/CanvasContext';
@@ -47,6 +48,7 @@ const tools = [
   { id: 'text', name: 'Text', icon: 'text-fields' },
   { id: 'blur', name: 'Blur', icon: 'blur-on' },
   { id: 'color', name: 'Color', icon: 'palette' },
+  { id: 'sharpen', name: 'Sharpen', icon: 'auto-fix-high' },
 ];
 
 // Color palette options
@@ -110,6 +112,12 @@ export default function ManualEditorScreen() {
   const [showColorAdjustment, setShowColorAdjustment] = useState(false);
   const [colorAdjustments, setColorAdjustments] = useState<ColorAdjustments>({ ...defaultAdjustments });
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // Sharpen state
+  const [showSharpenUI, setShowSharpenUI] = useState(false);
+  const [sharpenAmount, setSharpenAmount] = useState(1.0);
+  const [previewSharpenAmount, setPreviewSharpenAmount] = useState<number | null>(null);
+  const [originalImageBeforeSharpen, setOriginalImageBeforeSharpen] = useState<string | null>(null);
 
   // Track current project/item info
   const [currentProjectId, setCurrentProjectId] = useState<string | undefined>(projectId);
@@ -282,6 +290,19 @@ export default function ManualEditorScreen() {
       return;
     }
 
+    // Open sharpen UI
+    if (toolId === 'sharpen') {
+      console.log('✨ Sharpen tool activated');
+      setSelectedTool(toolId);
+      if (currentImageUri) {
+        setOriginalImageBeforeSharpen(currentImageUri);
+      }
+      setShowSharpenUI(true);
+      setSharpenAmount(1.0);
+      setPreviewSharpenAmount(1.0);
+      return;
+    }
+
     setSelectedTool(toolId);
     if (toolId === 'brush' || toolId === 'eraser' || toolId === 'blur') {
       setShowToolOptions(true);
@@ -386,6 +407,50 @@ export default function ManualEditorScreen() {
       console.error('❌ Error applying color adjustments:', error);
       setShowColorAdjustment(false);
     }
+  };
+
+  // Handle sharpen apply
+  const handleApplySharpen = async () => {
+    if (!currentImageUri || !canvasRef.current) {
+      console.warn('⚠️ No image to sharpen');
+      return;
+    }
+
+    console.log('✨ Applying sharpen with amount:', sharpenAmount);
+
+    try {
+      // Capture the current canvas with sharpen effect applied
+      const viewShotRef = canvasRef.current;
+      if (viewShotRef && viewShotRef.capture) {
+        const uri = await viewShotRef.capture();
+        if (uri) {
+          // Add to history for undo/redo
+          addToHistory(uri);
+          setCurrentImageUri(uri);
+          setCanvasImage(uri);
+          setCapturedCompositeImage(uri);
+          console.log('✅ Sharpen applied successfully');
+        }
+      }
+    } catch (error: any) {
+      console.error('❌ Error applying sharpen:', error);
+    } finally {
+      setShowSharpenUI(false);
+      setPreviewSharpenAmount(null);
+      setSharpenAmount(1.0);
+      setOriginalImageBeforeSharpen(null);
+      setSelectedTool('move');
+    }
+  };
+
+  // Handle sharpen cancel
+  const handleCancelSharpen = () => {
+    console.log('❌ Sharpen cancelled');
+    setShowSharpenUI(false);
+    setPreviewSharpenAmount(null);
+    setSharpenAmount(1.0);
+    setOriginalImageBeforeSharpen(null);
+    setSelectedTool('move');
   };
 
   // Handle crop application
@@ -713,85 +778,92 @@ export default function ManualEditorScreen() {
               hideZoomIndicator={isTextEditorOpen}
             >
               <ViewShot
-              ref={canvasRef}
-              options={{ format: 'png', quality: 1 }}
-              style={{
-                width: canvasDimensions.width,
-                height: canvasDimensions.height,
-                backgroundColor: 'transparent',
-              }}
-            >
-              {/* Base image */}
-              {hasImage ? (
-                showColorAdjustment ? (
-                  <FilteredImage
-                    uri={imageUri}
-                    width={canvasDimensions.width}
-                    height={canvasDimensions.height}
-                    adjustments={colorAdjustments}
-                    resizeMode="contain"
-                    style={{ borderRadius: 8 }}
-                  />
-                ) : (
-                  <Image
-                    source={{ uri: imageUri }}
-                    style={{
-                      width: canvasDimensions.width,
-                      height: canvasDimensions.height,
-                      borderRadius: 8,
-                    }}
-                    resizeMode="contain"
-                  />
-                )
-              ) : (
-                <View style={[styles.emptyCanvas, {
+                ref={canvasRef}
+                options={{ format: 'png', quality: 1 }}
+                style={{
                   width: canvasDimensions.width,
-                  height: canvasDimensions.height
-                }]}>
-                  {/* <Text style={styles.emptyText}>No image loaded</Text> */}
-                </View>
-              )}
+                  height: canvasDimensions.height,
+                  backgroundColor: 'transparent',
+                }}
+              >
+                {/* Base image */}
+                {hasImage ? (
+                  showSharpenUI && previewSharpenAmount !== null ? (
+                    <SharpenedImage
+                      imageUri={imageUri}
+                      amount={previewSharpenAmount}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                    />
+                  ) : showColorAdjustment ? (
+                    <FilteredImage
+                      uri={imageUri}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      adjustments={colorAdjustments}
+                      resizeMode="contain"
+                      style={{ borderRadius: 8 }}
+                    />
+                  ) : (
+                    <Image
+                      source={{ uri: imageUri }}
+                      style={{
+                        width: canvasDimensions.width,
+                        height: canvasDimensions.height,
+                        borderRadius: 8,
+                      }}
+                      resizeMode="contain"
+                    />
+                  )
+                ) : (
+                  <View style={[styles.emptyCanvas, {
+                    width: canvasDimensions.width,
+                    height: canvasDimensions.height
+                  }]}>
+                    {/* <Text style={styles.emptyText}>No image loaded</Text> */}
+                  </View>
+                )}
 
-              {/* Drawing layer */}
-              {hasImage && isDrawingEnabled && (
-                <View style={{ position: 'absolute', left: 0, top: 0 }}>
-                  <ManualDoodleCanvas
-                    width={canvasDimensions.width}
-                    height={canvasDimensions.height}
-                    baseImageUri={imageUri}
-                    isDrawingEnabled={isDrawingEnabled}
-                    isEraser={isEraser}
-                    color={selectedColor}
-                    brushSize={isEraser ? eraserSize : brushSize}
+                {/* Drawing layer */}
+                {hasImage && isDrawingEnabled && (
+                  <View style={{ position: 'absolute', left: 0, top: 0 }}>
+                    <ManualDoodleCanvas
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      baseImageUri={imageUri}
+                      isDrawingEnabled={isDrawingEnabled}
+                      isEraser={isEraser}
+                      color={selectedColor}
+                      brushSize={isEraser ? eraserSize : brushSize}
+                    />
+                  </View>
+                )}
+
+                {/* Blur layer - always render to persist blur strokes */}
+                {hasImage && (
+                  <View style={{ position: 'absolute', left: 0, top: 0, pointerEvents: isBlurEnabled ? 'auto' : 'none' }}>
+                    <ManualBlurCanvas
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      baseImageUri={imageUri}
+                      isBlurEnabled={isBlurEnabled}
+                      blurSize={blurSize}
+                    />
+                  </View>
+                )}
+
+                {/* Text layer */}
+                {hasImage && isTextToolActive && (
+                  <ManualTextOverlay
+                    enabled={isTextToolActive}
+                    canvasWidth={canvasDimensions.width}
+                    canvasHeight={canvasDimensions.height}
+                    onTextsChange={handleTextsChange}
+                    existingTexts={textElements}
+                    onTextEditorStateChange={setIsTextEditorOpen}
                   />
-                </View>
-              )}
-
-              {/* Blur layer - always render to persist blur strokes */}
-              {hasImage && (
-                <View style={{ position: 'absolute', left: 0, top: 0, pointerEvents: isBlurEnabled ? 'auto' : 'none' }}>
-                  <ManualBlurCanvas
-                    width={canvasDimensions.width}
-                    height={canvasDimensions.height}
-                    baseImageUri={imageUri}
-                    isBlurEnabled={isBlurEnabled}
-                    blurSize={blurSize}
-                  />
-                </View>
-              )}
-
-              {/* Text layer */}
-              {hasImage && isTextToolActive && (
-                <ManualTextOverlay
-                  enabled={isTextToolActive}
-                  canvasWidth={canvasDimensions.width}
-                  canvasHeight={canvasDimensions.height}
-                  onTextsChange={handleTextsChange}
-                  existingTexts={textElements}
-                  onTextEditorStateChange={setIsTextEditorOpen}
-                />
-              )}
-            </ViewShot>
+                )}
+              </ViewShot>
             </ZoomableCanvasView>
           </View>
         ) : (
@@ -810,44 +882,51 @@ export default function ManualEditorScreen() {
               hideZoomIndicator={isTextEditorOpen}
             >
               <ViewShot
-              ref={canvasRef}
-              options={{ format: 'png', quality: 1 }}
-              style={{
-                width: canvasDimensions.width,
-                height: canvasDimensions.height,
-                backgroundColor: 'transparent',
-              }}
-            >
-              {hasImage ? (
-                showColorAdjustment ? (
-                  <FilteredImage
-                    uri={imageUri}
-                    width={canvasDimensions.width}
-                    height={canvasDimensions.height}
-                    adjustments={colorAdjustments}
-                    resizeMode="contain"
-                    style={{ borderRadius: 8 }}
-                  />
-                ) : (
-                  <Image
-                    source={{ uri: imageUri }}
-                    style={{
-                      width: canvasDimensions.width,
-                      height: canvasDimensions.height,
-                      borderRadius: 8,
-                    }}
-                    resizeMode="contain"
-                  />
-                )
-              ) : (
-                <View style={[styles.emptyCanvas, {
+                ref={canvasRef}
+                options={{ format: 'png', quality: 1 }}
+                style={{
                   width: canvasDimensions.width,
-                  height: canvasDimensions.height
-                }]}>
-                  {/* <Text style={styles.emptyText}>No image loaded</Text> */}
-                </View>
-              )}
-            </ViewShot>
+                  height: canvasDimensions.height,
+                  backgroundColor: 'transparent',
+                }}
+              >
+                {hasImage ? (
+                  showSharpenUI && previewSharpenAmount !== null ? (
+                    <SharpenedImage
+                      imageUri={imageUri}
+                      amount={previewSharpenAmount}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                    />
+                  ) : showColorAdjustment ? (
+                    <FilteredImage
+                      uri={imageUri}
+                      width={canvasDimensions.width}
+                      height={canvasDimensions.height}
+                      adjustments={colorAdjustments}
+                      resizeMode="contain"
+                      style={{ borderRadius: 8 }}
+                    />
+                  ) : (
+                    <Image
+                      source={{ uri: imageUri }}
+                      style={{
+                        width: canvasDimensions.width,
+                        height: canvasDimensions.height,
+                        borderRadius: 8,
+                      }}
+                      resizeMode="contain"
+                    />
+                  )
+                ) : (
+                  <View style={[styles.emptyCanvas, {
+                    width: canvasDimensions.width,
+                    height: canvasDimensions.height
+                  }]}>
+                    {/* <Text style={styles.emptyText}>No image loaded</Text> */}
+                  </View>
+                )}
+              </ViewShot>
             </ZoomableCanvasView>
           </View>
         )}
@@ -1004,6 +1083,57 @@ export default function ManualEditorScreen() {
           onPreview={handleColorPreview}
           imageUri={currentImageUri}
         />
+      )}
+
+      {/* Sharpen UI */}
+      {showSharpenUI && (
+        <Modal
+          visible={showSharpenUI}
+          animationType="fade"
+          transparent
+          onRequestClose={handleCancelSharpen}
+        >
+          <TouchableWithoutFeedback onPress={handleCancelSharpen}>
+            <View style={styles.sharpenOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.sharpenUIContainer}>
+                  <View style={styles.sharpenHeader}>
+                    <TouchableOpacity onPress={handleCancelSharpen} style={styles.sharpenCloseButton}>
+                      <MaterialIcons name="close" size={24} color="#ffffff" />
+                    </TouchableOpacity>
+                    <Text style={styles.sharpenTitle}>Sharpen</Text>
+                    <View style={styles.sharpenActions}>
+                      <TouchableOpacity onPress={handleApplySharpen} style={styles.sharpenActionButton}>
+                        <MaterialIcons name="check" size={24} color="#31a8ff" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={styles.sharpenSliderContainer}>
+                    <Text style={styles.sharpenLabel}>Amount: {sharpenAmount.toFixed(1)}</Text>
+                    <Slider
+                      style={styles.sharpenSlider}
+                      minimumValue={0}
+                      maximumValue={3}
+                      value={sharpenAmount}
+                      onValueChange={(value) => {
+                        console.log('📊 Sharpen slider changed to:', value);
+                        setSharpenAmount(value);
+                        setPreviewSharpenAmount(value);
+                      }}
+                      minimumTrackTintColor="#31a8ff"
+                      maximumTrackTintColor="#555555"
+                      thumbTintColor="#31a8ff"
+                    />
+                    <View style={styles.sharpenLabelsRow}>
+                      <Text style={styles.sharpenSliderLabel}>0</Text>
+                      <Text style={styles.sharpenSliderLabel}>3</Text>
+                    </View>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
       )}
 
       {/* Leave Modal */}
@@ -1589,5 +1719,66 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#31a8ff',
+  },
+  // Sharpen UI styles
+  sharpenOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'transparent',
+  },
+  sharpenUIContainer: {
+    backgroundColor: 'rgba(26, 26, 26, 0.95)',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    paddingBottom: 30,
+  },
+  sharpenHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  sharpenCloseButton: {
+    padding: 8,
+  },
+  sharpenTitle: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginLeft: -32,
+  },
+  sharpenActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  sharpenActionButton: {
+    padding: 8,
+  },
+  sharpenSliderContainer: {
+    gap: 8,
+  },
+  sharpenLabel: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  sharpenSlider: {
+    width: '100%',
+    height: 40,
+  },
+  sharpenLabelsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  sharpenSliderLabel: {
+    color: '#888888',
+    fontSize: 12,
   },
 });

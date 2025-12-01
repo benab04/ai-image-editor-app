@@ -1,4 +1,7 @@
-import Jimp from 'jimp';
+import { Jimp } from 'jimp';
+
+// Type alias for cleaner usage
+type JimpImage = InstanceType<typeof Jimp>;
 
 // =======================
 // HELPER FUNCTIONS
@@ -61,14 +64,14 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
  * Adjust brightness.
  * strength: 0.0 to 1.0 (0.5 = no change, <0.5 darker, >0.5 brighter)
  */
-export async function adjustBrightness(img: Jimp, strength: number): Promise<Jimp> {
+export async function adjustBrightness(img: JimpImage, strength: number): Promise<JimpImage> {
     const s = Math.max(0.0, Math.min(1.0, strength));
     // Python: value = (strength - 0.5) * 200
     const beta = (s - 0.5) * 200;
 
     const processed = img.clone();
-    
-    processed.scan(0, 0, processed.bitmap.width, processed.bitmap.height, (x, y, idx) => {
+
+    processed.scan(0, 0, processed.bitmap.width, processed.bitmap.height, (x: number, y: number, idx: number) => {
         // Red
         processed.bitmap.data[idx + 0] = clamp255(processed.bitmap.data[idx + 0] + beta);
         // Green
@@ -84,7 +87,7 @@ export async function adjustBrightness(img: Jimp, strength: number): Promise<Jim
  * Adjust contrast.
  * strength: 0.0 to 1.0 (0.5 = no change, <0.5 lower contrast, >0.5 higher contrast)
  */
-export async function adjustContrast(img: Jimp, strength: number): Promise<Jimp> {
+export async function adjustContrast(img: JimpImage, strength: number): Promise<JimpImage> {
     const s = Math.max(0.0, Math.min(1.0, strength));
     // Python: value = 0.5 + strength * 1.5
     // Python: alpha * pixel + beta, where beta = 127 * (1 - alpha)
@@ -93,7 +96,7 @@ export async function adjustContrast(img: Jimp, strength: number): Promise<Jimp>
 
     const processed = img.clone();
 
-    processed.scan(0, 0, processed.bitmap.width, processed.bitmap.height, (x, y, idx) => {
+    processed.scan(0, 0, processed.bitmap.width, processed.bitmap.height, (x: number, y: number, idx: number) => {
         for (let i = 0; i < 3; i++) { // R, G, B
             const val = processed.bitmap.data[idx + i];
             processed.bitmap.data[idx + i] = clamp255(val * alpha + beta);
@@ -107,14 +110,14 @@ export async function adjustContrast(img: Jimp, strength: number): Promise<Jimp>
  * Adjust saturation.
  * strength: 0.0 to 1.0 (0.5 = no change, <0.5 desaturate, >0.5 saturate)
  */
-export async function adjustSaturation(img: Jimp, strength: number): Promise<Jimp> {
+export async function adjustSaturation(img: JimpImage, strength: number): Promise<JimpImage> {
     const s_val = Math.max(0.0, Math.min(1.0, strength));
     // Python: value = strength * 2.0
     const multiplier = s_val * 2.0;
 
     const processed = img.clone();
 
-    processed.scan(0, 0, processed.bitmap.width, processed.bitmap.height, (x, y, idx) => {
+    processed.scan(0, 0, processed.bitmap.width, processed.bitmap.height, (x: number, y: number, idx: number) => {
         const r = processed.bitmap.data[idx + 0];
         const g = processed.bitmap.data[idx + 1];
         const b = processed.bitmap.data[idx + 2];
@@ -142,7 +145,7 @@ export async function adjustSaturation(img: Jimp, strength: number): Promise<Jim
  * Adjust sharpness using unsharp masking.
  * strength: 0.0 to 1.0 (0.0 = no sharpening, 1.0 = max sharpening)
  */
-export async function adjustSharpness(img: Jimp, strength: number): Promise<Jimp> {
+export async function adjustSharpness(img: JimpImage, strength: number): Promise<JimpImage> {
     const s = Math.max(0.0, Math.min(1.0, strength));
     // Python: value = strength * 2.0
     const value = s * 2.0;
@@ -157,54 +160,18 @@ export async function adjustSharpness(img: Jimp, strength: number): Promise<Jimp
     // 2. Weighted add: sharpened = img * (1 + value) + blurred * (-value)
     // Formula: pixel = orig + (orig - blurred) * value
     // This is equivalent to: pixel = orig * (1 + value) - blurred * value
-    
-    original.scan(0, 0, original.bitmap.width, original.bitmap.height, (x, y, idx) => {
+
+    original.scan(0, 0, original.bitmap.width, original.bitmap.height, (x: number, y: number, idx: number) => {
         for (let i = 0; i < 3; i++) { // R, G, B
             const origVal = original.bitmap.data[idx + i];
             const blurVal = blurred.bitmap.data[idx + i];
-            
+
             // Apply unsharp mask formula
             const sharpenedVal = origVal * (1 + value) + blurVal * (-value);
-            
+
             original.bitmap.data[idx + i] = clamp255(sharpenedVal);
         }
     });
 
     return original;
 }
-
-// =======================
-// MAIN EXECUTION EXAMPLE
-// =======================
-
-(async () => {
-    try {
-        const imagePath = 'image_with_box.jpg'; // Ensure this file exists
-        const img = await Jimp.read(imagePath);
-        
-        console.log("Processing images...");
-
-        // 1. Brightness
-        const brightImg = await adjustBrightness(img, 0.8);
-        await brightImg.writeAsync('output_bright.jpg');
-        console.log("- Saved output_bright.jpg");
-
-        // 2. Contrast
-        const contrastImg = await adjustContrast(img, 0.8);
-        await contrastImg.writeAsync('output_contrast.jpg');
-        console.log("- Saved output_contrast.jpg");
-
-        // 3. Saturation
-        const satImg = await adjustSaturation(img, 0.0); // Black and white
-        await satImg.writeAsync('output_saturation.jpg');
-        console.log("- Saved output_saturation.jpg");
-
-        // 4. Sharpness
-        const sharpImg = await adjustSharpness(img, 1.0);
-        await sharpImg.writeAsync('output_sharpness.jpg');
-        console.log("- Saved output_sharpness.jpg");
-
-    } catch (error) {
-        console.error("Error processing image:", error);
-    }
-})();   

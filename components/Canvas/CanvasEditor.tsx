@@ -2137,40 +2137,53 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       {/* Sharpen UI */}
       {showSharpenUI && (
-        <View style={styles.sharpenUIContainer}>
-          <View style={styles.sharpenHeader}>
-            <TouchableOpacity onPress={handleCancelSharpen} style={styles.sharpenCloseButton}>
-              <MaterialIcons name="close" size={24} color="#ffffff" />
-            </TouchableOpacity>
-            <Text style={styles.sharpenTitle}>Sharpen</Text>
-            <View style={styles.sharpenActions}>
-              <TouchableOpacity onPress={handleApplySharpen} style={styles.sharpenActionButton}>
-                <MaterialIcons name="check" size={24} color="#31a8ff" />
-              </TouchableOpacity>
+        <Modal
+          visible={showSharpenUI}
+          animationType="fade"
+          transparent
+          onRequestClose={handleCancelSharpen}
+        >
+          <TouchableWithoutFeedback onPress={handleCancelSharpen}>
+            <View style={styles.sharpenOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.sharpenUIContainer}>
+                  <View style={styles.sharpenHeader}>
+                    <TouchableOpacity onPress={handleCancelSharpen} style={styles.sharpenCloseButton}>
+                      <MaterialIcons name="close" size={24} color="#ffffff" />
+                    </TouchableOpacity>
+                    <Text style={styles.sharpenTitle}>Sharpen</Text>
+                    <View style={styles.sharpenActions}>
+                      <TouchableOpacity onPress={handleApplySharpen} style={styles.sharpenActionButton}>
+                        <MaterialIcons name="check" size={24} color="#31a8ff" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={styles.sharpenSliderContainer}>
+                    <Text style={styles.sharpenLabel}>Amount: {sharpenAmount.toFixed(1)}</Text>
+                    <Slider
+                      style={styles.sharpenSlider}
+                      minimumValue={0}
+                      maximumValue={3}
+                      value={sharpenAmount}
+                      onValueChange={(value) => {
+                        console.log('📊 Sharpen slider changed to:', value);
+                        setSharpenAmount(value);
+                        setPreviewSharpenAmount(value);
+                      }}
+                      minimumTrackTintColor="#31a8ff"
+                      maximumTrackTintColor="#555555"
+                      thumbTintColor="#31a8ff"
+                    />
+                    <View style={styles.sharpenLabelsRow}>
+                      <Text style={styles.sharpenSliderLabel}>0</Text>
+                      <Text style={styles.sharpenSliderLabel}>3</Text>
+                    </View>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
             </View>
-          </View>
-          <View style={styles.sharpenSliderContainer}>
-            <Text style={styles.sharpenLabel}>Amount: {sharpenAmount.toFixed(1)}</Text>
-            <Slider
-              style={styles.sharpenSlider}
-              minimumValue={0}
-              maximumValue={3}
-              value={sharpenAmount}
-              onValueChange={(value) => {
-                console.log('📊 Sharpen slider changed to:', value);
-                setSharpenAmount(value);
-                setPreviewSharpenAmount(value);
-              }}
-              minimumTrackTintColor="#31a8ff"
-              maximumTrackTintColor="#555555"
-              thumbTintColor="#31a8ff"
-            />
-            <View style={styles.sharpenLabelsRow}>
-              <Text style={styles.sharpenSliderLabel}>0</Text>
-              <Text style={styles.sharpenSliderLabel}>3</Text>
-            </View>
-          </View>
-        </View>
+          </TouchableWithoutFeedback>
+        </Modal>
       )}
 
       {/* Bottom Bar */}
@@ -3735,16 +3748,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#31a8ff',
   },
+  sharpenOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'transparent',
+  },
   sharpenUIContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#000000',
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     paddingBottom: 8,
-    zIndex: 50,
   },
   sharpenHeader: {
     flexDirection: 'row',
