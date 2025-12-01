@@ -1,7 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
-import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -31,7 +30,6 @@ import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
 import { usePromptSaving } from '../../contexts/PromptSavingContext';
-import { useSAM } from '../../contexts/SAMContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 
@@ -39,7 +37,6 @@ import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
-import { convertImageToBase64 } from '../../utils/imageUtils';
 
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
@@ -157,9 +154,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle } = useDoodle();
   const [isDragDropActive, setIsDragDropActive] = useState(false);
-  const [dndActive, setDndActive] = useState(false);
-  const sam = useSAM();
-  const [dndProcessing, setDndProcessing] = useState(false);
   // Doodle context
   const {
     originalImage,
@@ -1103,27 +1097,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           setCapturedCompositeImage(imageData);
           setSharedImage(imageData);
 
-          // Fetch SAM masks in background
-          try {
-            console.log('🔎 CanvasEditor: Loading saved project, resetting SAM');
-            sam.resetForNewImage();
-
-            const ImageManipulator = (await import('expo-image-manipulator')).manipulateAsync;
-            const SaveFormat = (await import('expo-image-manipulator')).SaveFormat;
-
-            const manipResult = await ImageManipulator(
-              imageData,
-              [],
-              { format: SaveFormat.PNG, base64: true }
-            );
-
-            if (manipResult.base64) {
-              await sam.fetchMasksForImage(manipResult.base64);
-              console.log('✅ SAM masks fetched for saved project image');
-            }
-          } catch (err) {
-            console.error('❌ SAM fetch error for saved project:', err);
-          }
+          console.log('✅ Project image loaded successfully');
         } catch (error) {
           console.error('❌ Error loading project image:', error);
         }
@@ -1904,16 +1878,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     (async () => {
       try {
-        console.log('🔎 Image changed, resetting SAM and fetching new masks');
-        // Reset SAM state and clear failed image cache for new image
-        sam.resetForNewImage();
-
-        console.log('🔎 Fetching SAM masks for shownImage');
-        const b64 = await convertImageToBase64(shownImage);
-        await sam.fetchMasksForImage(b64);
-        if (mounted) console.log('✅ SAM masks fetched, masks count:', sam.masks.length);
+        // Image changed - GestureCoordinator will handle segmentation on long-press
+        console.log('🖼️ Image ready for drag-and-drop via GestureCoordinator');
       } catch (err) {
-        console.error('❌ SAM fetch failed:', err);
+        if (mounted) console.error('❌ Error:', err);
       }
     })();
 
@@ -2252,7 +2220,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   handleDragDropComplete(newImageUri);
                 }}
                 enabled={isDragDropEnabled && !loading}
-                dndMode={dndActive}
               >
                 <ViewShot
                   ref={canvasRef}
@@ -2772,69 +2739,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onTextToolPress={handleTextToolPress}
             onSelectToolPress={handleSelectToolPress}
             onSmartLassoPress={handleSmartLassoPress}
-            // DnD controls
-            onDnDToggle={() => setDndActive(prev => !prev)}
-            dndActive={dndActive}
-            samAvailable={!!sam.masks && sam.masks.length > 0}
-            onSendDnD={async () => {
-              if (!sam.selectedMasks || sam.selectedMasks.length === 0) return;
-              try {
-                setDndProcessing(true);
-                // prepare final mask by combining selected masks
-                // prepare final mask by combining selected masks
-                const maskList = sam.selectedMasks.map(m => sam.masks[m.index]).filter(Boolean) as string[];
-                // TODO: Implement combineBase64Masks or handle maskList appropriately
-                const finalMaskBase64: string | null = null; // Placeholder, implement mask combining logic here if needed
-                if (!shownImage) {
-                  throw new Error('No image available for base64 conversion');
-                }
-                const imageBase64 = await convertImageToBase64(shownImage);
-                const new_coordinates = sam.selectedMasks.map(m => [m.offsetX, m.offsetY]);
-
-                const payload = {
-                  new_coordinates,
-                  image_base64: imageBase64,
-                  final_mask_base64: finalMaskBase64,
-                };
-
-                console.log('🎯 Hitting /api/dnd/relocate...');
-                console.log('📊 Payload:', {
-                  new_coordinates,
-                  image_base64_length: imageBase64.length,
-                  final_mask_base64_length: (finalMaskBase64 ?? '').length,
-                  selected_masks_count: sam.selectedMasks.length
-                });
-
-                const COMPOSE_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
-                const resp = await axios.post(COMPOSE_API, payload, { headers: { 'Content-Type': 'application/json' }, timeout: 120000 });
-
-                console.log('✅ /api/dnd/relocate SUCCESS');
-                console.log('📦 Response:', {
-                  image_base64_length: resp.data?.image_base64?.length || 0,
-                  processing_time: resp.data?.processing_time || 'N/A'
-                });
-
-                const dataUri = resp.data?.image_base64?.startsWith('data:') ? resp.data.image_base64 : `data:image/png;base64,${resp.data.image_base64}`;
-                if (dataUri) {
-                  setCurrentImage(dataUri);
-                  setCanvasImage(dataUri);
-                  addToHistory(dataUri);
-                }
-                sam.clearSelection();
-                setDndActive(false);
-              } catch (err: any) {
-                console.error('❌ /api/dnd/relocate ERROR:', err?.message || err);
-                if (err?.response) {
-                  console.error('📋 Error Response:', {
-                    status: err.response.status,
-                    statusText: err.response.statusText,
-                    data: err.response.data
-                  });
-                }
-              } finally {
-                setDndProcessing(false);
-              }
-            }}
           />
         </>
       )}
