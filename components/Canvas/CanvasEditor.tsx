@@ -662,6 +662,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     if (toolId === 'filters') {
       console.log('🎨 Filters tool activated');
       setShowFiltersModal(true);
+      setShowAISidebar(false);
       return;
     }
 

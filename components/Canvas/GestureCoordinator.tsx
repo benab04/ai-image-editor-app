@@ -107,7 +107,7 @@ export default function GestureCoordinator({
   // Update current image URI ref when prop changes
   useEffect(() => {
     currentImageUri.current = imageUri;
-    console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
+    // console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
   }, [imageUri]);
 
   // Set original image dimensions from props
@@ -115,7 +115,7 @@ export default function GestureCoordinator({
     if (imageWidth && imageHeight) {
       setOriginalWidth(imageWidth);
       setOriginalHeight(imageHeight);
-      console.log('📐 Setting original image dimensions - Width:', imageWidth, 'Height:', imageHeight);
+      // console.log('📐 Setting original image dimensions - Width:', imageWidth, 'Height:', imageHeight);
     }
   }, [imageWidth, imageHeight]);
 
@@ -133,17 +133,17 @@ export default function GestureCoordinator({
       setWidthRatio(calcWidthRatio);
       setHeightRatio(calcHeightRatio);
 
-      console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
-      console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
+      // console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
+      // console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
     }
   }, [originalWidth, originalHeight, renderedWidth, renderedHeight]);
 
   // Log ratios when component mounts or when ratios change
   useEffect(() => {
     if (widthRatio !== null && heightRatio !== null) {
-      console.log('🎯 GestureCoordinator - Ratios Ready!');
-      console.log('   Width Ratio:', widthRatio.toFixed(4));
-      console.log('   Height Ratio:', heightRatio.toFixed(4));
+      // console.log('🎯 GestureCoordinator - Ratios Ready!');
+      // console.log('   Width Ratio:', widthRatio.toFixed(4));
+      // console.log('   Height Ratio:', heightRatio.toFixed(4));
     }
   }, [widthRatio, heightRatio]);
 
@@ -172,10 +172,10 @@ export default function GestureCoordinator({
         return null;
       }
 
-      console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
+      // console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
 
       // Use currentImageUri.current to get the latest image (after compose)
-      console.log('📷 Using image URI for segmentation:', currentImageUri.current.substring(0, 50));
+      // console.log('📷 Using image URI for segmentation:', currentImageUri.current.substring(0, 50));
       const image_base64 = await uriToBase64(currentImageUri.current);
 
       const segmentPayload = {
@@ -183,7 +183,7 @@ export default function GestureCoordinator({
         points: [[originalCoords.x, originalCoords.y]],
       };
 
-      console.log('📤 Segment API payload - points:', segmentPayload.points);
+      // console.log('📤 Segment API payload - points:', segmentPayload.points);
 
       const response = await axios.post<SegmentResponse>(
         SEGMENT_API,
@@ -193,11 +193,11 @@ export default function GestureCoordinator({
 
       const data = response.data;
       if (!data.image_base64) {
-        console.log('❌ No image returned');
+        // console.log('❌ No image returned');
         return null;
       }
 
-      console.log('✅ Object segmented successfully');
+      // console.log('✅ Object segmented successfully');
 
       return toDataUri(data.image_base64);
     } catch (error: any) {
@@ -221,9 +221,9 @@ export default function GestureCoordinator({
 
       if (!sourceOriginal || !targetOriginal) {
 
-        console.log('sourceOriginal', sourceOriginal);
-        console.log('targetOriginal', targetOriginal);
-        console.log('❌ Cannot calculate coordinates - ratios not ready yet');
+        // console.log('sourceOriginal', sourceOriginal);
+        // console.log('targetOriginal', targetOriginal);
+        // console.log('❌ Cannot calculate coordinates - ratios not ready yet');
         onComposeComplete(imageUri);
         return;
       }
@@ -240,7 +240,7 @@ export default function GestureCoordinator({
         new_coordinates: [targetOriginal.x, targetOriginal.y],
       };
 
-      console.log('📤 Compose API payload - old_coordinates:', composePayload.old_coordinates, 'new_coordinates:', composePayload.new_coordinates);
+      // console.log('📤 Compose API payload - old_coordinates:', composePayload.old_coordinates, 'new_coordinates:', composePayload.new_coordinates);
 
       const response = await axios.post<ComposeResponse>(
         COMPOSE_API,
@@ -249,7 +249,7 @@ export default function GestureCoordinator({
       );
 
       const composedImageUri = toDataUri(response.data.image_base64);
-      console.log('✅ Composition complete');
+      // console.log('✅ Composition complete');
       onComposeComplete(composedImageUri);
     } catch (error: any) {
       console.error('❌ Composition error:', error.message);
@@ -271,11 +271,11 @@ export default function GestureCoordinator({
         initialTouchCount.current = touchCount;
         currentTouchCount.current = touchCount;
 
-        console.log(`👆 Touch started - ${touchCount} finger(s)`);
+        // console.log(`👆 Touch started - ${touchCount} finger(s)`);
 
         if (touchCount === 2) {
           // TWO FINGERS - Zoom mode
-          console.log('🔍 Zoom mode activated (2 fingers)');
+          // console.log('🔍 Zoom mode activated (2 fingers)');
 
           // CLEAR LONG-PRESS TIMER IMMEDIATELY
           if (longPressTimer.current) {
@@ -305,29 +305,29 @@ export default function GestureCoordinator({
           // ONE FINGER - Potential drag-drop mode
           const { locationX, locationY } = evt.nativeEvent;
 
-          console.log('👆 Single finger touch at (x, y):', locationX, locationY);
+          // console.log('👆 Single finger touch at (x, y):', locationX, locationY);
 
           // Show converted coordinates immediately
           const convertedCoords = convertToOriginalCoordinates(locationX, locationY);
           if (convertedCoords) {
-            console.log('📍 Converted image coordinates (x, y):', convertedCoords.x, convertedCoords.y);
+            // console.log('📍 Converted image coordinates (x, y):', convertedCoords.x, convertedCoords.y);
           }
 
           initialTouch.current = { x: locationX, y: locationY };
           savedTouchCoords.current = { x: locationX, y: locationY }; // Save for async use
 
           // Start long-press timer (2.5 seconds)
-          console.log('⏱️ Starting 2.5s timer...');
+          // console.log('⏱️ Starting 2.5s timer...');
           longPressTimer.current = setTimeout(async () => {
             // Check if still only 1 finger
             if (currentTouchCount.current !== 1) {
-              console.log('⚠️ Touch count changed, aborting drag-drop');
+              // console.log('⚠️ Touch count changed, aborting drag-drop');
               return;
             }
 
             if (!savedTouchCoords.current) return;
 
-            console.log('⏱️ 2.5 second long press completed!');
+            // console.log('⏱️ 2.5 second long press completed!');
 
             const extractedUri = await segmentObject(
               savedTouchCoords.current.x,
@@ -350,7 +350,7 @@ export default function GestureCoordinator({
               setSegmentedObject(extractedUri);
               setIsDragging(true);
             } else {
-              console.log('❌ Segmentation failed');
+              console.error('❌ Segmentation failed');
               savedTouchCoords.current = null;
             }
           }, LONG_PRESS_DURATION) as unknown as number;
@@ -364,16 +364,16 @@ export default function GestureCoordinator({
 
         // Update current touch count
         if (touchCount !== currentTouchCount.current) {
-          console.log(`🔄 Touch count changed: ${currentTouchCount.current} → ${touchCount}`);
+          // console.log(`🔄 Touch count changed: ${currentTouchCount.current} → ${touchCount}`);
           currentTouchCount.current = touchCount;
 
           // If 2nd finger added, cancel drag-drop timer and switch to zoom
           if (touchCount === 2 && initialTouchCount.current === 1) {
-            console.log('🔍 Switching to zoom mode (2nd finger added)');
+            // console.log('🔍 Switching to zoom mode (2nd finger added)');
 
             // Cancel long-press timer
             if (longPressTimer.current) {
-              console.log('⏹️ Cancelling long-press timer');
+              // console.log('⏹️ Cancelling long-press timer');
               clearTimeout(longPressTimer.current);
               longPressTimer.current = null;
             }
@@ -429,7 +429,7 @@ export default function GestureCoordinator({
       },
 
       onPanResponderRelease: async (evt, gestureState) => {
-        console.log('👇 Touch released');
+        // console.log('👇 Touch released');
 
         // Clear long-press timer
         if (longPressTimer.current) {
@@ -441,7 +441,7 @@ export default function GestureCoordinator({
 
         if (touchCount === 2 || initialTouchCount.current === 2) {
           // TWO FINGERS - Finalize zoom
-          console.log('🔍 Zoom gesture ended');
+          // console.log('🔍 Zoom gesture ended');
           initialPinchDistance.current = null;
           lastPinchDistance.current = null;
         } else if (touchCount === 1 || initialTouchCount.current === 1) {
@@ -480,7 +480,7 @@ export default function GestureCoordinator({
       },
 
       onPanResponderTerminate: () => {
-        console.log('⚠️ Gesture terminated');
+        // console.log('⚠️ Gesture terminated');
 
         if (longPressTimer.current) {
           clearTimeout(longPressTimer.current);
@@ -515,7 +515,7 @@ export default function GestureCoordinator({
         const { width, height } = e.nativeEvent.layout;
         setRenderedWidth(width);
         setRenderedHeight(height);
-        console.log('📐 Rendered dimensions set:', width, 'x', height);
+        // console.log('📐 Rendered dimensions set:', width, 'x', height);
       }}
     >
       <Animated.View
@@ -561,6 +561,15 @@ export default function GestureCoordinator({
           <View style={styles.activeBox}>
             <Text style={styles.activeText}>Dragging - Release to place</Text>
           </View>
+        </View>
+      )}
+
+      {/* Composing/Processing Modal */}
+      {composing && (
+        <View style={styles.loadingOverlay} pointerEvents="auto">
+          <ActivityIndicator size="large" color="#31a8ff" />
+          <Text style={styles.loadingText}>Processing...</Text>
+          <Text style={styles.loadingSubtext}>Composing your image</Text>
         </View>
       )}
     </View>
@@ -643,20 +652,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   loadingOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 20,
+    zIndex: 1000,
   },
   loadingText: {
     color: '#ffffff',
-    fontSize: 16,
-    marginTop: 12,
+    fontSize: 18,
+    marginTop: 16,
     fontWeight: '600',
+  },
+  loadingSubtext: {
+    color: '#999999',
+    fontSize: 14,
+    marginTop: 8,
   },
 });

@@ -175,3 +175,20 @@ export async function adjustSharpness(img: JimpImage, strength: number): Promise
 
     return original;
 }
+
+/**
+ * Adjust blur using Gaussian blur.
+ * strength: 0.0 to 1.0 (0.0 = no blur, 1.0 = maximum blur)
+ */
+export async function adjustBlur(img: JimpImage, strength: number): Promise<JimpImage> {
+    const s = Math.max(0.0, Math.min(1.0, strength));
+    // Python: value = strength * 10.0 (scale blur radius)
+    const blurRadius = Math.round(s * 10);
+
+    if (blurRadius === 0) return img.clone();
+
+    // Apply Gaussian blur with calculated radius
+    const blurred = img.clone().blur(blurRadius);
+
+    return blurred;
+}

@@ -6,7 +6,7 @@ const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-en
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 
-const BASE_URL2 = 'https://benabrahambiju--kontinuouskontext-fastapi-app.modal.run';
+const BASE_URL2 = 'https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run';
 const GENERATE_ENDPOINT2 = `${BASE_URL2}/generate`;
 
 const Generate_Endpoint = `${API_BASE}/api/style-transfer-by-image`;

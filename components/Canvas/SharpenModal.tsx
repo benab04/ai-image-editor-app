@@ -1,3 +1,4 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import { Canvas, Image, RuntimeShader, useImage } from '@shopify/react-native-skia';
 import React, { useRef, useState } from 'react';
@@ -79,11 +80,22 @@ export default function SharpenModal({
             <View style={styles.modalContainer}>
                 {/* Header */}
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={onClose} disabled={isApplying}>
-                        <Text style={styles.cancelText}>Cancel</Text>
+                    <TouchableOpacity
+                        onPress={onClose}
+                        disabled={isApplying}
+                        style={styles.closeButton}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        activeOpacity={0.6}
+                    >
+                        <MaterialIcons name="close" size={28} color="#ffffff" />
                     </TouchableOpacity>
                     <Text style={styles.title}>Sharpen</Text>
-                    <TouchableOpacity onPress={handleApply} disabled={isApplying}>
+                    <TouchableOpacity
+                        onPress={handleApply}
+                        disabled={isApplying}
+                        style={styles.applyButton}
+                        activeOpacity={0.6}
+                    >
                         <Text style={[styles.applyText, isApplying && styles.disabledText]}>
                             {isApplying ? 'Applying...' : 'Apply'}
                         </Text>
@@ -158,14 +170,20 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingVertical: 12,
     },
-    cancelText: {
-        color: '#ffffff',
-        fontSize: 16,
+    closeButton: {
+        padding: 8,
+        width: 60,
+        alignItems: 'flex-start',
     },
     title: {
         color: '#ffffff',
         fontSize: 18,
         fontWeight: '600',
+    },
+    applyButton: {
+        padding: 8,
+        width: 60,
+        alignItems: 'flex-end',
     },
     applyText: {
         color: '#31a8ff',
