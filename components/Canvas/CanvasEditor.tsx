@@ -55,6 +55,7 @@ import CropModal from './Manual Editor Tools/CropModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
+import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
 import SketchColorModal from './SketchColorModal';
@@ -93,6 +94,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [currentImage, setCurrentImage] = useState<string | null>(null);
   const [hasRedoAvailable, setHasRedoAvailable] = useState(false);
   const [referenceImageForStyle, setReferenceImageForStyle] = useState<string | null>(null);
+  const [isReferenceFromPlusButton, setIsReferenceFromPlusButton] = useState(false);
   const [sliderPosition, setSliderPosition] = useState(0.1);
 
   // Aspect ratio history for undo/redo
@@ -195,6 +197,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showCropModal, setShowCropModal] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
+  const [showReferenceImageModal, setShowReferenceImageModal] = useState(false);
+  const [tempReferenceImageUri, setTempReferenceImageUri] = useState<string | null>(null);
 
   // Color adjustment states
   const [showColorAdjustment, setShowColorAdjustment] = useState(false);
@@ -857,8 +861,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const hasReference = referenceImageForStyle !== null;
     const hasDoodle = currentDrawingPaths.length > 0;
 
-    setCanSendButton(((hasText || hasReference) || hasDoodle) && !loading);
-  }, [promptText, loading, referenceImageForStyle, currentDrawingPaths]);
+    // In poster mode, allow text input even with reference image
+    // Otherwise, block text if reference is from plus button
+    const canSend = isPosterMode
+      ? ((hasText || hasReference) || hasDoodle)
+      : ((hasText || hasReference) || hasDoodle);
+
+    setCanSendButton(canSend && !loading);
+  }, [promptText, loading, referenceImageForStyle, currentDrawingPaths, isPosterMode]);
 
   function clearCanvasState() {
     setCurrentImage(null);
@@ -1101,7 +1111,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
 
       console.log('📸 Poster mode: Uploading image and getting questions...');
-      const result = await PosterService.uploadImageAndGetQuestions(currentImage, userPrompt);
+      const result = await PosterService.uploadImageAndGetQuestions(
+        currentImage,
+        userPrompt,
+        referenceImageForStyle || null
+      );
 
       if (result.success && result.data) {
         console.log('✅ Got MCQ questions:', result.data.questions.length);
@@ -1141,7 +1155,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setPosterLoading(true);
     console.log('📤 Submitting poster MCQ answers...');
 
-    const result = await PosterService.submitAnswers(posterMCQData.session_id, answers);
+    const result = await PosterService.submitAnswers(
+      posterMCQData.session_id,
+      answers,
+      posterMCQData.questions // Pass questions array to maintain order
+    );
 
     if (result.success) {
       // Check if there are follow-up questions
@@ -1230,6 +1248,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           referenceImageForStyle
         );
         setReferenceImageForStyle(null);
+        setIsReferenceFromPlusButton(false);
       } else if (userPrompt) {
         // Use GENERATE_ENDPOINT2 for text prompt
         setSavedPrompt(userPrompt);
@@ -1370,11 +1389,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
+      allowsEditing: false,
       quality: 1
     });
     if (!result.canceled) {
-      setReferenceImageForStyle(result.assets[0].uri);
+      setTempReferenceImageUri(result.assets[0].uri);
+      setShowReferenceImageModal(true);
     }
   };
 
@@ -1384,6 +1404,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       return;
     }
     setReferenceImageForStyle(null);
+    setIsReferenceFromPlusButton(false);
   };
 
   const toggleComparisonSlider = () => {
@@ -1839,6 +1860,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             isDrawingEnabled || isTextToolActive ? (
               // PATH 1: Drawing/Text mode - NO GestureCoordinator
               <View style={{ position: 'relative' }}>
+                {/* Text Tool Hint */}
+                {isTextToolActive && shownImage && !isTextEditorOpen && (
+                  <View style={styles.textToolHint}>
+                    <Text style={styles.textToolHintText}>Tap on the image to add text</Text>
+                  </View>
+                )}
                 <ViewShot
                   ref={canvasRef}
                   options={{ format: 'png', quality: 1.0 }}
@@ -2235,13 +2262,22 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <View style={styles.inputContainer}>
                   <TextInput
                     ref={promptInputRef}
-                    style={styles.textInput}
-                    placeholder={currentDrawingPaths.length > 0 ? "Add instructions (optional)" : "Describe your edit..."}
+                    style={[
+                      styles.textInput,
+                      isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode && styles.textInputDisabled
+                    ]}
+                    placeholder={
+                      isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode
+                        ? "Text input disabled for reference image style transfer"
+                        : currentDrawingPaths.length > 0
+                        ? "Add instructions (optional)"
+                        : "Describe your edit..."
+                    }
                     placeholderTextColor="#888"
                     value={promptText}
                     onChangeText={setPromptText}
                     multiline
-                    editable={!loading}
+                    editable={!loading && !(isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode)}
                     autoFocus={chatMessages.length === 0}
                   />
                   <TouchableOpacity
@@ -2434,6 +2470,25 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         visible={showReplicationModal}
         onClose={() => setShowReplicationModal(false)}
         targetImage={currentImage}
+        onReferenceImageSelected={(imageUri) => {
+          setReferenceImageForStyle(imageUri);
+          setIsReferenceFromPlusButton(false); // Allow text input when from replication modal
+        }}
+      />
+
+      <ReferenceImageModal
+        visible={showReferenceImageModal}
+        onClose={() => {
+          setShowReferenceImageModal(false);
+          setTempReferenceImageUri(null);
+        }}
+        onImageSelected={(imageUri) => {
+          setReferenceImageForStyle(imageUri);
+          setIsReferenceFromPlusButton(true); // Block text input when from plus button
+          setShowReferenceImageModal(false);
+          setTempReferenceImageUri(null);
+        }}
+        initialImageUri={tempReferenceImageUri}
       />
 
       {showSuggestions && (
@@ -3079,6 +3134,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     color: '#ffffff',
   },
+  textInputDisabled: {
+    opacity: 0.5,
+    backgroundColor: '#1a1a1a',
+  },
   referenceImagePreview: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3497,5 +3556,24 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '500',
+  },
+  textToolHint: {
+    position: 'absolute',
+    top: -50,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  textToolHintText: {
+    color: '#31a8ff',
+    fontSize: 14,
+    fontWeight: '500',
+    backgroundColor: 'rgba(26, 26, 26, 0.9)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#31a8ff',
   },
 });

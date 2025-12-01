@@ -9,7 +9,7 @@ const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 const BASE_URL2 = 'https://nikhita-interiit--kontinuouskontext-fastapi-app.modal.run';
 const GENERATE_ENDPOINT2 = `${BASE_URL2}/generate`;
 
-const Generate_Endpoint = `${API_BASE}/style-transfer-by-image`;
+const Generate_Endpoint = `${API_BASE}/api/style-transfer-by-image`;
 
 export type AIServiceResponse = {
   success: boolean;

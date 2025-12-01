@@ -699,13 +699,20 @@ export default function ManualEditorScreen() {
       >
         {isDrawingEnabled || isTextToolActive || isBlurEnabled ? (
           // Drawing, Blur, or Text mode - Zoom DISABLED
-          <ZoomableCanvasView
-            width={canvasDimensions.width}
-            height={canvasDimensions.height}
-            isDrawingEnabled={true}
-            hideZoomIndicator={isTextEditorOpen}
-          >
-            <ViewShot
+          <View style={{ position: 'relative' }}>
+            {/* Text Tool Hint */}
+            {isTextToolActive && hasImage && !isTextEditorOpen && (
+              <View style={styles.textToolHint}>
+                <Text style={styles.textToolHintText}>Tap on the image to add text</Text>
+              </View>
+            )}
+            <ZoomableCanvasView
+              width={canvasDimensions.width}
+              height={canvasDimensions.height}
+              isDrawingEnabled={true}
+              hideZoomIndicator={isTextEditorOpen}
+            >
+              <ViewShot
               ref={canvasRef}
               options={{ format: 'png', quality: 1 }}
               style={{
@@ -785,16 +792,24 @@ export default function ManualEditorScreen() {
                 />
               )}
             </ViewShot>
-          </ZoomableCanvasView>
+            </ZoomableCanvasView>
+          </View>
         ) : (
           // Normal mode - Zoom ENABLED
-          <ZoomableCanvasView
-            width={canvasDimensions.width}
-            height={canvasDimensions.height}
-            isDrawingEnabled={false}
-            hideZoomIndicator={isTextEditorOpen}
-          >
-            <ViewShot
+          <View style={{ position: 'relative' }}>
+            {/* Text Tool Hint */}
+            {isTextToolActive && hasImage && !isTextEditorOpen && (
+              <View style={styles.textToolHint}>
+                <Text style={styles.textToolHintText}>Tap on the image to add text</Text>
+              </View>
+            )}
+            <ZoomableCanvasView
+              width={canvasDimensions.width}
+              height={canvasDimensions.height}
+              isDrawingEnabled={false}
+              hideZoomIndicator={isTextEditorOpen}
+            >
+              <ViewShot
               ref={canvasRef}
               options={{ format: 'png', quality: 1 }}
               style={{
@@ -833,7 +848,8 @@ export default function ManualEditorScreen() {
                 </View>
               )}
             </ViewShot>
-          </ZoomableCanvasView>
+            </ZoomableCanvasView>
+          </View>
         )}
       </View>
 
@@ -1554,5 +1570,24 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '500',
+  },
+  textToolHint: {
+    position: 'absolute',
+    top: -50,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  textToolHintText: {
+    color: '#31a8ff',
+    fontSize: 14,
+    fontWeight: '500',
+    backgroundColor: 'rgba(26, 26, 26, 0.9)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#31a8ff',
   },
 });

@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { cacheDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
 
 const API_BASE = 'https://nikhita-interiit--poster-generator-api-fastapi-app.modal.run';
 
@@ -50,7 +49,8 @@ export class PosterService {
      */
     static async uploadImageAndGetQuestions(
         imageUri: string,
-        prompt: string
+        prompt: string,
+        referenceImageUri?: string | null
     ): Promise<{ success: boolean; data?: GenerateResponse; errorMessage?: string }> {
         try {
             console.log('📤 Uploading image to poster API...');
@@ -67,6 +67,17 @@ export class PosterService {
 
             formData.append('file', imageBlob);
             formData.append('prompt', prompt);
+
+            // Add optional reference image if provided
+            if (referenceImageUri) {
+                const referenceImageBlob = {
+                    uri: referenceImageUri,
+                    type: 'image/jpeg',
+                    name: 'reference_image.jpg',
+                } as any;
+                formData.append('reference_image', referenceImageBlob);
+                console.log('📤 Added reference image to poster request');
+            }
 
             console.log('📤 Sending request to /generate endpoint...');
 
@@ -107,19 +118,35 @@ export class PosterService {
     /**
      * Step 2: Submit MCQ answers and get result (could be image or more questions)
      * Format: "1-A, 2-B, 3-C, 4-A, 5-B, 6-A"
+     * Uses the order of questions from the API response to format answers correctly
      */
     static async submitAnswers(
         sessionId: string,
-        answers: Record<string, string> // e.g., { "q1": "A", "q2": "B", ... }
+        answers: Record<string, string>, // e.g., { "q1": "A", "q2": "B", ... }
+        questions?: { id: string }[] // Optional: questions array to maintain order
     ): Promise<FinalImageResponse> {
         try {
             console.log('📤 Submitting MCQ answers...');
 
             // Format answers as "1-A, 2-B, 3-C..."
-            const formattedAnswers = Object.entries(answers)
-                .sort(([keyA], [keyB]) => keyA.localeCompare(keyB))
-                .map(([questionId, answer], index) => `${index + 1}-${answer}`)
-                .join(', ');
+            // If questions array is provided, use its order; otherwise sort by ID
+            let formattedAnswers: string;
+            if (questions && questions.length > 0) {
+                // Use question order from API response
+                formattedAnswers = questions
+                    .map((q, index) => {
+                        const answer = answers[q.id];
+                        return answer ? `${index + 1}-${answer}` : null;
+                    })
+                    .filter(Boolean)
+                    .join(', ');
+            } else {
+                // Fallback: sort by question ID
+                formattedAnswers = Object.entries(answers)
+                    .sort(([keyA], [keyB]) => keyA.localeCompare(keyB))
+                    .map(([questionId, answer], index) => `${index + 1}-${answer}`)
+                    .join(', ');
+            }
 
             console.log('📝 Formatted answers:', formattedAnswers);
             console.log('📝 Session ID:', sessionId);
@@ -159,21 +186,21 @@ export class PosterService {
 
             // Check if response contains image data
             if (data.image_base64 && data.image_base64.trim() !== '') {
-                console.log('🖼️ Converting base64 to file...');
+                console.log('🖼️ Received image base64 from API');
 
-                // Convert base64 to local file URI
-                const base64Data = data.image_base64;
-                const fileUri = `${cacheDirectory}poster_${Date.now()}.jpg`;
+                // Convert base64 to data URI for display
+                let imageBase64 = data.image_base64;
+                
+                // If it doesn't start with data:, add the prefix
+                if (!imageBase64.startsWith('data:')) {
+                    imageBase64 = `data:image/png;base64,${imageBase64}`;
+                }
 
-                await writeAsStringAsync(fileUri, base64Data, {
-                    encoding: 'base64',
-                });
-
-                console.log('✅ Image saved to:', fileUri);
+                console.log('✅ Image converted to data URI');
 
                 return {
                     success: true,
-                    generated_image_base64: fileUri,
+                    generated_image_base64: imageBase64,
                     hasFollowUpQuestions: false,
                 };
             }

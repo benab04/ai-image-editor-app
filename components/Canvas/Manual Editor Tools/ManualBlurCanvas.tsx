@@ -24,25 +24,30 @@ export default function ManualBlurCanvas({
   const isDrawingRef = useRef<boolean>(false);
   const pathRef = useRef<string>('');
   const lastValidPointRef = useRef<{ x: number; y: number } | null>(null);
+  const shouldStopAddingPointsRef = useRef<boolean>(false); // Track if we should stop adding points (finger outside)
 
   // Helper function to check if point is within canvas bounds using coordinate geometry
   // Check if (x, y) coordinates are strictly within the rectangle bounds [0, width] × [0, height]
   const isPointInBounds = (x: number, y: number): boolean => {
     // Validate that coordinates are numbers
     if (typeof x !== 'number' || typeof y !== 'number' || isNaN(x) || isNaN(y)) {
-      console.log('⚠️ Blur: Invalid coordinates:', { x, y });
       return false;
     }
 
-    // Use strict inequality to ensure point is within rectangle bounds
+    // Explicitly check for negative values (especially y for top edge)
     // x must be in range [0, width], y must be in range [0, height]
-    const withinBounds = x >= 0 && x <= width && y >= 0 && y <= height;
-
-    if (!withinBounds) {
-      console.log('⚠️ Blur: Coordinates outside canvas:', { x, y, width, height });
+    // If y is negative, we're above the canvas (top edge), so don't draw
+    if (y < 0 || x < 0) {
+      return false;
     }
 
-    return withinBounds;
+    // Check if coordinates exceed canvas bounds
+    if (x > width || y > height) {
+      return false;
+    }
+
+    // All checks passed - point is within bounds
+    return true;
   };
 
   const handleTouchStart = (event: any) => {
@@ -72,6 +77,7 @@ export default function ManualBlurCanvas({
     console.log('🌫️ Canvas bounds:', { width, height });
 
     isDrawingRef.current = true;
+    shouldStopAddingPointsRef.current = false; // Reset flag on new touch
     lastValidPointRef.current = { x: locationX, y: locationY };
 
     const newPath = `M${locationX},${locationY}`;
@@ -81,12 +87,12 @@ export default function ManualBlurCanvas({
   };
 
   const handleTouchMove = (event: any) => {
-    if (!isBlurEnabled || !isDrawingRef.current) return;
+    if (!isBlurEnabled || !isDrawingRef.current || shouldStopAddingPointsRef.current) return;
 
     const touch = event.nativeEvent.touches[0];
     if (!touch) {
-      console.log('⚠️ Blur: No touch data, ending path');
-      handleTouchEnd();
+      console.log('⚠️ Blur: No touch data, stopping path');
+      shouldStopAddingPointsRef.current = true;
       return;
     }
 
@@ -94,20 +100,18 @@ export default function ManualBlurCanvas({
 
     // Validate coordinates exist
     if (locationX === undefined || locationY === undefined) {
-      console.log('⚠️ Blur: Touch coordinates undefined, ending path');
-      handleTouchEnd();
+      console.log('⚠️ Blur: Touch coordinates undefined, stopping path');
+      shouldStopAddingPointsRef.current = true;
       return;
     }
 
     // Use coordinate geometry to check if current point (x, y) is within canvas rectangle
-    // If point moved outside [0, width] × [0, height], stop blurring
+    // If point moved outside [0, width] × [0, height], stop adding new points
+    // locationX/locationY are relative to the View receiving the touch event
     if (!isPointInBounds(locationX, locationY)) {
-      console.log('⚠️ Blur: Coordinate geometry check - Point outside canvas bounds');
-      console.log('   Current point:', { x: locationX, y: locationY });
-      console.log('   Canvas bounds: [0, ' + width + '] × [0, ' + height + ']');
-      console.log('   Ending blur stroke');
-      // Terminate the current stroke - user moved outside the blurrable area
-      handleTouchEnd();
+      // Stop adding new points but keep the path that was drawn inside canvas
+      // Don't set isDrawingRef.current = false, so we can still save the path on touch end
+      shouldStopAddingPointsRef.current = true;
       return;
     }
 
@@ -118,23 +122,86 @@ export default function ManualBlurCanvas({
     setCurrentPath(pathRef.current);
   };
 
-  const handleTouchEnd = () => {
-    if (!isBlurEnabled || !isDrawingRef.current) {
+  const handleTouchEnd = (event?: any) => {
+    // Save the path that was drawn, even if we ended outside bounds
+    // We only save paths that have valid points inside the canvas
+    if (!isBlurEnabled) {
       isDrawingRef.current = false;
+      shouldStopAddingPointsRef.current = false;
       pathRef.current = '';
       setCurrentPath('');
       lastValidPointRef.current = null;
       return;
     }
 
+    // Check if we have a path to save (even if drawing was stopped due to going outside)
     const finalPath = pathRef.current;
     console.log('🌫️ Blur touch end - path length:', finalPath.length);
 
-    if (finalPath.length > 0) {
-      setPaths(prevPaths => [...prevPaths, finalPath]);
+    if (!finalPath || finalPath.length < 10) {
+      isDrawingRef.current = false;
+      shouldStopAddingPointsRef.current = false;
+      pathRef.current = '';
+      setCurrentPath('');
+      lastValidPointRef.current = null;
+      return;
+    }
+
+    // Validate that all points in the path are within bounds
+    // Only save paths where all coordinates are valid
+    const pathPoints = finalPath.match(/[ML](\d+\.?\d*),(\d+\.?\d*)/g);
+    if (pathPoints) {
+      let hasInvalidPoints = false;
+      for (const point of pathPoints) {
+        const coords = point.match(/(\d+\.?\d*),(\d+\.?\d*)/);
+        if (coords) {
+          const x = parseFloat(coords[1]);
+          const y = parseFloat(coords[2]);
+          if (!isPointInBounds(x, y)) {
+            console.log('⚠️ Blur: Path contains points outside bounds - filtering out invalid points');
+            hasInvalidPoints = true;
+            break;
+          }
+        }
+      }
+      
+      // If path has invalid points, filter them out and keep only valid points
+      if (hasInvalidPoints) {
+        const validPoints: string[] = [];
+        for (const point of pathPoints) {
+          const coords = point.match(/(\d+\.?\d*),(\d+\.?\d*)/);
+          if (coords) {
+            const x = parseFloat(coords[1]);
+            const y = parseFloat(coords[2]);
+            if (isPointInBounds(x, y)) {
+              validPoints.push(point);
+            }
+          }
+        }
+        
+        if (validPoints.length < 2) {
+          console.log('🌫️ Blur: Not enough valid points after filtering, discarding');
+          isDrawingRef.current = false;
+          shouldStopAddingPointsRef.current = false;
+          pathRef.current = '';
+          setCurrentPath('');
+          lastValidPointRef.current = null;
+          return;
+        }
+        
+        // Reconstruct path with only valid points
+        const filteredPath = validPoints.join(' ');
+        pathRef.current = filteredPath;
+      }
+    }
+
+    const pathToSave = pathRef.current;
+    if (pathToSave.length > 0) {
+      setPaths(prevPaths => [...prevPaths, pathToSave]);
     }
 
     isDrawingRef.current = false;
+    shouldStopAddingPointsRef.current = false;
     pathRef.current = '';
     setCurrentPath('');
     lastValidPointRef.current = null;
@@ -148,7 +215,8 @@ export default function ManualBlurCanvas({
       style={[styles.container, { width, height }]}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
+      onTouchEnd={(e) => handleTouchEnd(e)}
+      onTouchCancel={(e) => handleTouchEnd(e)}
     >
       {hasBlurPaths && baseImageUri && (
         <>

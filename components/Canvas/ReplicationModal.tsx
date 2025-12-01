@@ -8,10 +8,12 @@ import {
   Dimensions,
   GestureResponderEvent,
   Image,
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
   PanResponderGestureState,
   PanResponderInstance,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -28,9 +30,10 @@ interface ReplicationModalProps {
   visible: boolean;
   onClose: () => void;
   targetImage: string | null;
+  onReferenceImageSelected?: (imageUri: string) => void;
 }
 
-export default function ReplicationModal({ visible, onClose, targetImage }: ReplicationModalProps) {
+export default function ReplicationModal({ visible, onClose, targetImage, onReferenceImageSelected }: ReplicationModalProps) {
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [tempImageUri, setTempImageUri] = useState<string | null>(null);
   const [showCropView, setShowCropView] = useState(false);
@@ -104,6 +107,10 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
         (error) => {
           console.error('Failed to get image size:', error);
           setReferenceImage(uri);
+          // Notify parent component about reference image selection
+          if (onReferenceImageSelected) {
+            onReferenceImageSelected(uri);
+          }
         }
       );
     }
@@ -154,11 +161,19 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
       } else {
         alert('No masks found in the image. Using full image.');
         setReferenceImage(imageUri);
+        // Notify parent component about reference image selection
+        if (onReferenceImageSelected) {
+          onReferenceImageSelected(imageUri);
+        }
       }
     } catch (error) {
       console.error('❌ SAM processing error:', error);
       alert('Failed to process image masks. Using full image.');
       setReferenceImage(imageUri);
+      // Notify parent component about reference image selection
+      if (onReferenceImageSelected) {
+        onReferenceImageSelected(imageUri);
+      }
     } finally {
       setSamProcessing(false);
     }
@@ -174,6 +189,10 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
         : `data:image/png;base64,${selectedMask.mask_base64}`;
 
       setReferenceImage(maskImageUri);
+      // Notify parent component about reference image selection
+      if (onReferenceImageSelected) {
+        onReferenceImageSelected(maskImageUri);
+      }
       setShowMaskSelection(false);
       setTempImageUri(null);
       setShowCropView(false);
@@ -204,12 +223,20 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
         );
 
         setReferenceImage(croppedImage.uri);
+        // Notify parent component about reference image selection
+        if (onReferenceImageSelected) {
+          onReferenceImageSelected(croppedImage.uri);
+        }
         setShowCropView(false);
         setTempImageUri(null);
       } catch (error) {
         console.error('Crop failed:', error);
         // Fall back to using the original image
         setReferenceImage(tempImageUri);
+        // Notify parent component about reference image selection
+        if (onReferenceImageSelected) {
+          onReferenceImageSelected(tempImageUri);
+        }
         setShowCropView(false);
         setTempImageUri(null);
       }
@@ -432,9 +459,14 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
         animationType="slide"
         transparent={true}
         onRequestClose={handleClose}
+        presentationStyle="overFullScreen"
       >
         <TouchableWithoutFeedback onPress={!referenceImage ? handleClose : undefined}>
-          <View style={styles.overlay}>
+          <KeyboardAvoidingView 
+            style={styles.overlay}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            enabled={false}
+          >
             <TouchableWithoutFeedback>
               <View style={styles.modalContainer}>
                 {/* Header */}
@@ -460,6 +492,21 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
                   ) : (
                     // Reference Image Display
                     <View style={styles.imageContainer}>
+                      {/* Parameters Input - Moved to top */}
+                      <Text style={styles.questionText}>
+                        Which parameters do you want to influence the target image?
+                      </Text>
+                      <TextInput
+                        style={styles.parametersInput}
+                        placeholder="e.g., texture, saturation, contrast"
+                        placeholderTextColor="#666"
+                        value={parameters}
+                        onChangeText={handleParametersChange}
+                        multiline
+                        editable={!loading}
+                      />
+
+                      {/* Reference Image Display - Moved below input */}
                       <View style={styles.imageWrapper}>
                         <Image
                           source={{ uri: referenceImage }}
@@ -484,20 +531,6 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
                         )}
                       </View>
 
-                      {/* Parameters Input */}
-                      <Text style={styles.questionText}>
-                        Which parameters do you want to influence the target image?
-                      </Text>
-                      <TextInput
-                        style={styles.parametersInput}
-                        placeholder="e.g., texture, saturation, contrast"
-                        placeholderTextColor="#666"
-                        value={parameters}
-                        onChangeText={handleParametersChange}
-                        multiline
-                        editable={!loading}
-                      />
-
                       {/* Replicate Button */}
                       <TouchableOpacity
                         style={[
@@ -518,7 +551,7 @@ export default function ReplicationModal({ visible, onClose, targetImage }: Repl
                 </View>
               </View>
             </TouchableWithoutFeedback>
-          </View>
+          </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
 
