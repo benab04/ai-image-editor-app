@@ -90,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             // For the demo/dummy mode, we'll use a simple key derivation
             // In production with real backend, this would be proper X25519 ECDH
 
-            console.log('Client secret generated');
+            // console.log('Client secret generated');
 
             let sharedMaterial: Uint8Array;
 
@@ -153,7 +153,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 }
             }
 
-            console.log('Shared material computed');
+            // console.log('Shared material computed');
 
             // 2. Derive session key using SHA-256
             const sharedHex = uint8ArrayToHex(sharedMaterial);
@@ -169,9 +169,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             setSessionId(receivedSessionId);
             setIsHandshakeComplete(true);
             setIsLoading(false);
-
-            console.log('Handshake completed successfully');
-            console.log('Session ID:', receivedSessionId);
         } catch (err: any) {
             console.error('Handshake failed:', err.message);
             setError(err.message || 'Failed to establish secure session');

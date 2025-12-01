@@ -7,6 +7,32 @@ const PROJECTS_DIR = `${cacheDirectory}projects/`;
 const THUMBNAILS_DIR = `${cacheDirectory}thumbnails/`;
 
 /**
+ * Normalize file URI to ensure it has the file:// prefix if needed
+ * For Android, we don't always add file:// as some versions handle paths differently
+ */
+function normalizeFileUri(uri: string): string {
+  // If it's already a data URI, return as is
+  if (uri.startsWith('data:')) {
+    return uri;
+  }
+
+  // If it already has file:// prefix, return as is
+  if (uri.startsWith('file://')) {
+    return uri;
+  }
+
+  // If it's a cache directory path, ensure file:// prefix
+  if (uri.includes(cacheDirectory!) || uri.startsWith('/')) {
+    // For Android compatibility, try to use the path directly first
+    // If Image component fails to load, it will fallback in getProjects()
+    return `file://${uri}`;
+  }
+
+  // Otherwise return as is (might be a remote URL)
+  return uri;
+}
+
+/**
  * Individual edit item within a project
  */
 export interface ProjectItem {
@@ -90,11 +116,41 @@ export class ProjectService {
         }
       }
 
-      console.log('✅ Thumbnail generated:', result.uri.substring(0, 50));
-      return result.uri;
+      // Normalize thumbnail URI to ensure proper format for React Native Image component
+      const thumbnailUri = normalizeFileUri(result.uri);
+
+      console.log('✅ Thumbnail generated:', thumbnailUri.substring(0, 50));
+      return thumbnailUri;
     } catch (error) {
       console.error('❌ Error generating thumbnail:', error);
       return null;
+    }
+  }
+
+  /**
+   * Load image data from a stored URI
+   * Converts file paths to data URIs for use in the app
+   */
+  static async loadImageData(uri: string): Promise<string> {
+    try {
+      // If already a data URI, return as is
+      if (uri.startsWith('data:')) {
+        return uri;
+      }
+
+      // If it's a file path, read and convert to data URI
+      if (uri.startsWith('file://') || uri.startsWith(cacheDirectory!)) {
+        const base64Data = await readAsStringAsync(uri, {
+          encoding: EncodingType.Base64,
+        });
+        return `data:image/png;base64,${base64Data}`;
+      }
+
+      // Otherwise return as is
+      return uri;
+    } catch (error) {
+      console.error('Error loading image data from URI:', error);
+      throw error;
     }
   }
 
@@ -107,9 +163,102 @@ export class ProjectService {
       if (!projectsJson) {
         return [];
       }
-      const projects: Project[] = JSON.parse(projectsJson);
+      let projects: Project[] = JSON.parse(projectsJson);
+
+      // console.log(`📂 Loading ${projects.length} project(s) from storage`);
+
+      // Normalize URIs and validate files exist
+      const validatedProjects = await Promise.all(
+        projects.map(async (p: Project) => {
+          console.log(`  📁 Project: ${p.name} (${p.items.length} items)`);
+
+          const validatedItems = await Promise.all(
+            (p.items || []).map(async (it) => {
+              // Normalize URIs
+              let uri = normalizeFileUri(it.uri);
+              let thumbnailUri = it.thumbnailUri ? normalizeFileUri(it.thumbnailUri) : undefined;
+
+              // console.log(`    📄 Item: ${it.name}`);
+              // console.log(`       URI: ${uri.substring(0, 80)}`);
+              // console.log(`       Thumb: ${thumbnailUri?.substring(0, 80) || 'none'}`);
+
+              // Check if files exist, if not remove file:// prefix for Android compatibility
+              if (uri.startsWith('file://')) {
+                const filePath = uri.replace('file://', '');
+                try {
+                  const fileInfo = await getInfoAsync(filePath);
+                  if (!fileInfo.exists) {
+                    console.warn(`    ⚠️ Item file does not exist: ${filePath}`);
+                    // Try without file:// prefix (some Android versions need this)
+                    uri = filePath;
+                  } else {
+                    console.log(`    ✅ Item file exists (${fileInfo.size} bytes)`);
+                  }
+                } catch (error) {
+                  console.warn(`    ⚠️ Error checking item file: ${filePath}`, error);
+                  // Fallback: try without file:// prefix
+                  uri = filePath;
+                }
+              }
+
+              if (thumbnailUri && thumbnailUri.startsWith('file://')) {
+                const thumbPath = thumbnailUri.replace('file://', '');
+                try {
+                  const thumbInfo = await getInfoAsync(thumbPath);
+                  if (!thumbInfo.exists) {
+                    console.warn(`    ⚠️ Thumbnail does not exist: ${thumbPath}`);
+                    // Fallback to main image
+                    thumbnailUri = uri;
+                  } else {
+                    console.log(`    ✅ Thumbnail exists (${thumbInfo.size} bytes)`);
+                  }
+                } catch (error) {
+                  console.warn(`    ⚠️ Error checking thumbnail: ${thumbPath}`, error);
+                  // Fallback to main image
+                  thumbnailUri = uri;
+                }
+              }
+
+              return {
+                ...it,
+                uri,
+                thumbnailUri,
+              };
+            })
+          );
+
+          // Validate project thumbnail
+          let projectThumbnail = p.thumbnailUri ? normalizeFileUri(p.thumbnailUri) : undefined;
+          if (projectThumbnail && projectThumbnail.startsWith('file://')) {
+            const thumbPath = projectThumbnail.replace('file://', '');
+            try {
+              const thumbInfo = await getInfoAsync(thumbPath);
+              if (!thumbInfo.exists) {
+                console.warn(`  ⚠️ Project thumbnail does not exist: ${thumbPath}`);
+                // Fallback to first item's thumbnail
+                projectThumbnail = validatedItems[0]?.thumbnailUri || validatedItems[0]?.uri;
+              } else {
+                console.log(`  ✅ Project thumbnail exists (${thumbInfo.size} bytes)`);
+              }
+            } catch (error) {
+              console.warn(`  ⚠️ Error checking project thumbnail: ${thumbPath}`, error);
+              // Fallback to first item's thumbnail
+              projectThumbnail = validatedItems[0]?.thumbnailUri || validatedItems[0]?.uri;
+            }
+          }
+
+          return {
+            ...p,
+            items: validatedItems,
+            thumbnailUri: projectThumbnail,
+          };
+        })
+      );
+
+      console.log('✅ Projects loaded and validated');
+
       // Sort by updatedAt descending (most recent first)
-      return projects.sort((a, b) => b.updatedAt - a.updatedAt);
+      return validatedProjects.sort((a, b) => b.updatedAt - a.updatedAt);
     } catch (error) {
       console.error('Error loading projects:', error);
       return [];
@@ -193,31 +342,57 @@ export class ProjectService {
       const itemId = existingItemId || `item_${now}`;
       const name = itemName || `Edit ${project.items.length + 1}`;
 
+      // console.log('💾 Saving item:', name, 'to project:', project.name);
+
       // Save image to file
       let imageUri: string;
       const filename = `${projectId}_${itemId}.png`;
       const filePath = `${PROJECTS_DIR}${filename}`;
+
+      console.log('📁 Will save to:', filePath);
 
       if (imageData.startsWith('data:')) {
         const base64Data = imageData.split(',')[1];
         await writeAsStringAsync(filePath, base64Data, {
           encoding: EncodingType.Base64,
         });
-        imageUri = filePath;
-      } else if (imageData.startsWith('file://') || imageData.startsWith(cacheDirectory!)) {
-        const base64Data = await readAsStringAsync(imageData, {
+        console.log('✅ Data URI saved to file');
+      } else if (imageData.startsWith('file://') || imageData.startsWith('/') || imageData.includes('cache')) {
+        // Ensure we have file:// prefix for readAsStringAsync
+        let sourceFile = imageData;
+        if (!sourceFile.startsWith('file://')) {
+          sourceFile = `file://${sourceFile}`;
+        }
+
+        console.log('📖 Reading from:', sourceFile);
+
+        const base64Data = await readAsStringAsync(sourceFile, {
           encoding: EncodingType.Base64,
         });
         await writeAsStringAsync(filePath, base64Data, {
           encoding: EncodingType.Base64,
         });
-        imageUri = filePath;
+        console.log('✅ File copied to project directory');
       } else {
-        imageUri = imageData;
+        console.warn('⚠️ Unknown image format, saving as-is:', imageData.substring(0, 50));
       }
 
-      // Generate thumbnail
+      // Verify file was written
+      const fileInfo = await getInfoAsync(filePath);
+      if (!fileInfo.exists) {
+        console.error('❌ File was not created:', filePath);
+        return null;
+      }
+
+      console.log('✅ File verified, size:', fileInfo.size, 'bytes');
+
+      // Normalize URI - use file:// prefix for React Native Image
+      imageUri = `file://${filePath}`;
+      console.log('📎 Image URI:', imageUri);
+
+      // Generate thumbnail - ensure it also has file:// prefix
       const thumbnailUri = await this.generateThumbnail(imageUri, itemId);
+      console.log('🖼️ Thumbnail URI:', thumbnailUri?.substring(0, 80) || 'null');
 
       const item: ProjectItem = {
         id: itemId,
@@ -262,11 +437,13 @@ export class ProjectService {
         hour12: true
       });
 
+      console.log('💾 Saving project to AsyncStorage...');
       await AsyncStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      console.log('✅ Project saved successfully');
 
       return item;
     } catch (error) {
-      console.error('Error saving item:', error);
+      console.error('❌ Error saving item:', error);
       return null;
     }
   }

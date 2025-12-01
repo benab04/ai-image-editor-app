@@ -58,7 +58,9 @@ export default function SharpenModal({
         } finally {
             setIsApplying(false);
         }
-    }; const imageWidth = screenWidth - 32;
+    };
+
+    const imageWidth = screenWidth - 32;
     const imageHeight = 400;
 
     const sharpenShader = SharpenService.getSharpenShader(

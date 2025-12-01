@@ -25,6 +25,25 @@ import { createMasks, CreateMasksResponse } from '../../services/SAMService';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
+const API_TIMEOUT = 420000; // 7 minutes
+
+// Rate limiting tracker
+let lastReplicationRequest = 0;
+
+/**
+ * Check if enough time has passed since last replication request
+ */
+function checkRateLimit(): void {
+  const now = Date.now();
+  const timeSinceLastRequest = now - lastReplicationRequest;
+
+  if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
+    const waitTime = Math.ceil((MIN_REQUEST_INTERVAL - timeSinceLastRequest) / 1000);
+  }
+
+  lastReplicationRequest = now;
+}
 
 interface ReplicationModalProps {
   visible: boolean;
@@ -394,6 +413,9 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
     setLoading(true);
     try {
+      // Check rate limit
+      checkRateLimit();
+
       console.log('🎨 Starting replication...');
       console.log('📝 Parameters entered:', parameters);
       console.log('📝 Parameters trimmed:', parameters.trim());
@@ -423,7 +445,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           headers: {
             'Content-Type': 'application/json',
           },
-          timeout: 300000, // 5 minute timeout
+          timeout: API_TIMEOUT,
         }
       );
 

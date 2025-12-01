@@ -186,20 +186,20 @@ export default function ManualEditorScreen() {
 
     // Priority: paramImageUri (from project) > capturedCompositeImage > canvasImage > referenceImage
     if (paramImageUri) {
-      console.log('✅ Loading image from project params');
+      // console.log('✅ Loading image from project params');
       initialImage = paramImageUri;
       setCurrentProjectId(projectId);
       setCurrentProjectName(projectName);
       setCurrentItemId(itemId);
       setCurrentItemName(itemName);
     } else if (capturedCompositeImage) {
-      console.log('✅ Loading captured composite image from DoodleContext');
+      // console.log('✅ Loading captured composite image from DoodleContext');
       initialImage = capturedCompositeImage;
     } else if (canvasImage) {
-      console.log('✅ Loading canvas image from EditorContext');
+      // console.log('✅ Loading canvas image from EditorContext');
       initialImage = canvasImage;
     } else if (referenceImage) {
-      console.log('✅ Loading reference image from EditorContext');
+      // console.log('✅ Loading ence image from EditorContext');
       initialImage = referenceImage;
     } else {
       console.log('⚠️ No image available');
@@ -350,7 +350,7 @@ export default function ManualEditorScreen() {
 
   // Blur paths change handler
   const handleBlurPathsChange = (newPaths: BlurPathData[]) => {
-    console.log('🟦 Blur paths changed:', newPaths.length, 'Current index:', blurHistoryIndex);
+    // console.log('🟦 Blur paths changed:', newPaths.length, 'Current index:', blurHistoryIndex);
 
     setBlurPaths(newPaths);
 

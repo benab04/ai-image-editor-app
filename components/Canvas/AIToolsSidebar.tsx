@@ -11,7 +11,7 @@ interface AIToolsSidebarProps {
   onToolSelect: (toolId: string, color?: string) => void;
   selectedTool: string | null;
   onColorSelect: (color: string) => void;
-  onAdjustmentSelect?: (adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur') => void;
+  onAdjustmentSelect?: (adjustmentType: 'sharpen' | 'blur') => void;
   onAspectRatioPress?: () => void;
   onTextToolPress?: () => void;
   onSelectToolPress?: () => void;
@@ -35,12 +35,9 @@ const aiTools = [
   { id: 'crop', name: 'Crop', icon: 'crop', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
   { id: 'add-text', name: 'Add Text', icon: 'text-fields', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
   { id: 'poster', name: 'Poster', icon: 'wallpaper', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
-  { id: 'brightness', name: 'Brightness', icon: 'wb-sunny', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
-  { id: 'contrast', name: 'Contrast', icon: 'filter-b-and-w', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
-  { id: 'saturation', name: 'Saturation', icon: 'water-drop', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
-  { id: 'color', name: 'Color', icon: 'palette', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
   { id: 'sharpen', name: 'Sharpen', icon: 'auto-fix-high', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
   { id: 'blur', name: 'Blur', icon: 'blur-on', buttonType: 'MaterialIcons', isFixed: false, category: 'adjustment' },
+  { id: 'color', name: 'Color', icon: 'palette', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
   { id: 'blend', name: 'Blend', icon: 'layers', buttonType: 'MaterialIcons', isFixed: false, category: 'tool' },
 ];
 
@@ -104,7 +101,7 @@ export default function AIToolsSidebar({
     }
 
     if (category === 'adjustment' && onAdjustmentSelect) {
-      const adjustmentType = toolId as 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur';
+      const adjustmentType = toolId as 'sharpen' | 'blur';
       onAdjustmentSelect(adjustmentType);
       setSelectedTool(toolId);
       return;

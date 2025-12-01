@@ -164,11 +164,11 @@ const BlurPenImageComponent = function BlurPenImage({
                 const newPaths = [...pathsRef.current, newPath];
                 pathsRef.current = newPaths; // Update ref
                 setPaths(newPaths); // Update state
-                console.log('📦 Total blur paths now:', newPaths.length);
+                // console.log('📦 Total blur paths now:', newPaths.length);
 
                 // Notify parent component
                 if (onPathsChange) {
-                    console.log('🔔 Notifying parent with', newPaths.length, 'paths');
+                    // console.log('🔔 Notifying parent with', newPaths.length, 'paths');
                     onPathsChange(newPaths);
                 } else {
                     console.warn('⚠️ No onPathsChange callback provided!');
@@ -190,6 +190,16 @@ const BlurPenImageComponent = function BlurPenImage({
 
     if (!image) return null;
 
+    // Render if:
+    // 1. We have existing paths to show (even if not active)
+    // 2. We're currently drawing
+    // 3. We're active (blur tool is enabled) - needed for drawing new paths
+    // This ensures the component is available when the user wants to draw, but doesn't block the image when inactive and no paths exist
+    const shouldRender = paths.length > 0 || isDrawing || isActive;
+    if (!shouldRender) {
+        return null;
+    }
+
     // console.log('🎨 BlurPenImage rendering:', {
     //     pathsCount: paths.length,
     //     isDrawing,
@@ -200,7 +210,7 @@ const BlurPenImageComponent = function BlurPenImage({
 
     return (
         <View
-            style={{ height, width }}
+            style={{ height, width, backgroundColor: 'transparent' }}
             {...panResponder.panHandlers}
         >
             <Canvas style={{ flex: 1 }}>

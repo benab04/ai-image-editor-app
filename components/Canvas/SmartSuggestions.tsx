@@ -6,6 +6,29 @@ import { ActivityIndicator, Alert, Dimensions, ScrollView, StyleSheet, Text, Tou
 // API Base URLs
 const ADOBE_API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
 const REPLICATION_API_BASE = 'https://eshwaroctnob--replication-pipeline-fastapi-app.modal.run';
+const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
+const API_TIMEOUT = 420000; // 7 minutes
+
+// Rate limiting tracker
+let lastRequestTimes = {
+  suggestions: 0,
+  process: 0,
+};
+
+/**
+ * Check if enough time has passed since last request
+ */
+function checkRateLimit(endpoint: 'suggestions' | 'process'): void {
+  const now = Date.now();
+  const lastTime = lastRequestTimes[endpoint];
+  const timeSinceLastRequest = now - lastTime;
+
+  if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
+    const waitTime = Math.ceil((MIN_REQUEST_INTERVAL - timeSinceLastRequest) / 1000);
+  }
+
+  lastRequestTimes[endpoint] = now;
+}
 
 type SuggestionItem = {
   id: string;
@@ -49,6 +72,9 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
     onReadyChange && onReadyChange(false);
 
     try {
+      // Check rate limit
+      checkRateLimit('suggestions');
+
       const form = new FormData();
       // API expects multipart/form-data 'image' field per docs
       form.append('image', { uri: imageUri, name: 'image.jpg', type: 'image/jpeg' } as any);
@@ -56,7 +82,7 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
       console.log('📤 Sending API request...');
       const resp = await axios.post(`${ADOBE_API_BASE}/api/v1/ai/suggestions`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 300000,
+        timeout: API_TIMEOUT,
       });
 
       console.log('\n✅ ============ API RESPONSE RECEIVED ============');
@@ -147,6 +173,9 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
     setError(null);
 
     try {
+      // Check rate limit
+      checkRateLimit('process');
+
       const form = new FormData();
       form.append('image', { uri: canvasImageUri, name: 'image.jpg', type: 'image/jpeg' } as any);
       form.append('suggestion_text', item.title);
@@ -156,7 +185,7 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
       console.log('   Type (sent as category):', item.type);
       const resp = await axios.post(`${ADOBE_API_BASE}/api/v1/ai/process`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 300000,
+        timeout: API_TIMEOUT,
       });
 
       console.log('✅ Process API Response:', resp.data);

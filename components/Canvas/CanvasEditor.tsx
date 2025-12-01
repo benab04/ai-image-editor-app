@@ -34,13 +34,13 @@ import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { useSAM } from '../../contexts/SAMContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
-import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
+
 import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 import { convertImageToBase64 } from '../../utils/imageUtils';
-import AdjustmentSliderModal from './AdjustmentSliderModal';
+
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
@@ -61,7 +61,7 @@ import PosterMCQModal from './PosterMCQModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
-import SharpenedImage from './SharpenedImage';
+import SharpenModal from './SharpenModal';
 import SketchColorModal from './SketchColorModal';
 import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
@@ -177,15 +177,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCapturedCompositeImage
   } = useDoodle();
 
-  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
-  const [showSharpenUI, setShowSharpenUI] = useState(false);
-  const [sharpenAmount, setSharpenAmount] = useState(1.0);
-  const [currentAdjustmentType, setCurrentAdjustmentType] = useState<
-    'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur' | null
-  >(null);
-  const [adjustmentLoading, setAdjustmentLoading] = useState(false);
-  const [originalImageBeforeAdjustment, setOriginalImageBeforeAdjustment] = useState<string | null>(null);
-  const [previewSharpenAmount, setPreviewSharpenAmount] = useState<number | null>(null);
+
 
   const [isListening, setIsListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -201,6 +193,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showSketchColorModal, setShowSketchColorModal] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
   const [showFiltersModal, setShowFiltersModal] = useState(false);
+  const [showSharpenModal, setShowSharpenModal] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
   const [showReferenceImageModal, setShowReferenceImageModal] = useState(false);
@@ -216,6 +209,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showPosterMCQModal, setShowPosterMCQModal] = useState(false);
   const [posterLoading, setPosterLoading] = useState(false);
   const [showPosterResumeBox, setShowPosterResumeBox] = useState(false);
+  const [posterGeneratedImage, setPosterGeneratedImage] = useState<string | null>(null);
+  const [posterTextQuestion, setPosterTextQuestion] = useState<any>(null);
+  const [posterSessionId, setPosterSessionId] = useState<string | null>(null);
+  const [isTextOverlayStage, setIsTextOverlayStage] = useState(false);
 
   // Blur states (similar to manual mode)
   const [blurPaths, setBlurPaths] = useState<BlurPathData[]>([]);
@@ -232,7 +229,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   useEffect(() => {
     blurHistoryRef.current = blurHistory;
     blurHistoryIndexRef.current = blurHistoryIndex;
-    console.log('🔄 Blur refs updated - index:', blurHistoryIndex, 'history length:', blurHistory.length);
+    // console.log('🔄 Blur refs updated - index:', blurHistoryIndex, 'history length:', blurHistory.length);
   }, [blurHistory, blurHistoryIndex]);
 
   // Initialize refs on mount
@@ -367,29 +364,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleAdjustmentSelect = (
-    adjustmentType: 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur'
+    adjustmentType: 'sharpen' | 'blur'
   ) => {
     console.log('🎨 Adjustment selected:', adjustmentType);
 
-    if (currentImage) {
-      setOriginalImageBeforeAdjustment(currentImage);
-    }
-
-    setCurrentAdjustmentType(adjustmentType);
-
     if (adjustmentType === 'sharpen') {
-      console.log('✨ Activating sharpen UI with amount: 1.0');
-      setShowSharpenUI(true);
-      setSharpenAmount(1.0);
-      setPreviewSharpenAmount(1.0);
+      console.log('✨ Opening sharpen modal');
+      setShowSharpenModal(true);
     } else if (adjustmentType === 'blur') {
-      // Activate blur pen mode (similar to manual mode)
       console.log('🌫️ Activating blur pen mode');
       setIsBlurEnabled(true);
-      setSelectedTool(null); // Clear other tools when blur is active
-      setIsTextToolActive(false); // Disable text when blur is active
-    } else {
-      setShowAdjustmentModal(true);
+      setSelectedTool(null);
+      setIsTextToolActive(false);
     }
 
     setShowAISidebar(false);
@@ -397,70 +383,24 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
 
 
-  const handleAdjustImage = async (strength: number) => {
-    if (!originalImageBeforeAdjustment || !currentAdjustmentType) {
-      console.warn('⚠️ No original image or adjustment type');
-      return;
-    }
 
-    setAdjustmentLoading(true);
 
-    try {
-      console.log(`🎨 Adjusting ${currentAdjustmentType} to ${strength}`);
 
-      const result = await ImageAdjustmentService.applyAdjustment(
-        originalImageBeforeAdjustment,
-        currentAdjustmentType,
-        strength
-      );
 
-      if (result.success && result.imageUri) {
-        setCurrentImage(result.imageUri);
-      } else if (result.errorMessage) {
-        console.warn('⚠️', result.errorMessage);
-      }
-    } catch (error: any) {
-      console.error('❌ Error adjusting:', error);
-    }
+  const handleApplySharpen = (sharpenedImageUri: string) => {
+    console.log('✨ Applying sharpened image');
 
-    setAdjustmentLoading(false);
-  };
+    setPreviousImage(currentImage);
+    setCurrentImage(sharpenedImageUri);
+    setHasRedoAvailable(false);
 
-  const handleApplySharpen = async () => {
-    if (!originalImageBeforeAdjustment || !canvasRef.current) {
-      console.warn('⚠️ No original image to sharpen');
-      return;
-    }
+    setCanvasImage(sharpenedImageUri);
+    addToHistory(sharpenedImageUri);
+    setOriginalImage(sharpenedImageUri);
+    setCapturedCompositeImage(sharpenedImageUri);
+    setSharedImage(sharpenedImageUri);
 
-    console.log('✨ Applying sharpen with amount:', sharpenAmount);
-
-    try {
-      // Capture the current canvas with sharpen effect applied
-      const viewShotRef = canvasRef.current;
-      if (viewShotRef && viewShotRef.capture) {
-        const uri = await viewShotRef.capture();
-        if (uri) {
-          // Add to history for undo/redo
-          addToHistory(uri);
-          setCurrentImage(uri);
-          console.log('✅ Sharpen applied successfully');
-        }
-      }
-    } catch (error: any) {
-      console.error('❌ Error applying sharpen:', error);
-    } finally {
-      setShowSharpenUI(false);
-      setPreviewSharpenAmount(null);
-      setOriginalImageBeforeAdjustment(null);
-    }
-  };
-
-  const handleCancelSharpen = () => {
-    setShowSharpenUI(false);
-    setPreviewSharpenAmount(null);
-    setSharpenAmount(1.0);
-    setOriginalImageBeforeAdjustment(null);
-    setSelectedTool(null); // Auto-deselect tool
+    setShowSharpenModal(false);
   };
 
   const handleAspectRatioChange = async (label: string, size: string) => {
@@ -537,7 +477,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   // Blur paths change handler
   const handleBlurPathsChange = (newPaths: BlurPathData[]) => {
-    console.log('🟦 Blur paths changed:', newPaths.length);
+    // console.log('🟦 Blur paths changed:', newPaths.length);
     setBlurPaths(newPaths);
 
     // Add to blur history for undo/redo using functional updates to avoid stale closures
@@ -592,22 +532,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   };
 
-  const handleAdjustmentModalClose = () => {
-    if (currentImage && originalImageBeforeAdjustment && currentImage !== originalImageBeforeAdjustment) {
-      setPreviousImage(originalImageBeforeAdjustment);
-      setHasRedoAvailable(false);
 
-      setCanvasImage(currentImage);
-      addToHistory(currentImage);
-      setOriginalImage(currentImage);
-      setCapturedCompositeImage(currentImage);
-      setSharedImage(currentImage);
-    }
-
-    setOriginalImageBeforeAdjustment(null);
-    setShowAdjustmentModal(false);
-    setCurrentAdjustmentType(null);
-  };
 
   // Handle drag-drop compose completion
   const handleDragDropComplete = (newImageUri: string) => {
@@ -640,7 +565,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   useEffect(() => {
     const existingPaths = getCurrentPaths();
     if (existingPaths.length > 0) {
-      console.log('🎨 Loading existing paths from doodle history:', existingPaths.length);
+      // console.log('🎨 Loading existing paths from doodle history:', existingPaths.length);
       setCurrentDrawingPaths(existingPaths);
     }
   }, []);
@@ -1146,46 +1071,61 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   // Load image from URL params when opening a saved project
   useEffect(() => {
     if (paramImageUri) {
-      console.log('📁 Loading image from saved project:', paramImageUri.substring(0, 50));
-      console.log('  🗂️ Project ID:', projectId);
-      console.log('  🗂️ Item ID:', itemId);
+      // console.log('📁 Loading image from saved project:', paramImageUri.substring(0, 50));
+      // console.log('  🗂️ Project ID:', projectId);
+      // console.log('  🗂️ Item ID:', itemId);
 
-      setOriginalImage(paramImageUri);
-      setPreviousImage(currentImage);
-      setCurrentImage(paramImageUri);
-      setHasRedoAvailable(false);
-      setReferenceImage(paramImageUri);
-      addToHistory(paramImageUri);
-      setIsBlankCanvas(false); // Not a blank canvas
-
-      clearDoodleHistory();
-      setCurrentDrawingPaths([]);
-      setPendingDoodle(null);
-
-      setCapturedCompositeImage(paramImageUri);
-      setSharedImage(paramImageUri);
-
-      // Fetch SAM masks in background
+      // Load image data asynchronously if it's a file path
       (async () => {
         try {
-          console.log('🔎 CanvasEditor: Loading saved project, resetting SAM');
-          sam.resetForNewImage();
+          let imageData = paramImageUri;
 
-          const ImageManipulator = (await import('expo-image-manipulator')).manipulateAsync;
-          const SaveFormat = (await import('expo-image-manipulator')).SaveFormat;
-
-          const manipResult = await ImageManipulator(
-            paramImageUri,
-            [],
-            { format: SaveFormat.PNG, base64: true }
-          );
-
-          if (manipResult.base64) {
-            await sam.fetchMasksForImage(manipResult.base64);
-            console.log('✅ SAM masks fetched for saved project image');
+          // If it's a file path, load it as data URI
+          if (!paramImageUri.startsWith('data:') && (paramImageUri.startsWith('file://') || paramImageUri.includes('cache'))) {
+            console.log('📂 Loading image from file path...');
+            const ProjectService = (await import('../../services/ProjectService')).ProjectService;
+            imageData = await ProjectService.loadImageData(paramImageUri);
+            console.log('✅ Image loaded from file path');
           }
-        } catch (err) {
-          console.error('❌ SAM fetch error for saved project:', err);
+
+          setOriginalImage(imageData);
+          setPreviousImage(currentImage);
+          setCurrentImage(imageData);
+          setHasRedoAvailable(false);
+          setReferenceImage(imageData);
+          addToHistory(imageData);
+          setIsBlankCanvas(false);
+
+          clearDoodleHistory();
+          setCurrentDrawingPaths([]);
+          setPendingDoodle(null);
+
+          setCapturedCompositeImage(imageData);
+          setSharedImage(imageData);
+
+          // Fetch SAM masks in background
+          try {
+            console.log('🔎 CanvasEditor: Loading saved project, resetting SAM');
+            sam.resetForNewImage();
+
+            const ImageManipulator = (await import('expo-image-manipulator')).manipulateAsync;
+            const SaveFormat = (await import('expo-image-manipulator')).SaveFormat;
+
+            const manipResult = await ImageManipulator(
+              imageData,
+              [],
+              { format: SaveFormat.PNG, base64: true }
+            );
+
+            if (manipResult.base64) {
+              await sam.fetchMasksForImage(manipResult.base64);
+              console.log('✅ SAM masks fetched for saved project image');
+            }
+          } catch (err) {
+            console.error('❌ SAM fetch error for saved project:', err);
+          }
+        } catch (error) {
+          console.error('❌ Error loading project image:', error);
         }
       })();
     }
@@ -1362,10 +1302,56 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setPosterLoading(true);
     console.log('📤 Submitting poster MCQ answers...');
 
+    // Check if this is text overlay stage
+    if (isTextOverlayStage) {
+      const result = await PosterService.applyTextOverlay(
+        answers,
+        posterSessionId || posterMCQData.session_id,
+        posterMCQData.questions
+      );
+
+      if (result.success && result.image_base64) {
+        console.log('✅ Text overlay applied successfully!');
+
+        // Update canvas with final image
+        const finalImageUri = result.image_base64;
+
+        setPreviousImage(currentImage);
+        setCurrentImage(finalImageUri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(finalImageUri);
+        addToHistory(finalImageUri);
+        setOriginalImage(finalImageUri);
+        setCapturedCompositeImage(finalImageUri);
+        setSharedImage(finalImageUri);
+
+        setChatMessages(msgs => [
+          ...msgs,
+          { from: 'ai', text: 'Text overlay applied successfully! 🎉' }
+        ]);
+
+        // Reset all poster states
+        setShowPosterMCQModal(false);
+        setIsPosterMode(false);
+        setIsTextOverlayStage(false);
+        setPosterGeneratedImage(null);
+        setPosterTextQuestion(null);
+        setPosterSessionId(null);
+      } else {
+        const errMessage = result.errorMessage || 'Failed to apply text overlay';
+        setErrorMsg(errMessage);
+        alert(errMessage);
+      }
+
+      setPosterLoading(false);
+      return;
+    }
+
     const result = await PosterService.submitAnswers(
       posterMCQData.session_id,
       answers,
-      posterMCQData.questions // Pass questions array to maintain order
+      posterMCQData.questions
     );
 
     if (result.success) {
@@ -1373,7 +1359,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       if (result.hasFollowUpQuestions && result.followUpQuestions) {
         console.log('🔄 Received follow-up questions, showing MCQ modal again...');
 
-        // Update posterMCQData with new follow-up questions, keeping the same session ID
         setPosterMCQData({
           session_id: result.sessionId || posterMCQData.session_id,
           questions: result.followUpQuestions,
@@ -1381,16 +1366,43 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           hint: 'Please answer these additional questions to refine your poster',
         });
 
-        // Keep the modal open with new questions
         setPosterLoading(false);
         return;
       }
 
-      // No follow-up questions, show the generated image
+      // Check if there's a text overlay question
+      if (result.stage === 'text_question' && result.text_question && result.generated_image_base64) {
+        console.log('📝 Text overlay stage reached');
+
+        // Store the generated image and text question
+        setPosterGeneratedImage(result.generated_image_base64);
+        setPosterTextQuestion(result.text_question);
+        setPosterSessionId(posterMCQData.session_id);
+        setIsTextOverlayStage(true);
+
+        // Show the image on canvas
+        const generatedImageUri = result.generated_image_base64;
+        setPreviousImage(currentImage);
+        setCurrentImage(generatedImageUri);
+        setCanvasImage(generatedImageUri);
+        addToHistory(generatedImageUri);
+
+        // Update modal to show text decision
+        setPosterMCQData({
+          session_id: posterMCQData.session_id,
+          questions: [], // No questions yet, just the text decision
+          message: result.message || 'Image generated',
+          hint: '',
+        });
+
+        setPosterLoading(false);
+        return;
+      }
+
+      // No follow-up questions or text overlay, show the generated image
       if (result.generated_image_base64) {
         console.log('✅ Poster generated successfully!');
 
-        // Update canvas with new poster image
         const generatedImageUri = result.generated_image_base64;
 
         setPreviousImage(currentImage);
@@ -1409,10 +1421,57 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         ]);
 
         setShowPosterMCQModal(false);
-        setIsPosterMode(false); // Reset poster mode
+        setIsPosterMode(false);
       }
     } else {
       const errMessage = result.errorMessage || 'Failed to generate poster';
+      setErrorMsg(errMessage);
+      alert(errMessage);
+    }
+
+    setPosterLoading(false);
+  };
+
+  const handleTextDecision = async (answer: string) => {
+    if (!posterSessionId) return;
+
+    setPosterLoading(true);
+    console.log('📤 Handling text decision:', answer);
+
+    // If user chose "No" (option B), close the modal and finish
+    if (answer === 'B') {
+      console.log('✅ User chose not to add text, finishing...');
+
+      setChatMessages(msgs => [
+        ...msgs,
+        { from: 'ai', text: 'Poster completed! 🎉' }
+      ]);
+
+      setShowPosterMCQModal(false);
+      setIsPosterMode(false);
+      setIsTextOverlayStage(false);
+      setPosterGeneratedImage(null);
+      setPosterTextQuestion(null);
+      setPosterSessionId(null);
+      setPosterLoading(false);
+      return;
+    }
+
+    // User chose "Yes" (option A), get text overlay questions
+    const result = await PosterService.handleTextDecision(answer, posterSessionId);
+
+    if (result.success && result.needs_more_info && result.questions) {
+      console.log('📝 Received text overlay questions:', result.questions.length);
+
+      // Update modal with text overlay questions
+      setPosterMCQData({
+        session_id: posterSessionId,
+        questions: result.questions,
+        message: result.message || 'Customize text overlay',
+        hint: 'Answer these questions to customize the text on your poster',
+      });
+    } else {
+      const errMessage = result.errorMessage || 'Failed to get text questions';
       setErrorMsg(errMessage);
       alert(errMessage);
     }
@@ -2098,15 +2157,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     backgroundColor: 'transparent',
                   }}
                 >
-                  {showSharpenUI && previewSharpenAmount !== null ? (
-                    // Show only sharpened image when sharpen UI is active
-                    <SharpenedImage
-                      imageUri={shownImage}
-                      width={canvasDimensions.width}
-                      height={canvasDimensions.height}
-                      amount={previewSharpenAmount}
-                    />
-                  ) : showColorAdjustment ? (
+                  {showColorAdjustment ? (
                     <FilteredImage
                       uri={shownImage}
                       adjustments={colorAdjustments}
@@ -2169,10 +2220,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     />
                   )}
 
-                  {/* BlurPenImage - always render to persist blur strokes */}
-                  {shownImage && (
+                  {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
+                  {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
                     <View
-                      style={{ position: 'absolute', left: 0, top: 0 }}
+                      style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
                       pointerEvents={isBlurEnabled ? 'auto' : 'none'}
                     >
                       <BlurPenImage
@@ -2212,15 +2263,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     backgroundColor: 'transparent',
                   }}
                 >
-                  {showSharpenUI && previewSharpenAmount !== null ? (
-                    // Show only sharpened image when sharpen UI is active
-                    <SharpenedImage
-                      imageUri={shownImage}
-                      width={canvasDimensions.width}
-                      height={canvasDimensions.height}
-                      amount={previewSharpenAmount}
-                    />
-                  ) : showColorAdjustment ? (
+                  {showColorAdjustment ? (
                     <FilteredImage
                       uri={shownImage}
                       adjustments={colorAdjustments}
@@ -2256,11 +2299,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     ) : null
                   )}
 
-                  {/* BlurPenImage - always render to persist blur strokes */}
-                  {shownImage && (
+                  {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
+                  {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
                     <View
                       key="blur-layer-2"
-                      style={{ position: 'absolute', left: 0, top: 0 }}
+                      style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
                       pointerEvents={isBlurEnabled ? 'auto' : 'none'}
                     >
                       <BlurPenImage
@@ -2329,59 +2372,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
       </View>
 
-      {/* Sharpen UI */}
-      {showSharpenUI && (
-        <Modal
-          visible={showSharpenUI}
-          animationType="fade"
-          transparent
-          onRequestClose={handleCancelSharpen}
-        >
-          <TouchableWithoutFeedback onPress={handleCancelSharpen}>
-            <View style={styles.sharpenOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.sharpenUIContainer}>
-                  <View style={styles.sharpenHeader}>
-                    <TouchableOpacity onPress={handleCancelSharpen} style={styles.sharpenCloseButton}>
-                      <MaterialIcons name="close" size={24} color="#ffffff" />
-                    </TouchableOpacity>
-                    <Text style={styles.sharpenTitle}>Sharpen</Text>
-                    <View style={styles.sharpenActions}>
-                      <TouchableOpacity onPress={handleApplySharpen} style={styles.sharpenActionButton}>
-                        <MaterialIcons name="check" size={24} color="#31a8ff" />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                  <View style={styles.sharpenSliderContainer}>
-                    <Text style={styles.sharpenLabel}>Amount: {sharpenAmount.toFixed(1)}</Text>
-                    <Slider
-                      style={styles.sharpenSlider}
-                      minimumValue={0}
-                      maximumValue={3}
-                      value={sharpenAmount}
-                      onValueChange={(value) => {
-                        console.log('📊 Sharpen slider changed to:', value);
-                        setSharpenAmount(value);
-                        setPreviewSharpenAmount(value);
-                      }}
-                      minimumTrackTintColor="#31a8ff"
-                      maximumTrackTintColor="#555555"
-                      thumbTintColor="#31a8ff"
-                    />
-                    <View style={styles.sharpenLabelsRow}>
-                      <Text style={styles.sharpenSliderLabel}>0</Text>
-                      <Text style={styles.sharpenSliderLabel}>3</Text>
-                    </View>
-                  </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
-      )}
-
       {/* Bottom Bar */}
-      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !showSharpenUI && !isBlurEnabled && !showSuggestions && (
+      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !isBlurEnabled && !showSuggestions && (
         <View
           style={styles.bottomBar}
           onLayout={(event) => {
@@ -2727,13 +2719,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </TouchableWithoutFeedback>
       </Modal>
 
-      <AdjustmentSliderModal
-        visible={showAdjustmentModal}
-        onClose={handleAdjustmentModalClose}
-        adjustmentType={currentAdjustmentType}
-        onAdjust={handleAdjustImage}
-        loading={adjustmentLoading}
-      />
+
 
       {/* Blur Modal */}
       {isBlurEnabled && (
@@ -2964,6 +2950,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           questions={posterMCQData.questions}
           onSubmit={handlePosterMCQSubmit}
           loading={posterLoading}
+          generatedImageBase64={posterGeneratedImage}
+          isTextOverlayStage={isTextOverlayStage}
+          textQuestion={posterTextQuestion}
+          onTextDecision={handleTextDecision}
         />
       )}
 
@@ -3037,6 +3027,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           onApply={handleColorAdjustmentApply}
           onPreview={handleColorPreview}
           imageUri={currentImage}
+        />
+      )}
+
+      {/* Sharpen Modal */}
+      {currentImage && (
+        <SharpenModal
+          visible={showSharpenModal}
+          onClose={() => setShowSharpenModal(false)}
+          imageUri={currentImage}
+          onApply={handleApplySharpen}
         />
       )}
 
@@ -4047,65 +4047,5 @@ const styles = StyleSheet.create({
     color: '#888',
     fontSize: 14,
     textAlign: 'center',
-  },
-  sharpenOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'transparent',
-  },
-  sharpenUIContainer: {
-    backgroundColor: '#000000',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    paddingBottom: 8,
-  },
-  sharpenHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  sharpenCloseButton: {
-    padding: 8,
-  },
-  sharpenTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '600',
-    flex: 1,
-    textAlign: 'center',
-    marginLeft: -32, // Offset the close button width to center the title
-  },
-  sharpenActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  sharpenActionButton: {
-    padding: 8,
-  },
-  sharpenSliderContainer: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  sharpenLabel: {
-    color: '#ffffff',
-    fontSize: 16,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  sharpenSlider: {
-    width: '100%',
-    height: 40,
-  },
-  sharpenLabelsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  sharpenSliderLabel: {
-    color: '#999',
-    fontSize: 12,
   },
 });

@@ -2,11 +2,11 @@ import axios from 'axios';
 import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run';
+const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 
-const BASE_URL2 = 'https://nikhita-interiit--kontinuouskontext-fastapi-app.modal.run';
+const BASE_URL2 = 'https://benabrahambiju--kontinuouskontext-fastapi-app.modal.run';
 const GENERATE_ENDPOINT2 = `${BASE_URL2}/generate`;
 
 const Generate_Endpoint = `${API_BASE}/api/style-transfer-by-image`;

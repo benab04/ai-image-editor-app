@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
+    Image,
     Modal,
     ScrollView,
     StyleSheet,
@@ -18,6 +19,15 @@ interface PosterMCQModalProps {
     questions: MCQQuestion[];
     onSubmit: (answers: Record<string, string>) => void;
     loading?: boolean;
+    generatedImageBase64?: string | null;
+    isTextOverlayStage?: boolean;
+    textQuestion?: {
+        category: string;
+        id: string;
+        options: string[];
+        question: string;
+    } | null;
+    onTextDecision?: (answer: string) => void;
 }
 
 export default function PosterMCQModal({
@@ -25,7 +35,11 @@ export default function PosterMCQModal({
     onClose,
     questions,
     onSubmit,
-    loading = false
+    loading = false,
+    generatedImageBase64 = null,
+    isTextOverlayStage = false,
+    textQuestion = null,
+    onTextDecision
 }: PosterMCQModalProps) {
     const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
     const [customTexts, setCustomTexts] = useState<Record<string, string>>({});
@@ -106,6 +120,13 @@ export default function PosterMCQModal({
         onSubmit(selectedAnswers);
     };
 
+    const handleTextDecision = (optionKey: string) => {
+        if (onTextDecision) {
+            setIsLocked(true);
+            onTextDecision(optionKey);
+        }
+    };
+
     const allQuestionsAnswered = questions.every(q =>
         selectedAnswers[q.id] || customTexts[q.id]?.trim()
     );
@@ -133,6 +154,40 @@ export default function PosterMCQModal({
 
                     <View style={{ width: 40 }} />
                 </View>
+
+                {/* Generated Image Preview (for text overlay stage) */}
+                {generatedImageBase64 && isTextOverlayStage && (
+                    <View style={styles.imagePreviewContainer}>
+                        <Text style={styles.imagePreviewTitle}>Generated Poster</Text>
+                        <Image
+                            source={{ uri: generatedImageBase64 }}
+                            style={styles.imagePreview}
+                            resizeMode="contain"
+                        />
+                    </View>
+                )}
+
+                {/* Text Decision Question (special case) */}
+                {isTextOverlayStage && textQuestion && questions.length === 0 && (
+                    <View style={styles.textDecisionContainer}>
+                        <Text style={styles.textDecisionMessage}>{textQuestion.question}</Text>
+                        <View style={styles.textDecisionOptions}>
+                            {textQuestion.options.map((option, idx) => {
+                                const optionKey = String.fromCharCode(65 + idx); // A, B, C...
+                                return (
+                                    <TouchableOpacity
+                                        key={optionKey}
+                                        style={styles.textDecisionButton}
+                                        onPress={() => handleTextDecision(optionKey)}
+                                        disabled={loading}
+                                    >
+                                        <Text style={styles.textDecisionButtonText}>{option}</Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    </View>
+                )}
 
                 {/* Questions */}
                 <ScrollView
@@ -256,24 +311,26 @@ export default function PosterMCQModal({
                 </ScrollView>
 
                 {/* Submit Button */}
-                <View style={styles.footer}>
-                    <TouchableOpacity
-                        style={[
-                            styles.submitButton,
-                            !allQuestionsAnswered && styles.submitButtonDisabled
-                        ]}
-                        onPress={handleSubmit}
-                        disabled={!allQuestionsAnswered || loading}
-                    >
-                        {loading ? (
-                            <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                            <Text style={styles.submitButtonText}>
-                                Answer
-                            </Text>
-                        )}
-                    </TouchableOpacity>
-                </View>
+                {!(isTextOverlayStage && questions.length === 0) && (
+                    <View style={styles.footer}>
+                        <TouchableOpacity
+                            style={[
+                                styles.submitButton,
+                                !allQuestionsAnswered && styles.submitButtonDisabled
+                            ]}
+                            onPress={handleSubmit}
+                            disabled={!allQuestionsAnswered || loading}
+                        >
+                            {loading ? (
+                                <ActivityIndicator size="small" color="#ffffff" />
+                            ) : (
+                                <Text style={styles.submitButtonText}>
+                                    {isTextOverlayStage ? 'Apply Text' : 'Answer'}
+                                </Text>
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                )}
             </View>
         </Modal>
     );
@@ -468,6 +525,52 @@ const styles = StyleSheet.create({
         opacity: 0.6,
     },
     submitButtonText: {
+        color: '#ffffff',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    imagePreviewContainer: {
+        padding: 16,
+        backgroundColor: '#161b22',
+        borderBottomWidth: 1,
+        borderBottomColor: '#30363d',
+    },
+    imagePreviewTitle: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: '#ffffff',
+        marginBottom: 12,
+        textAlign: 'center',
+    },
+    imagePreview: {
+        width: '100%',
+        height: 400,
+        borderRadius: 12,
+        backgroundColor: '#0d1117',
+    },
+    textDecisionContainer: {
+        padding: 16,
+        backgroundColor: '#161b22',
+    },
+    textDecisionMessage: {
+        fontSize: 18,
+        fontWeight: '600',
+        color: '#ffffff',
+        marginBottom: 20,
+        textAlign: 'center',
+        lineHeight: 26,
+    },
+    textDecisionOptions: {
+        gap: 12,
+    },
+    textDecisionButton: {
+        backgroundColor: '#31a8ff',
+        borderRadius: 12,
+        paddingVertical: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    textDecisionButtonText: {
         color: '#ffffff',
         fontSize: 16,
         fontWeight: '600',

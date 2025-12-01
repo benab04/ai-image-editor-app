@@ -6,7 +6,7 @@ import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StyleSheet, Text
 import { useEditor } from '../../contexts/EditorContext';
 import { Project, ProjectItem, ProjectService } from '../../services/ProjectService';
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 const ITEM_WIDTH = (width - 60) / 2;
 
 interface PreviousProjectsProps {
@@ -18,17 +18,17 @@ interface PreviousProjectsProps {
 export default function PreviousProjects({ projects, onDelete, onRefresh }: PreviousProjectsProps) {
   const router = useRouter();
   const { setEditorMode } = useEditor();
-  
+
   // Project states
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [showProjectOptionsModal, setShowProjectOptionsModal] = useState(false);
   const [showRenameProjectModal, setShowRenameProjectModal] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
-  
+
   // Project items modal state
   const [showItemsModal, setShowItemsModal] = useState(false);
   const [selectedProjectForItems, setSelectedProjectForItems] = useState<Project | null>(null);
-  
+
   // Item states
   const [selectedItem, setSelectedItem] = useState<ProjectItem | null>(null);
   const [showItemOptionsModal, setShowItemOptionsModal] = useState(false);
@@ -71,7 +71,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
 
   const handleDeleteProject = () => {
     if (!selectedProject) return;
-    
+
     const itemCount = selectedProject.items.length;
     Alert.alert(
       'Delete Project',
@@ -107,7 +107,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
     }
 
     const success = await ProjectService.renameProject(selectedProject.id, newProjectName.trim());
-    
+
     if (success) {
       setShowRenameProjectModal(false);
       setSelectedProject(null);
@@ -128,7 +128,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
 
   const handleDeleteItem = () => {
     if (!selectedItem || !selectedProjectForItems) return;
-    
+
     Alert.alert(
       'Delete Item',
       `Are you sure you want to delete "${selectedItem.name}"?`,
@@ -174,11 +174,11 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
     }
 
     const success = await ProjectService.renameItem(
-      selectedProjectForItems.id, 
-      selectedItem.id, 
+      selectedProjectForItems.id,
+      selectedItem.id,
       newItemName.trim()
     );
-    
+
     if (success) {
       setShowRenameItemModal(false);
       // Refresh project items
@@ -220,36 +220,41 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
         windowSize={5}
         removeClippedSubviews={true}
         renderItem={({ item }) => (
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.projectCard}
             onPress={() => handleOpenProject(item)}
           >
             {item.thumbnailUri ? (
-              <Image 
-                source={{ uri: item.thumbnailUri }} 
+              <Image
+                source={{ uri: item.thumbnailUri }}
                 style={styles.projectImage}
                 resizeMode="cover"
                 fadeDuration={0}
+                onError={(e) => {
+                  console.error('❌ Failed to load project thumbnail:', item.thumbnailUri);
+                  console.error('   Error details:', e.nativeEvent.error);
+                  console.error('   Project:', item.name, 'ID:', item.id);
+                }}
               />
             ) : (
               <View style={[styles.projectImage, styles.emptyProjectImage]}>
                 <Ionicons name="folder-open-outline" size={40} color="#555" />
               </View>
             )}
-            
+
             {/* Item count badge */}
             <View style={styles.itemCountBadge}>
               <MaterialIcons name="layers" size={12} color="#ffffff" />
               <Text style={styles.itemCountText}>{item.itemCount}</Text>
             </View>
-            
-            <TouchableOpacity 
+
+            <TouchableOpacity
               style={styles.moreIcon}
               onPress={() => handleProjectMorePress(item)}
             >
               <Ionicons name="ellipsis-vertical" size={18} color="#ffffff" />
             </TouchableOpacity>
-            
+
             <View style={styles.projectInfo}>
               <Text style={styles.projectName} numberOfLines={1}>{item.name}</Text>
               <Text style={styles.projectDate}>
@@ -269,7 +274,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
         <View style={styles.itemsModalContainer}>
           {/* Header */}
           <View style={styles.itemsModalHeader}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.itemsModalBackButton}
               onPress={() => setShowItemsModal(false)}
             >
@@ -296,6 +301,11 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   source={{ uri: item.thumbnailUri || item.uri }}
                   style={styles.itemImage}
                   resizeMode="cover"
+                  onError={(e) => {
+                    console.error('❌ Failed to load item image:', item.thumbnailUri || item.uri);
+                    console.error('   Error details:', e.nativeEvent.error);
+                    console.error('   Item:', item.name, 'ID:', item.id);
+                  }}
                 />
                 <TouchableOpacity
                   style={styles.itemMoreIcon}
@@ -325,9 +335,9 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
             <TouchableWithoutFeedback>
               <View style={styles.modalContainer}>
                 <Text style={styles.modalTitle}>{selectedProject?.name}</Text>
-                
-                <TouchableOpacity 
-                  style={styles.modalOption} 
+
+                <TouchableOpacity
+                  style={styles.modalOption}
                   onPress={() => {
                     setShowProjectOptionsModal(false);
                     if (selectedProject) handleOpenProject(selectedProject);
@@ -336,12 +346,12 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   <Ionicons name="folder-open-outline" size={22} color="#ffffff" />
                   <Text style={styles.modalOptionText}>Open</Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity style={styles.modalOption} onPress={handleRenameProject}>
                   <Ionicons name="pencil-outline" size={22} color="#ffffff" />
                   <Text style={styles.modalOptionText}>Rename</Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDeleteProject}>
                   <Ionicons name="trash-outline" size={22} color="#ff4444" />
                   <Text style={[styles.modalOptionText, styles.deleteText]}>Delete</Text>
@@ -364,9 +374,9 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
             <TouchableWithoutFeedback>
               <View style={styles.modalContainer}>
                 <Text style={styles.modalTitle}>{selectedItem?.name}</Text>
-                
-                <TouchableOpacity 
-                  style={styles.modalOption} 
+
+                <TouchableOpacity
+                  style={styles.modalOption}
                   onPress={() => {
                     setShowItemOptionsModal(false);
                     if (selectedProjectForItems && selectedItem) {
@@ -377,12 +387,12 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   <Ionicons name="open-outline" size={22} color="#ffffff" />
                   <Text style={styles.modalOptionText}>Open</Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity style={styles.modalOption} onPress={handleRenameItem}>
                   <Ionicons name="pencil-outline" size={22} color="#ffffff" />
                   <Text style={styles.modalOptionText}>Rename</Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDeleteItem}>
                   <Ionicons name="trash-outline" size={22} color="#ff4444" />
                   <Text style={[styles.modalOptionText, styles.deleteText]}>Delete</Text>
@@ -405,7 +415,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
             <TouchableWithoutFeedback>
               <View style={styles.renameModalContainer}>
                 <Text style={styles.renameModalTitle}>Rename Project</Text>
-                
+
                 <TextInput
                   style={styles.renameInput}
                   value={newProjectName}
@@ -415,10 +425,10 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   autoFocus
                   selectTextOnFocus
                 />
-                
+
                 <View style={styles.renameButtonsContainer}>
-                  <TouchableOpacity 
-                    style={styles.renameCancelButton} 
+                  <TouchableOpacity
+                    style={styles.renameCancelButton}
                     onPress={() => {
                       setShowRenameProjectModal(false);
                       setNewProjectName('');
@@ -426,9 +436,9 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   >
                     <Text style={styles.renameCancelButtonText}>Cancel</Text>
                   </TouchableOpacity>
-                  
-                  <TouchableOpacity 
-                    style={styles.renameConfirmButton} 
+
+                  <TouchableOpacity
+                    style={styles.renameConfirmButton}
                     onPress={handleConfirmRenameProject}
                   >
                     <Text style={styles.renameConfirmButtonText}>Rename</Text>
@@ -452,7 +462,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
             <TouchableWithoutFeedback>
               <View style={styles.renameModalContainer}>
                 <Text style={styles.renameModalTitle}>Rename Item</Text>
-                
+
                 <TextInput
                   style={styles.renameInput}
                   value={newItemName}
@@ -462,10 +472,10 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   autoFocus
                   selectTextOnFocus
                 />
-                
+
                 <View style={styles.renameButtonsContainer}>
-                  <TouchableOpacity 
-                    style={styles.renameCancelButton} 
+                  <TouchableOpacity
+                    style={styles.renameCancelButton}
                     onPress={() => {
                       setShowRenameItemModal(false);
                       setNewItemName('');
@@ -473,9 +483,9 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   >
                     <Text style={styles.renameCancelButtonText}>Cancel</Text>
                   </TouchableOpacity>
-                  
-                  <TouchableOpacity 
-                    style={styles.renameConfirmButton} 
+
+                  <TouchableOpacity
+                    style={styles.renameConfirmButton}
                     onPress={handleConfirmRenameItem}
                   >
                     <Text style={styles.renameConfirmButtonText}>Rename</Text>
@@ -573,7 +583,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 4,
   },
-  
+
   // Items Modal
   itemsModalContainer: {
     flex: 1,
@@ -649,7 +659,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: 2,
   },
-  
+
   // Modals
   modalOverlay: {
     flex: 1,

@@ -55,7 +55,7 @@ export class SharpenService {
             return null;
         }
 
-        console.log('🔧 Creating sharpen shader with amount:', amount);
+        // console.log('🔧 Creating sharpen shader with amount:', amount);
 
         return {
             effect,
