@@ -48,6 +48,7 @@ import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
 import FilteredImage from './FilteredImage';
+import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
 import ImageRefineModal from './ImageRefineModal';
@@ -195,6 +196,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showSelectOverlay, setShowSelectOverlay] = useState(false);
   const [showSketchColorModal, setShowSketchColorModal] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
+  const [showFiltersModal, setShowFiltersModal] = useState(false);
 
   const [showSmartLasso, setShowSmartLasso] = useState(false);
   const [showReferenceImageModal, setShowReferenceImageModal] = useState(false);
@@ -521,13 +523,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleToolSelect = (toolId: string, color?: string) => {
-    console.log('Tool selected:', toolId, 'Color:', color);
+    console.log('Tool selected:', toolId, 'Color:', color || 'none');
+
+    // Close all modals when switching tools
+    setShowCropModal(false);
+    setShowColorAdjustment(false);
+    setShowAIStudioModal(false);
+    setShowFiltersModal(false);
+    setShowRefineModal(false);
+    setShowControlAIModal(false);
+    setShowIdeationModal(false);
+    setShowReplicationModal(false);
+    setShowAISidebar(false);
 
     // Handle crop tool
     if (toolId === 'crop') {
       console.log('✂️ Crop tool activated');
       setShowCropModal(true);
-      setShowAISidebar(false);
       return;
     }
 
@@ -535,7 +547,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     if (toolId === 'color') {
       console.log('🎨 Color adjustment tool activated');
       setShowColorAdjustment(true);
-      setShowAISidebar(false);
+      return;
+    }
+
+    // Handle filters tool
+    if (toolId === 'filters') {
+      console.log('🎨 Filters tool activated');
+      setShowFiltersModal(true);
       return;
     }
 
@@ -2075,7 +2093,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
-              onPress={() => setShowReplicationModal(true)}
+              onPress={() => {
+                setShowReplicationModal(true);
+                setShowIdeationModal(false);
+                setShowRefineModal(false);
+                setShowAIStudioModal(false);
+                setShowFiltersModal(false);
+              }}
               disabled={loading}
             >
               <MaterialIcons name="content-copy" size={24} color="#ffffff" />
@@ -2083,7 +2107,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
-              onPress={() => setShowIdeationModal(true)}
+              onPress={() => {
+                setShowIdeationModal(true);
+                setShowReplicationModal(false);
+                setShowRefineModal(false);
+                setShowAIStudioModal(false);
+                setShowFiltersModal(false);
+              }}
               disabled={loading}
             >
               <MaterialIcons name="auto-awesome" size={24} color="#ffffff" />
@@ -2091,7 +2121,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
-              onPress={() => setShowRefineModal(true)}
+              onPress={() => {
+                setShowRefineModal(true);
+                setShowReplicationModal(false);
+                setShowIdeationModal(false);
+                setShowAIStudioModal(false);
+                setShowFiltersModal(false);
+              }}
               disabled={loading}
             >
               <MaterialIcons name="dashboard" size={24} color="#ffffff" />
@@ -2099,7 +2135,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
             <TouchableOpacity
               style={styles.bottomActionButton}
-              onPress={() => setShowAIStudioModal(true)}
+              onPress={() => {
+                setShowAIStudioModal(true);
+                setShowFiltersModal(false);
+                setShowRefineModal(false);
+                setShowReplicationModal(false);
+                setShowIdeationModal(false);
+              }}
               disabled={loading}
             >
               <MaterialIcons name="auto-fix-high" size={24} color="#ffffff" />
@@ -2270,8 +2312,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode
                         ? "Text input disabled for reference image style transfer"
                         : currentDrawingPaths.length > 0
-                        ? "Add instructions (optional)"
-                        : "Describe your edit..."
+                          ? "Add instructions (optional)"
+                          : "Describe your edit..."
                     }
                     placeholderTextColor="#888"
                     value={promptText}
@@ -2520,6 +2562,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => setShowAIStudioModal(false)}
         currentImage={currentImage}
       />
+
+      {/* Filters Modal */}
+      {currentImage && (
+        <FiltersModal
+          visible={showFiltersModal}
+          onClose={() => setShowFiltersModal(false)}
+          imageUri={currentImage}
+          onFilterSelect={(filterId) => {
+            console.log('🎨 Filter selected:', filterId);
+            // TODO: Apply filter to image
+          }}
+        />
+      )}
 
       {/* Image Refine Modal */}
       <ImageRefineModal

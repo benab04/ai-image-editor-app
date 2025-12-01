@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cacheDirectory, deleteAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'https://eshwaroctnob--sk2-main-pipeline-fastapi-app.modal.run';
+const API_BASE = 'https://eshwaroctnob--s2-image-pipeline-fastapi-app.modal.run';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -18,7 +18,7 @@ export class DoodleService {
           return parts[1];
         }
       }
-      
+
       const base64String = await readAsStringAsync(uri, {
         encoding: 'base64'
       });
@@ -29,7 +29,7 @@ export class DoodleService {
       throw new Error('Failed to read image file');
     }
   }
-  
+
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
@@ -38,7 +38,7 @@ export class DoodleService {
     let tempFiles: string[] = [];
 
     try {
-      console.log('📤 Preparing three images for API...');
+      console.log('📤 Preparing images for process_sketch API...');
 
       // Helper function to get file URI for FormData
       // If it's a data URI, convert to temp file. If it's a file URI, use directly.
@@ -60,46 +60,36 @@ export class DoodleService {
         }
       };
 
-      // Get file URIs for all three images
-      const originalFileUri = await getFileUri(originalImageUri, 'original');
-      const sketchFileUri = await getFileUri(doodleOnlyImageUri, 'sketch');
+      // Get file URIs for the two required images
+      const doodleFileUri = await getFileUri(doodleOnlyImageUri, 'doodle');
       const sketchedFileUri = await getFileUri(compositeImageUri, 'sketched');
 
       // Create FormData for multipart/form-data request
       const formData = new FormData();
 
-      // Add image files (React Native FormData format)
-      formData.append('original_image', {
-        uri: originalFileUri,
+      // Add the two required image files
+      // doodle_image: Doodle/sketch image (black strokes on white background)
+      formData.append('doodle_image', {
+        uri: doodleFileUri,
         type: 'image/jpeg',
-        name: 'original_image.jpg',
+        name: 'doodle_image.jpg',
       } as any);
 
-      formData.append('sketch_image', {
-        uri: sketchFileUri,
-        type: 'image/jpeg',
-        name: 'sketch_image.jpg',
-      } as any);
-
+      // sketched_image: Combined sketched image (original + sketch)
       formData.append('sketched_image', {
         uri: sketchedFileUri,
         type: 'image/jpeg',
         name: 'sketched_image.jpg',
       } as any);
 
-      console.log('📤 Sending three images to API as multipart/form-data...');
+      console.log('📤 Sending doodle_image and sketched_image to /process_sketch endpoint...');
 
       // Send to /process_sketch endpoint with multipart/form-data
-      // API expects multipart/form-data with three image files
-      // top_k = hardcoded to 5 (as query parameter)
       const response = await axios.post(
         `${API_BASE}/process_sketch`,
         formData,
         {
-          params: {
-            top_k: 5
-          },
-          timeout: 300000, // 5 minutes (300 seconds) timeout
+          timeout: 300000, // 5 minutes timeout
           headers: {
             'Content-Type': 'multipart/form-data'
           }
@@ -117,8 +107,27 @@ export class DoodleService {
         }
       }
 
-      // Extract final_image from response (new API format)
-      const finalImageBase64 = response.data?.final_image;
+      // API can return either:
+      // 1. Direct string (base64)
+      // 2. Object with properties like { final_image: string } or similar
+      let finalImageBase64: string | null = null;
+
+      if (typeof response.data === "string") {
+        // Direct string response
+        finalImageBase64 = response.data;
+      } else if (typeof response.data === "object" && response.data !== null) {
+        // Object response - try common property names
+        finalImageBase64 =
+          response.data.final_image ||
+          response.data.image ||
+          response.data.result ||
+          response.data.output ||
+          null;
+
+        if (!finalImageBase64) {
+          console.log('📊 Response data structure:', Object.keys(response.data));
+        }
+      }
 
       if (finalImageBase64 && typeof finalImageBase64 === "string") {
         // Clean up base64 string if it has data URI prefix
@@ -128,26 +137,21 @@ export class DoodleService {
         }
 
         const imageUri = `data:image/png;base64,${cleanBase64}`;
-        // console.log('✅ Doodle processed successfully');
+        console.log('✅ Doodle processed successfully');
 
         return {
           success: true,
           imageUri
         };
       } else {
-        let errMessage = "Could not process doodle - no final image returned.";
-
-        if (response.data && response.data.detail && response.data.detail[0]?.msg) {
-          errMessage = response.data.detail[0].msg;
-        } else if (response.data && response.data.error) {
-          errMessage = response.data.error;
+        console.error('❌ Invalid response format. Response type:', typeof response.data);
+        if (typeof response.data === 'object') {
+          console.error('Response keys:', Object.keys(response.data));
         }
-
-        console.error('❌ Invalid response:', errMessage);
 
         return {
           success: false,
-          errorMessage: errMessage
+          errorMessage: 'Could not process doodle - invalid response format.'
         };
       }
     } catch (err: any) {
