@@ -92,7 +92,7 @@ export const DoodleProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const clearAllDoodle = () => {
-    console.log('🗑️ Clearing all doodle state');
+    // console.log('🗑️ Clearing all doodle state');
     setOriginalImage(null);
     setDoodleHistory([]);
     setCurrentDoodleIndex(-1);

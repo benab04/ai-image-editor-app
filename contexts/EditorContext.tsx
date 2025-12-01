@@ -88,7 +88,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
 
   // Clear all editor state
   const clearAllState = () => {
-    console.log('Clearing all editor state');
+    // console.log('Clearing all editor state');
     setCanvasImage(null);
     setReferenceImage(null);
     setEditHistory([]);

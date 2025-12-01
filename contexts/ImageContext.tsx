@@ -15,7 +15,7 @@ export function ImageProvider({ children }: { children: ReactNode }) {
   const [originalImage, setOriginalImage] = useState<string | null>(null);
 
   const clearImages = () => {
-    console.log('🗑️ Clearing all images from ImageContext');
+    // console.log('🗑️ Clearing all images from ImageContext');
     setSharedImage(null);
     setOriginalImage(null);
   };

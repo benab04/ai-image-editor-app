@@ -62,10 +62,10 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
   const fetchSuggestions = useCallback(async (imageUri: string) => {
     if (!imageUri) return;
 
-    console.log('\n🚀 ============ SMART SUGGESTIONS API CALL START ============');
-    console.log('📡 API ENDPOINT: POST /api/v1/ai/suggestions');
-    console.log('📷 Image URI:', imageUri.substring(0, 100) + '...');
-    console.log('⏳ Fetching suggestions data...');
+    // console.log('\n🚀 ============ SMART SUGGESTIONS API CALL START ============');
+    // console.log('📡 API ENDPOINT: POST /api/v1/ai/suggestions');
+    // console.log('📷 Image URI:', imageUri.substring(0, 100) + '...');
+    // console.log('⏳ Fetching suggestions data...');
 
     setLoading(true);
     setError(null);
@@ -79,26 +79,26 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
       // API expects multipart/form-data 'image' field per docs
       form.append('image', { uri: imageUri, name: 'image.jpg', type: 'image/jpeg' } as any);
 
-      console.log('📤 Sending API request...');
+      // console.log('📤 Sending API request...');
       const resp = await axios.post(`${ADOBE_API_BASE}/api/v1/ai/suggestions`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: API_TIMEOUT,
       });
 
-      console.log('\n✅ ============ API RESPONSE RECEIVED ============');
-      console.log('🔢 Status Code:', resp.status);
-      console.log('📊 Suggestions Count:', resp.data?.suggestions?.length || 0);
-      console.log('\n📦 Full Response Data:');
-      console.log(JSON.stringify(resp.data, null, 2));
-      console.log('\n📋 Individual Suggestions:');
+      // console.log('\n✅ ============ API RESPONSE RECEIVED ============');
+      // console.log('🔢 Status Code:', resp.status);
+      // console.log('📊 Suggestions Count:', resp.data?.suggestions?.length || 0);
+      // console.log('\n📦 Full Response Data:');
+      // console.log(JSON.stringify(resp.data, null, 2));
+      // console.log('\n📋 Individual Suggestions:');
       resp.data?.suggestions?.forEach((s: any, idx: number) => {
-        console.log(`\n   Suggestion #${idx + 1}:`);
-        console.log('   - ID:', s.id);
-        console.log('   - Title:', s.suggestion || s.title);
-        console.log('   - Category:', s.category);
-        console.log('   - Type:', s.type);
-        console.log('   - Rank:', s.rank);
-        console.log('   - Reason:', s.reason);
+        // console.log(`\n   Suggestion #${idx + 1}:`);
+        // console.log('   - ID:', s.id);
+        // console.log('   - Title:', s.suggestion || s.title);
+        // console.log('   - Category:', s.category);
+        // console.log('   - Type:', s.type);
+        // console.log('   - Rank:', s.rank);
+        // console.log('   - Reason:', s.reason);
       });
 
       if (resp.data && resp.data.suggestions && Array.isArray(resp.data.suggestions)) {
@@ -113,18 +113,18 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
         setItems(parsed);
         setAttempts(0);
         setLastFetchedUri(imageUri);
-        console.log('\n✅ Successfully Parsed', parsed.length, 'suggestions');
-        console.log('📋 Suggestion Titles:');
-        parsed.forEach((s, idx) => console.log(`   ${idx + 1}. ${s.title}`));
-        console.log('🎉 ============ SMART SUGGESTIONS READY ============\n');
+        // console.log('\n✅ Successfully Parsed', parsed.length, 'suggestions');
+        // console.log('📋 Suggestion Titles:');
+        // parsed.forEach((s, idx) => console.log(`   ${idx + 1}. ${s.title}`));
+        // // console.log('🎉 ============ SMART SUGGESTIONS READY ============\n');
         onReadyChange && onReadyChange(true);
       } else {
         throw new Error('Invalid suggestions response');
       }
     } catch (err: any) {
-      console.log('\n❌ ============ API CALL FAILED ============');
+      // console.log('\n❌ ============ API CALL FAILED ============');
       console.error('Error:', err?.message || err);
-      console.log('============================================\n');
+      // console.log('============================================\n');
       setError(err?.message || 'Failed to fetch suggestions');
       setAttempts(a => a + 1);
       onReadyChange && onReadyChange(false);
@@ -136,13 +136,13 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
   // Auto fetch when image changes and different from lastFetchedUri
   // Fetch happens automatically when image loads, not when modal opens
   useEffect(() => {
-    console.log('🔍 SmartSuggestions useEffect triggered:', {
-      hasImage: !!canvasImageUri,
-      imageUri: canvasImageUri?.substring(0, 50),
-      lastFetched: lastFetchedUri?.substring(0, 50),
-      isSameImage: canvasImageUri === lastFetchedUri,
-      attempts
-    });
+    // console.log('🔍 SmartSuggestions useEffect triggered:', {
+    //   hasImage: !!canvasImageUri,
+    //   imageUri: canvasImageUri?.substring(0, 50),
+    //   lastFetched: lastFetchedUri?.substring(0, 50),
+    //   isSameImage: canvasImageUri === lastFetchedUri,
+    //   attempts
+    // });
 
     if (!canvasImageUri) {
       console.log('⚠️ No canvas image URI, skipping suggestions fetch');
@@ -153,14 +153,14 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
       console.log('ℹ️ Same image as last fetched');
       // If previous attempt failed and attempts === 1, try one retry
       if (error && attempts === 1) {
-        console.log('🔄 Retrying failed fetch...');
+        // console.log('🔄 Retrying failed fetch...');
         fetchSuggestions(canvasImageUri);
       }
       return;
     }
 
     // Reset attempts and fetch automatically when new image is loaded
-    console.log('✨ New image detected, initiating fetch...');
+    // console.log('✨ New image detected, initiating fetch...');
     setAttempts(0);
     fetchSuggestions(canvasImageUri);
   }, [canvasImageUri, lastFetchedUri, fetchSuggestions, error, attempts]);
@@ -181,14 +181,14 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
       form.append('suggestion_text', item.title);
       form.append('category', item.type || 'flux');
 
-      console.log('📡 Applying suggestion:', item.title);
-      console.log('   Type (sent as category):', item.type);
+      // console.log('📡 Applying suggestion:', item.title);
+      // console.log('   Type (sent as category):', item.type);
       const resp = await axios.post(`${ADOBE_API_BASE}/api/v1/ai/process`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: API_TIMEOUT,
       });
 
-      console.log('✅ Process API Response:', resp.data);
+      // console.log('✅ Process API Response:', resp.data);
 
       if (resp.data && resp.data.image_base64) {
         const imageBase64 = resp.data.image_base64;

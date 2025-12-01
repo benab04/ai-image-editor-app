@@ -94,6 +94,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const [previousImage, setPreviousImage] = useState<string | null>(null);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
+  const [firstOriginalImage, setFirstOriginalImage] = useState<string | null>(null); // Track very first image for drag-drop slider
   const [hasRedoAvailable, setHasRedoAvailable] = useState(false);
   const [referenceImageForStyle, setReferenceImageForStyle] = useState<string | null>(null);
   const [isReferenceFromPlusButton, setIsReferenceFromPlusButton] = useState(false);
@@ -207,6 +208,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [posterTextQuestion, setPosterTextQuestion] = useState<any>(null);
   const [posterSessionId, setPosterSessionId] = useState<string | null>(null);
   const [isTextOverlayStage, setIsTextOverlayStage] = useState(false);
+  const [dndComposing, setDndComposing] = useState(false);
 
   // Blur states (similar to manual mode)
   const [blurPaths, setBlurPaths] = useState<BlurPathData[]>([]);
@@ -532,7 +534,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handleDragDropComplete = (newImageUri: string) => {
     console.log('✅ Drag-drop compose completed');
 
-    setPreviousImage(currentImage);
+    // Save the FIRST original image (before any drag-drop operations) for slider comparison
+    if (!firstOriginalImage && currentImage) {
+      setFirstOriginalImage(currentImage);
+      console.log('💾 Saved first original image for slider comparison');
+    }
+
+    setPreviousImage(currentImage); // Compare with previous iteration, not first original
     setCurrentImage(newImageUri);
     setHasRedoAvailable(false);
 
@@ -2220,6 +2228,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 onComposeComplete={(newImageUri: any) => {
                   handleDragDropComplete(newImageUri);
                 }}
+                onComposingChange={setDndComposing}
                 enabled={isDragDropEnabled && !loading}
               >
                 <ViewShot
@@ -2296,20 +2305,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <View style={[styles.canvas, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
               {/* <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text> */}
             </View>
-          </View>
-        )}
-
-        {/* Loading overlay */}
-        {loading && (
-          <View style={{
-            ...StyleSheet.absoluteFillObject,
-            backgroundColor: 'rgba(0,0,0,0.50)',
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 1000,
-          }}>
-            <ActivityIndicator size="large" color="#31a8ff" />
-            <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 16, fontWeight: '500' }}>Processing...</Text>
           </View>
         )}
 
@@ -3139,6 +3134,56 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             paths={currentDrawingPaths}
           />
         </ViewShot>
+      )}
+
+      {/* Loading overlay - COVERS ENTIRE SCREEN */}
+      {loading && (
+        <View style={{
+          ...StyleSheet.absoluteFillObject,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 10000,
+        }}
+          pointerEvents="auto"
+        >
+          <ActivityIndicator size="large" color="#31a8ff" />
+          <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 16, fontWeight: '500' }}>Processing...</Text>
+        </View>
+      )}
+
+      {/* Poster Loading overlay - COVERS ENTIRE SCREEN */}
+      {posterLoading && (
+        <View style={{
+          ...StyleSheet.absoluteFillObject,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 10000,
+        }}
+          pointerEvents="auto"
+        >
+          <ActivityIndicator size="large" color="#31a8ff" />
+          <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 18, fontWeight: '600' }}>Processing...</Text>
+          <Text style={{ color: '#999999', marginTop: 8, fontSize: 14 }}>Generating your poster</Text>
+        </View>
+      )}
+
+      {/* Drag & Drop Composing overlay - COVERS ENTIRE SCREEN */}
+      {dndComposing && (
+        <View style={{
+          ...StyleSheet.absoluteFillObject,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 10000,
+        }}
+          pointerEvents="auto"
+        >
+          <ActivityIndicator size="large" color="#31a8ff" />
+          <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 18, fontWeight: '600' }}>Processing...</Text>
+          <Text style={{ color: '#999999', marginTop: 8, fontSize: 14 }}>Composing your image</Text>
+        </View>
       )}
     </SafeAreaView>
   );

@@ -1,12 +1,12 @@
 import axios from 'axios';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Image,
   PanResponder,
   StyleSheet,
   Text,
+  Vibration,
   View
 } from 'react-native';
 import { convertImageToBase64 } from '../../utils/imageUtils';
@@ -27,6 +27,7 @@ interface GestureCoordinatorProps {
   imageWidth: number;
   imageHeight: number;
   onComposeComplete: (newImageUri: string) => void;
+  onComposingChange?: (isComposing: boolean) => void;
   children: React.ReactNode;
   enabled: boolean;
 }
@@ -49,6 +50,7 @@ export default function GestureCoordinator({
   imageWidth,
   imageHeight,
   onComposeComplete,
+  onComposingChange,
   children,
   enabled,
 }: GestureCoordinatorProps) {
@@ -76,6 +78,7 @@ export default function GestureCoordinator({
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isSegmenting, setIsSegmenting] = useState(false);
 
   // Gesture tracking refs
   const initialTouchCount = useRef(0);
@@ -161,7 +164,12 @@ export default function GestureCoordinator({
 
   const segmentObject = async (tapX: number, tapY: number): Promise<string | null> => {
     try {
-      console.log("🎯 Segmentation starting")
+      console.log("🎯 Segmentation starting");
+      setIsSegmenting(true);
+
+      // Start continuous vibration during segmentation
+      Vibration.vibrate(1000000, false); // Continuous vibration (1000 seconds effectively infinite)
+
       console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
 
       const originalCoords = convertToOriginalCoordinates(tapX, tapY);
@@ -169,6 +177,8 @@ export default function GestureCoordinator({
 
       if (!originalCoords) {
         console.log('❌ Cannot calculate coordinates - ratios not ready yet');
+        setIsSegmenting(false);
+        Vibration.cancel(); // Stop vibration on error
         return null;
       }
 
@@ -194,14 +204,22 @@ export default function GestureCoordinator({
       const data = response.data;
       if (!data.image_base64) {
         // console.log('❌ No image returned');
+        setIsSegmenting(false);
+        Vibration.cancel(); // Stop vibration when no image returned
         return null;
       }
 
       // console.log('✅ Object segmented successfully');
+      setIsSegmenting(false);
+      Vibration.cancel(); // Stop vibration when segmentation completes
+
+      // Keep blue waves showing at touch position (don't stop or change color yet)
 
       return toDataUri(data.image_base64);
     } catch (error: any) {
       console.error('❌ Segmentation error:', error.message);
+      setIsSegmenting(false);
+      Vibration.cancel(); // Stop vibration on error
       return null;
     }
   };
@@ -224,15 +242,18 @@ export default function GestureCoordinator({
         // console.log('sourceOriginal', sourceOriginal);
         // console.log('targetOriginal', targetOriginal);
         // console.log('❌ Cannot calculate coordinates - ratios not ready yet');
-        onComposeComplete(imageUri);
+        onComposeComplete(currentImageUri.current);
         return;
       }
 
       console.log('🔄 Composing from screen (x, y):', sourceScreenX, sourceScreenY, 'to screen (x, y):', targetScreenX, targetScreenY);
       console.log('🔄 Composing from image (x, y):', sourceOriginal.x, sourceOriginal.y, 'to image (x, y):', targetOriginal.x, targetOriginal.y);
-      setComposing(true);
 
-      const image_base64 = await uriToBase64(imageUri);
+      setComposing(true);
+      onComposingChange?.(true);
+
+      // Use currentImageUri.current to get the latest image (including previous composition results)
+      const image_base64 = await uriToBase64(currentImageUri.current);
 
       const composePayload = {
         image_base64,
@@ -253,9 +274,10 @@ export default function GestureCoordinator({
       onComposeComplete(composedImageUri);
     } catch (error: any) {
       console.error('❌ Composition error:', error.message);
-      onComposeComplete(imageUri);
+      onComposeComplete(currentImageUri.current);
     } finally {
       setComposing(false);
+      onComposingChange?.(false);
     }
   };
 
@@ -283,6 +305,9 @@ export default function GestureCoordinator({
             clearTimeout(longPressTimer.current);
             longPressTimer.current = null;
           }
+
+          // Stop vibration if 2nd finger added
+          Vibration.cancel();
 
           // Clear any drag-drop state
           initialTouch.current = null;
@@ -318,6 +343,7 @@ export default function GestureCoordinator({
 
           // Start long-press timer (2.5 seconds)
           // console.log('⏱️ Starting 2.5s timer...');
+
           longPressTimer.current = setTimeout(async () => {
             // Check if still only 1 finger
             if (currentTouchCount.current !== 1) {
@@ -343,7 +369,7 @@ export default function GestureCoordinator({
 
               // Set initial position to the tap location (centered on the tap point)
               const baseX = savedTouchCoords.current.x - 75; // 75 is half of 150 (object width)
-              const baseY = savedTouchCoords.current.y - 75; // 75 is half of 150 (object height)
+              const baseY = savedTouchCoords.current.y - 100; // 100 is half of 200 (object height)
               baseDragPosition.current = { x: baseX, y: baseY };
               dragPosition.setValue({ x: baseX, y: baseY });
 
@@ -378,7 +404,8 @@ export default function GestureCoordinator({
               longPressTimer.current = null;
             }
 
-            // Clear drag-drop state
+            // Stop vibration when 2nd finger added during long press
+            Vibration.cancel();            // Clear drag-drop state
             initialTouch.current = null;
 
             // Initialize zoom
@@ -435,6 +462,8 @@ export default function GestureCoordinator({
         if (longPressTimer.current) {
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
+          // Stop vibration if released before long press completes
+          Vibration.cancel();
         }
 
         const touchCount = currentTouchCount.current;
@@ -450,17 +479,10 @@ export default function GestureCoordinator({
             console.log('📍 Drag-drop completed, composing...');
 
             const capturedSource = sourceCoordsRef.current;
-
-            // Reset drag state
-            isDraggingRef.current = false;
-            segmentedObjectRef.current = null;
-            sourceCoordsRef.current = null;
-            setIsDragging(false);
-            setSegmentedObject(null);
-            dragPosition.setValue({ x: 0, y: 0 });
-            initialTouch.current = null;
-
             const { locationX, locationY } = evt.nativeEvent;
+
+            // DON'T reset drag state yet - keep object visible during composition
+            // Object will be hidden when composition completes
 
             await composeObject(
               capturedSource.x,
@@ -468,6 +490,15 @@ export default function GestureCoordinator({
               locationX,
               locationY
             );
+
+            // NOW reset drag state after composition completes
+            isDraggingRef.current = false;
+            segmentedObjectRef.current = null;
+            sourceCoordsRef.current = null;
+            setIsDragging(false);
+            setSegmentedObject(null);
+            dragPosition.setValue({ x: 0, y: 0 });
+            initialTouch.current = null;
           } else {
             console.log('⚠️ Touch released before long-press completed');
             initialTouch.current = null;
@@ -487,7 +518,8 @@ export default function GestureCoordinator({
           longPressTimer.current = null;
         }
 
-        isDraggingRef.current = false;
+        // Stop vibration on gesture termination
+        Vibration.cancel(); isDraggingRef.current = false;
         segmentedObjectRef.current = null;
         sourceCoordsRef.current = null;
         setIsDragging(false);
@@ -561,15 +593,6 @@ export default function GestureCoordinator({
           <View style={styles.activeBox}>
             <Text style={styles.activeText}>Dragging - Release to place</Text>
           </View>
-        </View>
-      )}
-
-      {/* Composing/Processing Modal */}
-      {composing && (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator size="large" color="#31a8ff" />
-          <Text style={styles.loadingText}>Processing...</Text>
-          <Text style={styles.loadingSubtext}>Composing your image</Text>
         </View>
       )}
     </View>
