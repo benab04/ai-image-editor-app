@@ -44,6 +44,7 @@ import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
+import BlurPenImage, { BlurPathData } from './BlurPenImage';
 import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './ColorAdjustmentPanel';
 import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
@@ -175,8 +176,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCapturedCompositeImage
   } = useDoodle();
 
-  const canUndo = canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
-  const canRedo = hasRedoAvailable || canRedoDoodle;
+  const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
+  const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
 
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
   const [showSharpenUI, setShowSharpenUI] = useState(false);
@@ -217,6 +218,30 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showPosterMCQModal, setShowPosterMCQModal] = useState(false);
   const [posterLoading, setPosterLoading] = useState(false);
   const [showPosterResumeBox, setShowPosterResumeBox] = useState(false);
+
+  // Blur states (similar to manual mode)
+  const [blurPaths, setBlurPaths] = useState<BlurPathData[]>([]);
+  const [blurHistory, setBlurHistory] = useState<BlurPathData[][]>([[]]); // Start with empty array
+  const [blurHistoryIndex, setBlurHistoryIndex] = useState(0); // Start at index 0
+  const [blurSize, setBlurSize] = useState(15);
+  const [isBlurEnabled, setIsBlurEnabled] = useState(false);
+
+  // Use refs to track blur history for undo/redo checks (avoid stale closures)
+  const blurHistoryRef = useRef<BlurPathData[][]>([[]]);
+  const blurHistoryIndexRef = useRef<number>(0);
+
+  // Update refs when state changes
+  useEffect(() => {
+    blurHistoryRef.current = blurHistory;
+    blurHistoryIndexRef.current = blurHistoryIndex;
+    console.log('🔄 Blur refs updated - index:', blurHistoryIndex, 'history length:', blurHistory.length);
+  }, [blurHistory, blurHistoryIndex]);
+
+  // Initialize refs on mount
+  useEffect(() => {
+    blurHistoryRef.current = blurHistory;
+    blurHistoryIndexRef.current = blurHistoryIndex;
+  }, []);
 
   const handleLassoCapture = (
     base64Image: string,
@@ -325,6 +350,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setShowSharpenUI(true);
       setSharpenAmount(1.0);
       setPreviewSharpenAmount(1.0);
+    } else if (adjustmentType === 'blur') {
+      // Activate blur pen mode (similar to manual mode)
+      console.log('🌫️ Activating blur pen mode');
+      setIsBlurEnabled(true);
+      setSelectedTool(null); // Clear other tools when blur is active
+      setIsTextToolActive(false); // Disable text when blur is active
     } else {
       setShowAdjustmentModal(true);
     }
@@ -397,6 +428,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setPreviewSharpenAmount(null);
     setSharpenAmount(1.0);
     setOriginalImageBeforeAdjustment(null);
+    setSelectedTool(null); // Auto-deselect tool
   };
 
   const handleAspectRatioChange = async (label: string, size: string) => {
@@ -471,6 +503,67 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setShowAspectRatioModal(true);
   };
 
+  // Blur paths change handler
+  const handleBlurPathsChange = (newPaths: BlurPathData[]) => {
+    console.log('🟦 Blur paths changed:', newPaths.length);
+    setBlurPaths(newPaths);
+
+    // Add to blur history for undo/redo using functional updates to avoid stale closures
+    setBlurHistoryIndex(prevIndex => {
+      setBlurHistory(prevHistory => {
+        const newHistory = prevHistory.slice(0, prevIndex + 1);
+        newHistory.push(newPaths);
+        const newIndex = newHistory.length - 1;
+        console.log('📝 Blur history updated, new index:', newIndex, 'history length:', newHistory.length);
+        // Update refs immediately
+        blurHistoryRef.current = newHistory;
+        blurHistoryIndexRef.current = newIndex;
+        return newHistory;
+      });
+      return prevIndex + 1;
+    });
+  };
+
+  // Blur undo
+  const undoBlur = () => {
+    const currentIndex = blurHistoryIndexRef.current;
+    const currentHistory = blurHistoryRef.current;
+
+    if (currentIndex > 0) {
+      const newIndex = currentIndex - 1;
+      const previousPaths = currentHistory[newIndex];
+
+      if (previousPaths) {
+        setBlurPaths(previousPaths);
+        setBlurHistoryIndex(newIndex);
+        blurHistoryIndexRef.current = newIndex;
+        console.log('🔙 Undoing blur, index:', newIndex, 'paths:', previousPaths.length);
+      }
+    }
+  };
+
+  // Blur redo
+  const redoBlur = () => {
+    const currentIndex = blurHistoryIndexRef.current;
+    const currentHistory = blurHistoryRef.current;
+
+    if (currentIndex < currentHistory.length - 1) {
+      const newIndex = currentIndex + 1;
+      const nextPaths = currentHistory[newIndex];
+
+      if (nextPaths) {
+        setBlurPaths(nextPaths);
+        setBlurHistoryIndex(newIndex);
+        blurHistoryIndexRef.current = newIndex;
+        console.log('🔜 Redoing blur, index:', newIndex, 'paths:', nextPaths.length);
+      }
+    }
+  };
+
+  // Use state for canUndoBlur/canRedoBlur to trigger re-renders
+  const canUndoBlur = blurHistoryIndex > 0;
+  const canRedoBlur = blurHistoryIndex < blurHistory.length - 1;
+
   const handleAdjustmentModalClose = () => {
     if (currentImage && originalImageBeforeAdjustment && currentImage !== originalImageBeforeAdjustment) {
       setPreviousImage(originalImageBeforeAdjustment);
@@ -525,7 +618,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   }, []);
 
   const handleUndo = () => {
-    console.log('🔙 AI Mode Undo pressed - canUndoDoodle:', canUndoDoodle, 'previousImage:', !!previousImage);
+    // Compute canUndoBlur dynamically using refs
+    const canUndoBlurNow = blurHistoryIndexRef.current > 0;
+    console.log('🔙 AI Mode Undo pressed - canUndoDoodle:', canUndoDoodle, 'previousImage:', !!previousImage, 'canUndoBlur:', canUndoBlurNow, 'blurPaths:', blurPaths.length, 'blurHistoryIndex:', blurHistoryIndexRef.current);
+
+    // Prioritize blur undo if there are blur paths (regardless of whether blur is currently enabled)
+    if (blurPaths.length > 0 && canUndoBlurNow) {
+      console.log('🔙 Undoing blur stroke');
+      undoBlur();
+      return;
+    }
 
     // Prioritize doodle undo if there are drawing strokes, regardless of current tool
     // This allows undoing drawings even when in AI mode
@@ -550,7 +652,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleRedo = () => {
-    console.log('🔜 AI Mode Redo pressed - canRedoDoodle:', canRedoDoodle);
+    // Compute canRedoBlur dynamically using refs
+    const canRedoBlurNow = blurHistoryIndexRef.current < blurHistoryRef.current.length - 1;
+    console.log('🔜 AI Mode Redo pressed - canRedoDoodle:', canRedoDoodle, 'canRedoBlur:', canRedoBlurNow, 'blurPaths:', blurPaths.length, 'blurHistoryIndex:', blurHistoryIndexRef.current);
+
+    // Prioritize blur redo if there are blur paths (regardless of whether blur is currently enabled)
+    if (blurPaths.length > 0 && canRedoBlurNow) {
+      console.log('🔜 Redoing blur stroke');
+      redoBlur();
+      return;
+    }
 
     // Prioritize doodle redo if there are drawing strokes, regardless of current tool
     // This allows redoing drawings even when in AI mode
@@ -1487,15 +1598,29 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const switchToManualMode = async () => {
     console.log('🔄 Switching to Manual mode');
 
-    if (currentDrawingPaths.length > 0) {
-      console.log('📸 Capturing canvas with doodles before switching');
-      const compositeUri = await captureDoodleImage();
-      if (compositeUri) {
-        console.log('✅ Saved composite to DoodleContext:', compositeUri.substring(0, 50));
-        setCapturedCompositeImage(compositeUri);
-        setCanvasImage(compositeUri);
-        addToHistory(compositeUri);
-        setSharedImage(compositeUri);
+    // If there are drawings, text, or blur paths, capture the composite
+    if ((currentDrawingPaths.length > 0 || textElements.length > 0 || blurPaths.length > 0) && canvasRef.current) {
+      try {
+        console.log('📸 Capturing canvas with doodles/text/blur before switching');
+
+        // Wait a bit for render to complete
+        await new Promise(resolve => setTimeout(resolve, 100));
+
+        const compositeUri = await canvasRef.current.capture();
+        if (compositeUri) {
+          console.log('✅ Saved composite to DoodleContext:', compositeUri.substring(0, 50));
+          setCapturedCompositeImage(compositeUri);
+          setCanvasImage(compositeUri);
+          addToHistory(compositeUri);
+          setSharedImage(compositeUri);
+        }
+      } catch (error) {
+        console.error('❌ Error capturing canvas:', error);
+        // Fallback to current image
+        if (currentImage) {
+          setCapturedCompositeImage(currentImage);
+          setSharedImage(currentImage);
+        }
       }
     } else if (currentImage) {
       console.log('💾 Saving current image to DoodleContext');
@@ -1763,12 +1888,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
 
   // Drag-drop is ALWAYS enabled when an image exists
-  // Drag-drop should be DISABLED when drawing/sketching
+  // Drag-drop should be DISABLED when drawing/sketching/blurring
   const isDragDropEnabled = !!shownImage &&
     selectedTool !== 'sketch_to_image' &&
     selectedTool !== 'draw' &&
     selectedTool !== 'erase' &&
-    selectedTool !== 'add-text';
+    selectedTool !== 'add-text' &&
+    !isBlurEnabled;
 
 
   return (
@@ -1925,8 +2051,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             </View>
           ) : (
             // Normal mode - SPLIT into two paths based on tool active
-            isDrawingEnabled || isTextToolActive ? (
-              // PATH 1: Drawing/Text mode - NO GestureCoordinator
+            // Always use PATH 1 when blur paths exist to prevent rerendering
+            isDrawingEnabled || isTextToolActive || (isBlurEnabled || blurPaths.length > 0) ? (
+              // PATH 1: Drawing/Text/Blur mode - NO GestureCoordinator
               <View style={{ position: 'relative' }}>
                 {/* Text Tool Hint */}
                 {isTextToolActive && shownImage && !isTextEditorOpen && (
@@ -2013,6 +2140,25 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       onTextEditorStateChange={setIsTextEditorOpen}
                     />
                   )}
+
+                  {/* BlurPenImage - always render to persist blur strokes */}
+                  {shownImage && (
+                    <View
+                      style={{ position: 'absolute', left: 0, top: 0 }}
+                      pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                    >
+                      <BlurPenImage
+                        imageUri={shownImage}
+                        width={canvasDimensions.width}
+                        height={canvasDimensions.height}
+                        penSize={blurSize}
+                        blurAmount={6}
+                        isActive={isBlurEnabled}
+                        existingPaths={blurPaths}
+                        onPathsChange={handleBlurPathsChange}
+                      />
+                    </View>
+                  )}
                 </ViewShot>
               </View>
             ) : (
@@ -2080,6 +2226,26 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                         resizeMode="contain"
                       />
                     ) : null
+                  )}
+
+                  {/* BlurPenImage - always render to persist blur strokes */}
+                  {shownImage && (
+                    <View
+                      key="blur-layer-2"
+                      style={{ position: 'absolute', left: 0, top: 0 }}
+                      pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                    >
+                      <BlurPenImage
+                        imageUri={shownImage}
+                        width={canvasDimensions.width}
+                        height={canvasDimensions.height}
+                        penSize={blurSize}
+                        blurAmount={6}
+                        isActive={isBlurEnabled}
+                        existingPaths={blurPaths}
+                        onPathsChange={handleBlurPathsChange}
+                      />
+                    </View>
                   )}
                 </ViewShot>
               </GestureCoordinator>
@@ -2187,7 +2353,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       )}
 
       {/* Bottom Bar */}
-      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !showSharpenUI && (
+      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !showSharpenUI && !isBlurEnabled && (
         <View
           style={styles.bottomBar}
           onLayout={(event) => {
@@ -2541,6 +2707,40 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         loading={adjustmentLoading}
       />
 
+      {/* Blur Modal */}
+      {isBlurEnabled && (
+        <View style={styles.blurModalContent}>
+          <View style={styles.blurModalHeader}>
+            <Text style={styles.blurModalTitle}>Blur Tool</Text>
+            <TouchableOpacity onPress={() => setIsBlurEnabled(false)}>
+              <MaterialIcons name="close" size={24} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.sliderContainer}>
+            <View style={styles.sliderHeader}>
+              <Text style={styles.sliderLabel}>Size</Text>
+              <Text style={styles.sliderValue}>{blurSize}px</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={10}
+              maximumValue={50}
+              step={1}
+              value={blurSize}
+              onValueChange={(val) => setBlurSize(Math.round(val))}
+              minimumTrackTintColor="#31a8ff"
+              maximumTrackTintColor="#404040"
+              thumbTintColor="#31a8ff"
+            />
+          </View>
+
+          <View style={styles.blurModalFooter}>
+            <Text style={styles.blurModalHint}>Draw on the image to blur</Text>
+          </View>
+        </View>
+      )}
+
       {showAISidebar && (
         <>
           <TouchableWithoutFeedback onPress={() => setShowAISidebar(false)}>
@@ -2549,7 +2749,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
           <AIToolsSidebar
             visible={showAISidebar}
-            onClose={() => setShowAISidebar(false)}
+            onClose={() => { setShowAISidebar(false); setSelectedTool(null); }}
             onToolSelect={handleToolSelect}
             selectedTool={selectedTool}
             onColorSelect={handleColorSelect}
@@ -2627,7 +2827,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       <ReplicationModal
         visible={showReplicationModal}
-        onClose={() => setShowReplicationModal(false)}
+        onClose={() => { setShowReplicationModal(false); setSelectedTool(null); }}
         targetImage={currentImage}
         onReferenceImageSelected={(imageUri) => {
           setReferenceImageForStyle(imageUri);
@@ -2653,30 +2853,30 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       {showSuggestions && (
         <SmartSuggestions
           visible={showSuggestions}
-          onClose={() => setShowSuggestions(false)}
+          onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
         />
       )}
 
       <AspectRatioModal
         visible={showAspectRatioModal}
-        onClose={() => setShowAspectRatioModal(false)}
+        onClose={() => { setShowAspectRatioModal(false); setSelectedTool(null); }}
         onAspectRatioSelect={handleAspectRatioSelect}
       />
 
       <IdeationModal
         visible={showIdeationModal}
-        onClose={() => setShowIdeationModal(false)}
+        onClose={() => { setShowIdeationModal(false); setSelectedTool(null); }}
       />
 
       <ControlAIModal
         visible={showControlAIModal}
-        onClose={() => setShowControlAIModal(false)}
+        onClose={() => { setShowControlAIModal(false); setSelectedTool(null); }}
         targetImage={currentImage}
       />
 
       <AIStudioModal
         visible={showAIStudioModal}
-        onClose={() => setShowAIStudioModal(false)}
+        onClose={() => { setShowAIStudioModal(false); setSelectedTool(null); }}
         currentImage={currentImage}
       />
 
@@ -2684,7 +2884,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       {currentImage && (
         <FiltersModal
           visible={showFiltersModal}
-          onClose={() => setShowFiltersModal(false)}
+          onClose={() => { setShowFiltersModal(false); setSelectedTool(null); }}
           imageUri={currentImage}
           onFilterSelect={(filterId) => {
             console.log('🎨 Filter selected:', filterId);
@@ -2696,7 +2896,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       {/* Image Refine Modal */}
       <ImageRefineModal
         visible={showRefineModal}
-        onClose={() => setShowRefineModal(false)}
+        onClose={() => { setShowRefineModal(false); setSelectedTool(null); }}
         onImageRefined={(refinedImageUri) => {
           console.log('✅ Image refined, updating canvas');
           setCurrentImage(refinedImageUri);
@@ -3747,6 +3947,62 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#31a8ff',
+  },
+  blurModalContent: {
+    backgroundColor: '#1a1a1a',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 100,
+  },
+  blurModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  blurModalTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  sliderContainer: {
+    marginVertical: 8,
+  },
+  sliderHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sliderLabel: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  sliderValue: {
+    color: '#31a8ff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  slider: {
+    width: '100%',
+    height: 40,
+  },
+  blurModalFooter: {
+    marginTop: 8,
+    alignItems: 'center',
+  },
+  blurModalHint: {
+    color: '#888',
+    fontSize: 14,
+    textAlign: 'center',
   },
   sharpenOverlay: {
     flex: 1,

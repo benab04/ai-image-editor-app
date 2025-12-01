@@ -21,10 +21,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
+import BlurPenImage, { BlurPathData } from '../components/Canvas/BlurPenImage';
 import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from '../components/Canvas/ColorAdjustmentPanel';
 import FilteredImage from '../components/Canvas/FilteredImage';
 import CropModal from '../components/Canvas/Manual Editor Tools/CropModal';
-import ManualBlurCanvas from '../components/Canvas/Manual Editor Tools/ManualBlurCanvas';
 import ManualDoodleCanvas from '../components/Canvas/Manual Editor Tools/ManualDoodleCanvas';
 import ManualTextOverlay, { TextElement } from '../components/Canvas/Manual Editor Tools/ManualTextOverlay';
 import ModeToggleSlider from '../components/Canvas/ModeToggleSlider';
@@ -97,7 +97,13 @@ export default function ManualEditorScreen() {
   // Separate size states for each tool
   const [brushSize, setBrushSize] = useState(5);
   const [eraserSize, setEraserSize] = useState(5);
-  const [blurSize, setBlurSize] = useState(5);
+  const [blurSize, setBlurSize] = useState(15);
+
+  // Blur paths management (similar to doodling)
+  const [blurPaths, setBlurPaths] = useState<BlurPathData[]>([]);
+  const [blurHistory, setBlurHistory] = useState<BlurPathData[][]>([[]]); // Start with empty array
+  const [blurHistoryIndex, setBlurHistoryIndex] = useState(0); // Start at index 0
+
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
@@ -158,6 +164,16 @@ export default function ManualEditorScreen() {
 
   // Track if we're currently undoing to prevent auto-capture
   const isUndoingRef = useRef(false);
+
+  // Debug: Monitor blur paths changes
+  useEffect(() => {
+    console.log('🔵 blurPaths state changed:', blurPaths.length, 'paths');
+  }, [blurPaths]);
+
+  // Debug: Monitor blur history changes
+  useEffect(() => {
+    console.log('📚 blurHistory changed - Length:', blurHistory.length, 'Index:', blurHistoryIndex);
+  }, [blurHistory, blurHistoryIndex]);
 
   // Load image from DoodleContext or params when entering manual mode
   useEffect(() => {
@@ -332,13 +348,61 @@ export default function ManualEditorScreen() {
     }
   };
 
+  // Blur paths change handler
+  const handleBlurPathsChange = (newPaths: BlurPathData[]) => {
+    console.log('🟦 Blur paths changed:', newPaths.length, 'Current index:', blurHistoryIndex);
+
+    setBlurPaths(newPaths);
+
+    // Add to blur history for undo/redo
+    const newHistory = blurHistory.slice(0, blurHistoryIndex + 1);
+    newHistory.push(newPaths);
+    console.log('📚 New blur history length:', newHistory.length, 'New index:', newHistory.length - 1);
+    setBlurHistory(newHistory);
+    setBlurHistoryIndex(newHistory.length - 1);
+  };
+
+  // Blur undo
+  const undoBlur = () => {
+    if (blurHistoryIndex > 0) {
+      const newIndex = blurHistoryIndex - 1;
+      const pathsAtIndex = blurHistory[newIndex];
+      console.log('🔙 Undoing blur from index', blurHistoryIndex, 'to', newIndex, '- Paths:', pathsAtIndex.length);
+      setBlurHistoryIndex(newIndex);
+      setBlurPaths(pathsAtIndex);
+      return true;
+    }
+    console.warn('⚠️ Cannot undo blur - already at start');
+    return false;
+  };
+
+  // Blur redo
+  const redoBlur = () => {
+    if (blurHistoryIndex < blurHistory.length - 1) {
+      const newIndex = blurHistoryIndex + 1;
+      const pathsAtIndex = blurHistory[newIndex];
+      console.log('🔜 Redoing blur from index', blurHistoryIndex, 'to', newIndex, '- Paths:', pathsAtIndex.length);
+      setBlurHistoryIndex(newIndex);
+      setBlurPaths(pathsAtIndex);
+      return true;
+    }
+    console.warn('⚠️ Cannot redo blur - already at end');
+    return false;
+  };
+
+  const canUndoBlur = blurHistoryIndex > 0;
+  const canRedoBlur = blurHistoryIndex < blurHistory.length - 1;
+
   // Unified undo handler - works across drawing and image edits
   const handleUndo = async () => {
-    console.log('🔙 Undo triggered - canUndo:', canUndo, 'canUndoDoodle:', canUndoDoodle);
+    console.log('🔙 Undo triggered - canUndo:', canUndo, 'canUndoDoodle:', canUndoDoodle, 'canUndoBlur:', canUndoBlur);
     isUndoingRef.current = true;
 
-    // Prioritize doodle undo if there are drawing strokes, regardless of current tool
-    if (canUndoDoodle) {
+    // Prioritize blur undo if we have blur history
+    if (canUndoBlur) {
+      console.log('🔙 Undoing blur stroke');
+      undoBlur();
+    } else if (canUndoDoodle) {
       console.log('🔙 Undoing drawing stroke (works across modes)');
       undoDoodle();
       // The canvas will automatically re-render with the previous paths
@@ -358,10 +422,13 @@ export default function ManualEditorScreen() {
 
   // Unified redo handler - works across drawing and image edits
   const handleRedo = async () => {
-    console.log('🔜 Redo triggered - canRedo:', canRedo, 'canRedoDoodle:', canRedoDoodle);
+    console.log('🔜 Redo triggered - canRedo:', canRedo, 'canRedoDoodle:', canRedoDoodle, 'canRedoBlur:', canRedoBlur);
 
-    // Prioritize doodle redo if there are drawing strokes, regardless of current tool
-    if (canRedoDoodle) {
+    // Prioritize blur redo if available
+    if (canRedoBlur) {
+      console.log('🔜 Redoing blur stroke');
+      redoBlur();
+    } else if (canRedoDoodle) {
       console.log('🔜 Redoing drawing stroke (works across modes)');
       redoDoodle();
       // The canvas will automatically re-render with the next paths
@@ -504,8 +571,8 @@ export default function ManualEditorScreen() {
 
     const currentPaths = getCurrentPaths();
 
-    // If there are drawings or text, capture the composite
-    if ((currentPaths.length > 0 || textElements.length > 0) && canvasRef.current) {
+    // If there are drawings, text, or blur paths, capture the composite
+    if ((currentPaths.length > 0 || textElements.length > 0 || blurPaths.length > 0) && canvasRef.current) {
       try {
         console.log('📸 Capturing canvas with drawings/text before switching');
 
@@ -726,24 +793,24 @@ export default function ManualEditorScreen() {
             <TouchableOpacity
               style={styles.iconButton}
               onPress={handleUndo}
-              disabled={!canUndo && !canUndoDoodle}
+              disabled={!canUndo && !canUndoDoodle && !canUndoBlur}
             >
               <MaterialIcons
                 name="undo"
                 size={18}
-                color={(canUndo || canUndoDoodle) ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
+                color={(canUndo || canUndoDoodle || canUndoBlur) ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
               />
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.iconButton}
               onPress={handleRedo}
-              disabled={!canRedo && !canRedoDoodle}
+              disabled={!canRedo && !canRedoDoodle && !canRedoBlur}
             >
               <MaterialIcons
                 name="redo"
                 size={18}
-                color={(canRedo || canRedoDoodle) ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
+                color={(canRedo || canRedoDoodle || canRedoBlur) ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
               />
             </TouchableOpacity>
 
@@ -841,13 +908,19 @@ export default function ManualEditorScreen() {
 
                 {/* Blur layer - always render to persist blur strokes */}
                 {hasImage && (
-                  <View style={{ position: 'absolute', left: 0, top: 0, pointerEvents: isBlurEnabled ? 'auto' : 'none' }}>
-                    <ManualBlurCanvas
+                  <View
+                    style={{ position: 'absolute', left: 0, top: 0 }}
+                    pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                  >
+                    <BlurPenImage
+                      imageUri={imageUri}
                       width={canvasDimensions.width}
                       height={canvasDimensions.height}
-                      baseImageUri={imageUri}
-                      isBlurEnabled={isBlurEnabled}
-                      blurSize={blurSize}
+                      penSize={blurSize}
+                      blurAmount={6}
+                      isActive={isBlurEnabled}
+                      existingPaths={blurPaths}
+                      onPathsChange={handleBlurPathsChange}
                     />
                   </View>
                 )}
@@ -1000,8 +1073,8 @@ export default function ManualEditorScreen() {
                 </View>
                 <Slider
                   style={styles.slider}
-                  minimumValue={2}
-                  maximumValue={10}
+                  minimumValue={selectedTool === 'blur' ? 10 : 2}
+                  maximumValue={selectedTool === 'blur' ? 25 : 10}
                   step={1}
                   value={getCurrentToolSize()}
                   onValueChange={getCurrentToolSizeSetter()}
