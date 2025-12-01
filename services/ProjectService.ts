@@ -133,23 +133,35 @@ export class ProjectService {
    */
   static async loadImageData(uri: string): Promise<string> {
     try {
+      console.log('📖 Loading image data from URI:', uri.substring(0, 80));
+
       // If already a data URI, return as is
       if (uri.startsWith('data:')) {
+        console.log('✅ URI is already a data URI');
         return uri;
       }
 
       // If it's a file path, read and convert to data URI
       if (uri.startsWith('file://') || uri.startsWith(cacheDirectory!)) {
-        const base64Data = await readAsStringAsync(uri, {
+        // Strip file:// prefix if present for readAsStringAsync
+        let filePath = uri;
+        if (filePath.startsWith('file://')) {
+          filePath = filePath.replace('file://', '');
+          console.log('📁 Stripped file:// prefix, reading from:', filePath.substring(0, 80));
+        }
+
+        const base64Data = await readAsStringAsync(filePath, {
           encoding: EncodingType.Base64,
         });
+        console.log('✅ Image data loaded, base64 length:', base64Data.length);
         return `data:image/png;base64,${base64Data}`;
       }
 
       // Otherwise return as is
+      console.log('⚠️ Unknown URI format, returning as-is');
       return uri;
     } catch (error) {
-      console.error('Error loading image data from URI:', error);
+      console.error('❌ Error loading image data from URI:', error);
       throw error;
     }
   }
@@ -652,11 +664,11 @@ export class ProjectService {
       if (!projectId) {
         const projects = await this.getProjects();
         let defaultProject: Project | null = projects.find(p => p.name === 'My Edits') || null;
-  
+
         if (!defaultProject) {
           defaultProject = await this.createProject('My Edits');
         }
-  
+
         if (!defaultProject) return null;
         projectId = defaultProject.id;
       }

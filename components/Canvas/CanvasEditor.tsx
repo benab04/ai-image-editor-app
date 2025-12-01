@@ -1074,9 +1074,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   // Load image from URL params when opening a saved project
   useEffect(() => {
     if (paramImageUri) {
-      // console.log('📁 Loading image from saved project:', paramImageUri.substring(0, 50));
-      // console.log('  🗂️ Project ID:', projectId);
-      // console.log('  🗂️ Item ID:', itemId);
+      console.log('📁 Loading image from saved project:', paramImageUri.substring(0, 50));
+      console.log('  🗂️ Project ID:', projectId);
+      console.log('  🗂️ Item ID:', itemId);
 
       // Load image data asynchronously if it's a file path
       (async () => {
@@ -1091,9 +1091,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             console.log('✅ Image loaded from file path');
           }
 
+          console.log('🖼️ Setting image data, length:', imageData.length);
           setOriginalImage(imageData);
-          setPreviousImage(currentImage);
           setCurrentImage(imageData);
+          setPreviousImage(null);
           setHasRedoAvailable(false);
           setReferenceImage(imageData);
           addToHistory(imageData);
@@ -2309,7 +2310,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
 
         {/* Layer controls */}
-        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && (
+        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && !showRefineModal && (
           <View style={styles.floatingLayerControls}>
             <TouchableOpacity
               style={styles.addLayerFloatingButton}
