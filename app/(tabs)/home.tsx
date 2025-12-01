@@ -104,7 +104,7 @@ export default function HomeScreen() {
     if (!result.canceled) {
       const uri = result.assets[0].uri;
       Image.getSize(uri, (width, height) => {
-        console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
+        // console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
         // Set mode to 'manual' for imported photos - they shouldn't have blank canvas background
         setCanvasData('Imported Photo', `${width} x ${height}`, 'manual');
         setCameraImage(uri);

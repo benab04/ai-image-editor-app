@@ -8,7 +8,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
  */
 export async function convertImageToBase64(uri: string): Promise<string> {
   try {
-    console.log('🔄 Converting image to base64, URI type:', uri.substring(0, 50));
+    // console.log('🔄 Converting image to base64, URI type:', uri.substring(0, 50));
 
     // If already a data URI, extract the base64 part
     if (uri.startsWith('data:')) {
@@ -57,12 +57,12 @@ export async function convertImageToBase64(uri: string): Promise<string> {
     }
 
     // For local file URIs (file://)
-    console.log('📁 Local file detected, reading...');
+    // console.log('📁 Local file detected, reading...');
     const base64String = await readAsStringAsync(uri, {
       encoding: 'base64'
     });
 
-    console.log('✅ Local image converted to base64');
+    // console.log('✅ Local image converted to base64');
     return base64String;
   } catch (error) {
     console.error('❌ Error converting image to base64:', error);

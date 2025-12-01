@@ -137,7 +137,7 @@ export default function GestureCoordinator({
   // Update current image URI ref when prop changes
   useEffect(() => {
     currentImageUri.current = imageUri;
-    console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
+    // console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
   }, [imageUri]);
 
   // Set original image dimensions from props
@@ -145,7 +145,7 @@ export default function GestureCoordinator({
     if (imageWidth && imageHeight) {
       setOriginalWidth(imageWidth);
       setOriginalHeight(imageHeight);
-      console.log('📐 Setting original image dimensions - Width:', imageWidth, 'Height:', imageHeight);
+      // console.log('📐 Setting original image dimensions - Width:', imageWidth, 'Height:', imageHeight);
     }
   }, [imageWidth, imageHeight]);
 
@@ -163,17 +163,17 @@ export default function GestureCoordinator({
       setWidthRatio(calcWidthRatio);
       setHeightRatio(calcHeightRatio);
 
-      console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
-      console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
+      // console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
+      // console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
     }
   }, [originalWidth, originalHeight, renderedWidth, renderedHeight]);
 
   // Log ratios when component mounts or when ratios change
   useEffect(() => {
     if (widthRatio !== null && heightRatio !== null) {
-      console.log('🎯 GestureCoordinator - Ratios Ready!');
-      console.log('   Width Ratio:', widthRatio.toFixed(4));
-      console.log('   Height Ratio:', heightRatio.toFixed(4));
+      // console.log('🎯 GestureCoordinator - Ratios Ready!');
+      // console.log('   Width Ratio:', widthRatio.toFixed(4));
+      // console.log('   Height Ratio:', heightRatio.toFixed(4));
     }
   }, [widthRatio, heightRatio]);
 
@@ -620,7 +620,7 @@ export default function GestureCoordinator({
         const { width, height } = e.nativeEvent.layout;
         setRenderedWidth(width);
         setRenderedHeight(height);
-        console.log('📐 Rendered dimensions set:', width, 'x', height);
+        // console.log('📐 Rendered dimensions set:', width, 'x', height);
       }}
     >
       <Animated.View

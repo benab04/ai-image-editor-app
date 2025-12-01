@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = 'https://nikhita-interiit--poster-generator-api-fastapi-app.modal.run';
+const API_BASE = 'http://13.203.222.194';
 
 export interface MCQOption {
     key: string;
@@ -82,12 +82,14 @@ export class PosterService {
             console.log('📤 Sending request to /generate endpoint...');
 
             const response = await axios.post(`${API_BASE}/generate`, formData, {
+            // const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
                 timeout: 300000, // 5 minutes
             });
-
+            console.log(response.data);
+            
             console.log('✅ Received MCQ questions:', response.data);
 
             return {
@@ -160,6 +162,7 @@ export class PosterService {
 
             const response = await axios.post(
                 `${API_BASE}/generate/answers`,
+                // `${API_BASE}/api/v1/poster/generate/answers`,
                 payload,
                 {
                     headers: {

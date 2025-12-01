@@ -47,7 +47,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   };
 
   const addToHistory = (imageUri: string) => {
-    console.log('📝 Adding to history. Current index:', historyIndex, 'History length:', editHistory.length);
+    // console.log('📝 Adding to history. Current index:', historyIndex, 'History length:', editHistory.length);
 
     // Remove any future history when adding new item
     const newHistory = editHistory.slice(0, historyIndex + 1);
@@ -57,7 +57,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     setHistoryIndex(newHistory.length - 1);
     setCanvasImage(imageUri);
 
-    console.log('📝 New history length:', newHistory.length, 'New index:', newHistory.length - 1);
+    // console.log('📝 New history length:', newHistory.length, 'New index:', newHistory.length - 1);
   };
 
   const undo = () => {

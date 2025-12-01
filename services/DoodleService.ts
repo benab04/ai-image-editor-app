@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cacheDirectory, deleteAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'https://eshwaroctnob--s2-image-pipeline-fastapi-app.modal.run';
+const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -86,7 +86,7 @@ export class DoodleService {
 
       // Send to /process_sketch endpoint with multipart/form-data
       const response = await axios.post(
-        `${API_BASE}/process_sketch`,
+        `${API_BASE}/api/v1/doodle`,
         formData,
         {
           timeout: 300000, // 5 minutes timeout

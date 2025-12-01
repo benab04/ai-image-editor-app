@@ -77,7 +77,7 @@ const BlurPenImageComponent = function BlurPenImage({
 
     // Update paths when existingPaths change (for undo/redo)
     useEffect(() => {
-        console.log('🔄 BlurPenImage: existingPaths changed:', existingPaths.length);
+        // console.log('🔄 BlurPenImage: existingPaths changed:', existingPaths.length);
         setPaths(existingPaths);
         pathsRef.current = existingPaths; // Update ref as well
     }, [existingPaths]);
@@ -86,7 +86,7 @@ const BlurPenImageComponent = function BlurPenImage({
     const panResponder = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => {
-                console.log('👆 onStartShouldSetPanResponder, isActive:', isActive);
+                // console.log('👆 onStartShouldSetPanResponder, isActive:', isActive);
                 return isActive;
             },
             onMoveShouldSetPanResponder: () => isActive,
@@ -96,11 +96,11 @@ const BlurPenImageComponent = function BlurPenImage({
 
                 // Check if starting point is within canvas bounds
                 if (!isPointInBounds(locationX, locationY)) {
-                    console.log(`⚠️ Blur: Touch start OUTSIDE canvas bounds at (${locationX.toFixed(1)}, ${locationY.toFixed(1)}) - blocking blur`);
+                    // console.log(`⚠️ Blur: Touch start OUTSIDE canvas bounds at (${locationX.toFixed(1)}, ${locationY.toFixed(1)}) - blocking blur`);
                     return;
                 }
 
-                console.log('✏️ Blur pen started at:', locationX, locationY);
+                // console.log('✏️ Blur pen started at:', locationX, locationY);
                 currentPath.current = Skia.Path.Make();
                 currentPath.current.moveTo(locationX, locationY);
                 isDrawingRef.current = true;
@@ -116,7 +116,7 @@ const BlurPenImageComponent = function BlurPenImage({
                 if (!isPointInBounds(locationX, locationY)) {
                     // Stop adding new points when outside canvas
                     if (!shouldStopAddingPointsRef.current) {
-                        console.log(`🚫 Blur: Touch moved OUTSIDE canvas bounds at (${locationX.toFixed(1)}, ${locationY.toFixed(1)}), stopping path`);
+                        // console.log(`🚫 Blur: Touch moved OUTSIDE canvas bounds at (${locationX.toFixed(1)}, ${locationY.toFixed(1)}), stopping path`);
                         shouldStopAddingPointsRef.current = true;
                     }
                     return;
@@ -129,7 +129,7 @@ const BlurPenImageComponent = function BlurPenImage({
                 }
             },
             onPanResponderRelease: () => {
-                console.log('🖐️ Blur pen release triggered, isDrawing:', isDrawingRef.current);
+                // console.log('🖐️ Blur pen release triggered, isDrawing:', isDrawingRef.current);
 
                 // Check if we were actually drawing
                 if (!isActive || !isDrawingRef.current) {
@@ -143,12 +143,12 @@ const BlurPenImageComponent = function BlurPenImage({
 
                 // Save the completed path
                 const pathString = currentPath.current.toSVGString();
-                console.log('✅ Blur pen released. Path length:', pathString.length);
-                console.log('✅ Blur pen path string:', pathString.substring(0, 100));
+                // console.log('✅ Blur pen released. Path length:', pathString.length);
+                // console.log('✅ Blur pen path string:', pathString.substring(0, 100));
 
                 // Only save if path is valid and has content (at least "M x,y" which is ~6-10 chars)
                 if (!pathString || pathString.length < 6) {
-                    console.log('⚠️ Blur: Path too short or empty, discarding. Length:', pathString?.length || 0);
+                    // console.log('⚠️ Blur: Path too short or empty, discarding. Length:', pathString?.length || 0);
                     isDrawingRef.current = false;
                     setIsDrawing(false);
                     shouldStopAddingPointsRef.current = false;
@@ -190,13 +190,13 @@ const BlurPenImageComponent = function BlurPenImage({
 
     if (!image) return null;
 
-    console.log('🎨 BlurPenImage rendering:', {
-        pathsCount: paths.length,
-        isDrawing,
-        isActive,
-        width,
-        height
-    });
+    // console.log('🎨 BlurPenImage rendering:', {
+    //     pathsCount: paths.length,
+    //     isDrawing,
+    //     isActive,
+    //     width,
+    //     height
+    // });
 
     return (
         <View

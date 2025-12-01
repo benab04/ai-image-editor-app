@@ -31,9 +31,10 @@ interface ReplicationModalProps {
   onClose: () => void;
   targetImage: string | null;
   onReferenceImageSelected?: (imageUri: string) => void;
+  onImageGenerated?: (imageBase64: string, refinedPrompt: string) => void;
 }
 
-export default function ReplicationModal({ visible, onClose, targetImage, onReferenceImageSelected }: ReplicationModalProps) {
+export default function ReplicationModal({ visible, onClose, targetImage, onReferenceImageSelected, onImageGenerated }: ReplicationModalProps) {
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [tempImageUri, setTempImageUri] = useState<string | null>(null);
   const [showCropView, setShowCropView] = useState(false);
@@ -44,7 +45,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const [hasEnteredText, setHasEnteredText] = useState(false);
 
   // SAM mask states
-  const [samMasks, setSamMasks] = useState<Array<{ mask_id: number; mask_base64: string; area: number; percentage_of_image: number }>>([]);
+  const [samMasks, setSamMasks] = useState<{ mask_id: number; mask_base64: string; area: number; percentage_of_image: number }[]>([]);
   const [selectedMaskId, setSelectedMaskId] = useState<number | null>(null);
   const [samProcessing, setSamProcessing] = useState(false);
   const [showMaskSelection, setShowMaskSelection] = useState(false);
@@ -56,6 +57,8 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     right: 300,
     bottom: 300,
   });
+
+  const API_BASE = 'https://eshwaroctnob--replication-pipeline-fastapi-app.modal.run';
 
   const handleSelectImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -124,7 +127,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       const response: CreateMasksResponse = await createMasks(base64, 64);
 
       // Extract masks from response - handle both old and new API formats
-      const masksArray: Array<{ mask_id: number; mask_base64: string; area: number; percentage_of_image: number }> = [];
+      const masksArray: { mask_id: number; mask_base64: string; area: number; percentage_of_image: number }[] = [];
 
       if (response.masks && Array.isArray(response.masks)) {
         // New format: response has masks array with objects
@@ -384,25 +387,73 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const canvasTop = (SCREEN_HEIGHT - displaySize.height) / 2 - 40;
 
   const handleReplicate = async () => {
-    if (!parameters.trim()) return;
+    if (!referenceImage || !targetImage) {
+      alert('Please select both reference and target images');
+      return;
+    }
 
     setLoading(true);
     try {
-      // Demo API call - replace with your actual API endpoint
-      const response = await axios.post('https://api.example.com/replicate', {
-        targetImage,
-        referenceImage,
-        parameters: parameters.trim(),
+      console.log('🎨 Starting replication...');
+      console.log('📝 Parameters entered:', parameters);
+      console.log('📝 Parameters trimmed:', parameters.trim());
+      console.log('📝 Sending text_input:', parameters.trim() || undefined);
+
+      // Convert images to base64
+      const referenceBase64 = await convertImageToBase64(referenceImage);
+      const targetBase64 = await convertImageToBase64(targetImage);
+
+      const requestBody = {
+        reference_image_base64: referenceBase64,
+        original_image_base64: targetBase64,
+        text_input: parameters.trim() || undefined,
+      };
+
+      console.log('📤 Request body (without images):', {
+        text_input: requestBody.text_input,
+        reference_image_length: referenceBase64.length,
+        original_image_length: targetBase64.length,
       });
 
-      console.log('Replication response:', response.data);
+      // Call the replication API
+      const response = await axios.post(
+        `${API_BASE}/generate`,
+        requestBody,
+        {
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          timeout: 300000, // 5 minute timeout
+        }
+      );
 
-      // Handle success
-      // You can add a callback prop to handle the result
+      console.log('✅ Replication response:', {
+        success: response.data.success,
+        hasImage: !!response.data.output_image_base64,
+        promptLength: response.data.refined_prompt?.length,
+      });
 
-    } catch (error) {
-      console.error('Replication error:', error);
-      alert('Replication failed. Please try again.');
+      if (response.data.success && response.data.output_image_base64) {
+        // Convert base64 to data URI if needed
+        const imageBase64 = response.data.output_image_base64.startsWith('data:')
+          ? response.data.output_image_base64
+          : `data:image/png;base64,${response.data.output_image_base64}`;
+
+        // Call the callback with the generated image
+        if (onImageGenerated) {
+          onImageGenerated(imageBase64, response.data.refined_prompt || '');
+        }
+
+        // Close the modal
+        handleClose();
+        onClose();
+      } else {
+        alert(`Replication failed: ${response.data.error || 'Unknown error'}`);
+      }
+    } catch (error: any) {
+      console.error('❌ Replication error:', error);
+      const errorMessage = error.response?.data?.error || error.message || 'Unknown error';
+      alert(`Replication failed: ${errorMessage}`);
     } finally {
       setLoading(false);
     }
@@ -462,7 +513,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         presentationStyle="overFullScreen"
       >
         <TouchableWithoutFeedback onPress={!referenceImage ? handleClose : undefined}>
-          <KeyboardAvoidingView 
+          <KeyboardAvoidingView
             style={styles.overlay}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             enabled={false}
@@ -494,11 +545,11 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
                     <View style={styles.imageContainer}>
                       {/* Parameters Input - Moved to top */}
                       <Text style={styles.questionText}>
-                        Which parameters do you want to influence the target image?
+                        Which parameters do you want to influence the target image? (Optional)
                       </Text>
                       <TextInput
                         style={styles.parametersInput}
-                        placeholder="e.g., texture, saturation, contrast"
+                        placeholder="e.g., extract colors and textures, clothing style, etc."
                         placeholderTextColor="#666"
                         value={parameters}
                         onChangeText={handleParametersChange}
@@ -535,10 +586,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
                       <TouchableOpacity
                         style={[
                           styles.replicateButton,
-                          (!parameters.trim() || loading) && styles.replicateButtonDisabled,
+                          (!referenceImage || loading) && styles.replicateButtonDisabled,
                         ]}
                         onPress={handleReplicate}
-                        disabled={!parameters.trim() || loading}
+                        disabled={!referenceImage || loading}
                       >
                         {loading ? (
                           <ActivityIndicator size="small" color="#ffffff" />

@@ -57,7 +57,7 @@ export default function DrawingCanvas({
 
   // Update paths when existingPaths change (for undo/redo)
   useEffect(() => {
-    console.log('📝 DrawingCanvas: existingPaths updated:', existingPaths.length);
+    // console.log('📝 DrawingCanvas: existingPaths updated:', existingPaths.length);
     setPaths(existingPaths);
   }, [existingPaths]);
 

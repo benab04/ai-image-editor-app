@@ -80,6 +80,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [smartSuggestionsReady, setSmartSuggestionsReady] = useState(false);
   const [showAspectRatioModal, setShowAspectRatioModal] = useState(false);
   const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
@@ -176,9 +177,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCapturedCompositeImage
   } = useDoodle();
 
-  const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
-  const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
-
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
   const [showSharpenUI, setShowSharpenUI] = useState(false);
   const [sharpenAmount, setSharpenAmount] = useState(1.0);
@@ -242,6 +240,40 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     blurHistoryRef.current = blurHistory;
     blurHistoryIndexRef.current = blurHistoryIndex;
   }, []);
+
+  // Use state for canUndoBlur/canRedoBlur to trigger re-renders
+  const canUndoBlur = blurHistoryIndex > 0;
+  const canRedoBlur = blurHistoryIndex < blurHistory.length - 1;
+
+  const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
+  const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
+
+  // Reset suggestions ready state when current image changes
+  useEffect(() => {
+    if (currentImage) {
+      console.log('🖼️ Canvas image changed, resetting Smart Suggestions ready state');
+      setSmartSuggestionsReady(false);
+    }
+  }, [currentImage]);
+
+  // Handler for applying Smart Suggestions processed images
+  const handleApplySuggestionImage = (imageBase64: string) => {
+    console.log('🎨 Applying Smart Suggestion result to canvas');
+
+    // Convert base64 to data URI if not already
+    const dataUri = imageBase64.startsWith('data:')
+      ? imageBase64
+      : `data:image/jpeg;base64,${imageBase64}`;
+
+    // Update canvas with the processed image
+    setPreviousImage(currentImage);
+    setCurrentImage(dataUri);
+    setCanvasImage(dataUri);
+    addToHistory(dataUri);
+    setHasRedoAvailable(false);
+
+    console.log('✅ Smart Suggestion image applied to canvas');
+  };
 
   const handleLassoCapture = (
     base64Image: string,
@@ -559,10 +591,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
     }
   };
-
-  // Use state for canUndoBlur/canRedoBlur to trigger re-renders
-  const canUndoBlur = blurHistoryIndex > 0;
-  const canRedoBlur = blurHistoryIndex < blurHistory.length - 1;
 
   const handleAdjustmentModalClose = () => {
     if (currentImage && originalImageBeforeAdjustment && currentImage !== originalImageBeforeAdjustment) {
@@ -1091,9 +1119,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   useEffect(() => {
     if (cameraImage) {
-      console.log('📷 Camera image received');
+      // console.log('📷 Camera image received');
 
-      console.log('💾 Saving camera image as original');
+      // console.log('💾 Saving camera image as original');
       setOriginalImage(cameraImage);
 
       setPreviousImage(currentImage);
@@ -1111,7 +1139,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setCapturedCompositeImage(cameraImage);
       setSharedImage(cameraImage);
 
-      console.log('✅ Imported photo set, isBlankCanvas:', false);
+      // console.log('✅ Imported photo set, isBlankCanvas:', false);
     }
   }, [cameraImage]);
 
@@ -1176,7 +1204,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       if (hasAnyImage) {
         // If we have any image, don't create blank canvas
-        console.log('📸 Image exists, skipping blank canvas creation');
+        // console.log('📸 Image exists, skipping blank canvas creation');
         setHasInitialized(true);
         return;
       }
@@ -1867,7 +1895,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       (w, h) => {
         setActualWidth(w);
         setActualHeight(h);
-        console.log('📐 Actual image size:', w, h);
+        // console.log('📐 Actual image size:', w, h);
       },
       error => {
         console.warn('Failed to get image size', error);
@@ -2353,7 +2381,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       )}
 
       {/* Bottom Bar */}
-      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !showSharpenUI && !isBlurEnabled && (
+      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !showSharpenUI && !isBlurEnabled && !showSuggestions && (
         <View
           style={styles.bottomBar}
           onLayout={(event) => {
@@ -2365,12 +2393,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <TouchableOpacity
               style={[styles.bottomActionButton, showSuggestions && { backgroundColor: "#232325", borderRadius: 12 }]}
               onPress={() => setShowSuggestions(s => !s)}
-              disabled={loading}
+              disabled={loading || !currentImage || !smartSuggestionsReady}
             >
               <Ionicons
                 name="bulb-outline"
                 size={24}
-                color={showSuggestions ? "#31a8ff" : "#ffffff"}
+                color={showSuggestions ? "#31a8ff" : smartSuggestionsReady ? "#ffffff" : "#666666"}
               />
             </TouchableOpacity>
 
@@ -2833,6 +2861,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           setReferenceImageForStyle(imageUri);
           setIsReferenceFromPlusButton(false); // Allow text input when from replication modal
         }}
+        onImageGenerated={(imageBase64, refinedPrompt) => {
+          console.log('🎨 Replication complete, updating canvas with new image');
+          console.log('📝 Refined prompt:', refinedPrompt);
+
+          // Update the canvas with the generated image
+          setCurrentImage(imageBase64);
+          setPreviousImage(currentImage); // Save current for undo
+          setHasRedoAvailable(false);
+
+          // Update all related image states
+          setCanvasImage(imageBase64);
+          setOriginalImage(imageBase64);
+          setCapturedCompositeImage(imageBase64);
+          setSharedImage(imageBase64);
+        }}
       />
 
       <ReferenceImageModal
@@ -2850,12 +2893,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         initialImageUri={tempReferenceImageUri}
       />
 
-      {showSuggestions && (
-        <SmartSuggestions
-          visible={showSuggestions}
-          onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
-        />
-      )}
+      <SmartSuggestions
+        visible={showSuggestions}
+        onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
+        canvasImageUri={currentImage}
+        onApplyImage={handleApplySuggestionImage}
+        onReadyChange={setSmartSuggestionsReady}
+      />
 
       <AspectRatioModal
         visible={showAspectRatioModal}
