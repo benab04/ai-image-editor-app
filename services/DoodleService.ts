@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cacheDirectory, deleteAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
+const API_BASE = 'https://eshwaroctnob--s2-image-pipeline-fastapi-app.modal.run';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -33,7 +33,8 @@ export class DoodleService {
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
-    doodleOnlyImageUri: string
+    doodleOnlyImageUri: string,
+    imageContext?: string
   ): Promise<DoodleServiceResponse> {
     let tempFiles: string[] = [];
 
@@ -84,12 +85,18 @@ export class DoodleService {
 
       console.log('📤 Sending doodle_image and sketched_image to /process_sketch endpoint...');
 
+      // Build URL with optional image_context query parameter
+      let apiUrl = `${API_BASE}/process_sketch`;
+      if (imageContext) {
+        apiUrl += `?image_context=${encodeURIComponent(imageContext)}`;
+      }
+
       // Send to /process_sketch endpoint with multipart/form-data
       const response = await axios.post(
-        `${API_BASE}/api/v1/doodle`,
+        apiUrl,
         formData,
         {
-          timeout: 300000, // 5 minutes timeout
+          timeout: 420000, // 7 minutes timeout (consistent with other APIs)
           headers: {
             'Content-Type': 'multipart/form-data'
           }
@@ -168,7 +175,7 @@ export class DoodleService {
       console.error('❌ Error during doodle processing:', err);
 
       if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
-        errMessage = "Request timeout after 5 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
+        errMessage = "Request timeout after 7 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
       } else if (err.response?.status === 422) {
         // Validation error - log details for debugging
         if (err.response?.data?.detail) {

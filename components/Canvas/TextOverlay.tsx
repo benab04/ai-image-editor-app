@@ -100,18 +100,30 @@ export default function TextOverlay({
     }
   }, []);
 
+  // Calculate text dimensions for bounds checking and hit detection
+  const getTextDimensions = (textElement: TextElement) => {
+    // Estimate text width based on character count and font size
+    const estimatedWidth = textElement.text.length * (textElement.fontSize * 0.6);
+    const estimatedHeight = textElement.fontSize * 1.5;
+    return { width: estimatedWidth, height: estimatedHeight };
+  };
+
   const handleCanvasTap = (event: any) => {
     if (!enabled || draggingTextId || draggingSelectedText) return;
 
     const { locationX, locationY } = event.nativeEvent;
 
-    const tappedText = textElements.find(
-      (text) =>
-        locationX >= text.x - 50 &&
-        locationX <= text.x + 150 &&
-        locationY >= text.y - 20 &&
-        locationY <= text.y + 40
-    );
+    // Check if tapped on existing text using actual text dimensions
+    const tappedText = textElements.find((text) => {
+      const textDims = getTextDimensions(text);
+      const padding = 10; // Small padding for easier tapping
+      return (
+        locationX >= text.x - padding &&
+        locationX <= text.x + textDims.width + padding &&
+        locationY >= text.y - padding &&
+        locationY <= text.y + textDims.height + padding
+      );
+    });
 
     if (tappedText && !tappedText.locked) {
       // Check for double tap
@@ -227,14 +239,6 @@ export default function TextOverlay({
   const handleDeleteText = (textId: string) => {
     const newTexts = textElements.filter((text) => text.id !== textId);
     updateParent(newTexts);
-  };
-
-  // Calculate text dimensions for bounds checking
-  const getTextDimensions = (textElement: TextElement) => {
-    // Estimate text width based on character count and font size
-    const estimatedWidth = textElement.text.length * (textElement.fontSize * 0.6);
-    const estimatedHeight = textElement.fontSize * 1.5;
-    return { width: estimatedWidth, height: estimatedHeight };
   };
 
   const createPanResponder = (textElement: TextElement) => {
@@ -414,6 +418,7 @@ export default function TextOverlay({
                   top: textElement.y,
                 },
               ]}
+              pointerEvents="none"
             >
               <Text
                 style={[
@@ -436,6 +441,7 @@ export default function TextOverlay({
                 <TouchableOpacity
                   style={styles.deleteIconButton}
                   onPress={() => handleDeleteText(textElement.id)}
+                  pointerEvents="auto"
                 >
                   <MaterialIcons name="close" size={16} color="#ffffff" />
                 </TouchableOpacity>

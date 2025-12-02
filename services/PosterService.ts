@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = 'http://13.203.222.194';
-// const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
+// const API_BASE = 'http://13.203.222.194';
+const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
 const API_TIMEOUT = 420000; // 7 minutes
 
@@ -137,8 +137,8 @@ export class PosterService {
 
             console.log('📤 Sending request to /generate endpoint...');
 
-            const response = await axios.post(`${API_BASE}/generate`, formData, {
-                // const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
+            // const response = await axios.post(`${API_BASE}/generate`, formData, {
+                const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
@@ -219,8 +219,8 @@ export class PosterService {
             // console.log('📤 Sending payload to /generate/answers:', payload);
 
             const response = await axios.post(
-                `${API_BASE}/generate/answers`,
-                // `${API_BASE}/api/v1/poster/generate/answers`,
+                // `${API_BASE}/generate/answers`,
+                `${API_BASE}/api/v1/poster/generate/answers`,
                 payload,
                 {
                     headers: {
@@ -327,8 +327,8 @@ export class PosterService {
             console.log('📤 Payload:', payload);
 
             const response = await axios.post(
-                `${API_BASE}/generate/text`,
-                // `${API_BASE}/api/v1/poster/generate/text`,
+                // `${API_BASE}/generate/text`,
+                `${API_BASE}/api/v1/poster/generate/text`,
                 payload,
                 {
                     headers: {
@@ -418,8 +418,8 @@ export class PosterService {
             console.log('📤 Text overlay payload:', payload);
 
             const response = await axios.post(
-                `${API_BASE}/generate/text/apply`,
-                // `${API_BASE}/api/v1/poster/generate/text/apply`,
+                // `${API_BASE}/generate/text/apply`,
+                `${API_BASE}/api/v1/poster/generate/text/apply`,
                 payload,
                 {
                     headers: {
