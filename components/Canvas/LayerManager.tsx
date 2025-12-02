@@ -210,9 +210,9 @@ export default function LayerManager({
                     },
                     (error) => {
                         console.error('Failed to get image size:', error);
-                        const newLayerName = `Layer ${layers.length + 1}`;
+                const newLayerName = `Layer ${layers.length + 1}`;
                         onAddLayer(uri, newLayerName);
-                        setShowAddOptions(false);
+                setShowAddOptions(false);
                     }
                 );
             }
@@ -461,7 +461,7 @@ export default function LayerManager({
                             }
                             // Only start long press timer if this is the current layer
                             if (index === currentLayerIndex) {
-                                longPressLayerTimer.current = setTimeout(() => {
+                            longPressLayerTimer.current = setTimeout(() => {
                                     handleLayerLongPress(index);
                                 }, LONG_PRESS_DURATION) as unknown as NodeJS.Timeout;
                             }
@@ -478,8 +478,8 @@ export default function LayerManager({
                             }
                             // Only reset if not in the middle of a switch
                             if (!isDraggingLayers || (draggedLayerIndex === index && Math.abs(layerDragY) < 20)) {
-                                setDraggedLayerIndex(null);
-                                setLayerDragY(0);
+                            setDraggedLayerIndex(null);
+                            setLayerDragY(0);
                                 setIsDraggingLayers(false);
                                 setVisibleLayersForDrag({ top: null, bottom: null });
                             }

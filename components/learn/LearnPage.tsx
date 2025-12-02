@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   Image,
   Dimensions,
+  Linking,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -23,57 +25,69 @@ interface Tutorial {
   videoUrl?: string;
 }
 
+// Helper function to extract video ID from YouTube URL
+const getVideoId = (url: string): string => {
+  const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\n?#]+)/);
+  return match ? match[1] : '';
+};
+
+// Helper function to get YouTube thumbnail URL
+const getYouTubeThumbnail = (videoId: string): string => {
+  return `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+};
+
 const tutorials: Tutorial[] = [
   {
     id: '1',
     title: 'Getting Started with Photoshop 2030',
-    description: 'Learn the basics of navigating the new interface',
+    description: 'Learn the basics of navigating the new interface and essential tools',
     duration: '5:32',
-    thumbnail: 'https://images.unsplash.com/photo-1626785774573-4b799315345d?w=400&h=240&fit=crop',
+    thumbnail: getYouTubeThumbnail('Pko2vzPLeC0'),
+    videoUrl: 'https://youtu.be/Pko2vzPLeC0?si=M8_xIPB0xIH3Briv',
   },
   {
     id: '2',
     title: 'Advanced Editing Techniques',
-    description: 'Master professional photo editing workflows',
+    description: 'Master professional photo editing workflows and advanced features',
     duration: '8:15',
-    thumbnail: 'https://images.unsplash.com/photo-1542744094-3a31f272c490?w=400&h=240&fit=crop',
+    thumbnail: getYouTubeThumbnail('QLNtxxgE2sU'),
+    videoUrl: 'https://youtu.be/QLNtxxgE2sU?si=M4rCFpttKafvCL4t',
   },
   {
     id: '3',
     title: 'AI-Powered Tools Guide',
-    description: 'Discover how to use AI features effectively',
+    description: 'Discover how to use AI features effectively in your workflow',
     duration: '6:45',
-    thumbnail: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=400&h=240&fit=crop',
+    thumbnail: getYouTubeThumbnail('hOjuzpfqfWY'),
+    videoUrl: 'https://youtu.be/hOjuzpfqfWY?si=o-Uhm07LiYckV8Cn',
   },
   {
     id: '4',
-    title: 'Layer Management Mastery',
-    description: 'Organize and work with complex layer structures',
+    title: 'Workflow Optimization Tips',
+    description: 'Learn best practices and tips to optimize your editing workflow',
     duration: '7:20',
-    thumbnail: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400&h=240&fit=crop',
-  },
-  {
-    id: '5',
-    title: 'Color Correction Fundamentals',
-    description: 'Perfect your images with advanced color grading',
-    duration: '9:10',
-    thumbnail: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=400&h=240&fit=crop',
-  },
-  {
-    id: '6',
-    title: 'Export and Share Your Work',
-    description: 'Learn the best practices for exporting projects',
-    duration: '4:55',
-    thumbnail: 'https://images.unsplash.com/photo-1551434678-e076c223a692?w=400&h=240&fit=crop',
+    thumbnail: getYouTubeThumbnail('vfwLAGv7DTI'),
+    videoUrl: 'https://youtu.be/vfwLAGv7DTI?si=p8QeKrUw3HqJ-I4B',
   },
 ];
 
 export default function LearnPage() {
   const router = useRouter();
 
-  const handleTutorialPress = (tutorial: Tutorial) => {
-    console.log('Opening tutorial:', tutorial.title);
-    // TODO: Open video player or tutorial detail page
+  const handleTutorialPress = async (tutorial: Tutorial) => {
+    if (tutorial.videoUrl) {
+      try {
+        const canOpen = await Linking.canOpenURL(tutorial.videoUrl);
+        if (canOpen) {
+          await Linking.openURL(tutorial.videoUrl);
+        } else {
+          Alert.alert('Error', 'Unable to open YouTube. Please check if YouTube app is installed.');
+        }
+      } catch (error) {
+        console.error('Error opening YouTube:', error);
+        Alert.alert('Error', 'Failed to open YouTube video');
+      }
+    }
   };
 
   const handleDone = () => {
@@ -113,10 +127,16 @@ export default function LearnPage() {
                 source={{ uri: tutorial.thumbnail }}
                 style={styles.thumbnail}
                 resizeMode="cover"
+                onError={() => {
+                  // Fallback to a default thumbnail if YouTube thumbnail fails
+                  console.warn('Failed to load thumbnail for:', tutorial.title);
+                }}
               />
-              <View style={styles.durationBadge}>
-                <Text style={styles.durationText}>{tutorial.duration}</Text>
-              </View>
+              {tutorial.duration && (
+                <View style={styles.durationBadge}>
+                  <Text style={styles.durationText}>{tutorial.duration}</Text>
+                </View>
+              )}
               <View style={styles.playIconContainer}>
                 <MaterialIcons name="play-circle-filled" size={48} color="rgba(255, 255, 255, 0.9)" />
               </View>
@@ -132,7 +152,7 @@ export default function LearnPage() {
       {/* Footer */}
       <View style={styles.footer}>
         <Text style={styles.tutorialCount}>
-          {tutorials.length} tutorials{'\n'}available
+          {tutorials.length} tutorials available
         </Text>
         {/* <TouchableOpacity style={styles.doneButton} onPress={handleDone}>
           <Text style={styles.doneButtonText}>Done</Text>
@@ -189,7 +209,7 @@ const styles = StyleSheet.create({
   },
   thumbnailContainer: {
     width: '100%',
-    height: 180,
+    aspectRatio: 16 / 9, // Landscape aspect ratio
     position: 'relative',
     backgroundColor: '#1a1a1a',
   },

@@ -1,13 +1,13 @@
 import axios from 'axios';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  Image,
-  PanResponder,
-  StyleSheet,
-  Text,
-  Vibration,
-  View
+    Animated,
+    Image,
+    PanResponder,
+    StyleSheet,
+    Text,
+    Vibration,
+    View
 } from 'react-native';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
@@ -32,11 +32,11 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-// const SEGMENT_API = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run/api/v1/sam3/segment';
-const SEGMENT_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/segment';
-// const COMPOSE_API = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run/api/dnd/relocate';
-const COMPOSE_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
-const LONG_PRESS_DURATION = 2500; // 2.5 seconds
+// const SEGMENT_API = 'https://13.127.190.82.nip.io//api/v1/sam3/segment';
+const SEGMENT_API = 'https://13.127.190.82.nip.io//api/v1/sam3/segment';
+// const COMPOSE_API = 'https://13.127.190.82.nip.io//api/dnd/relocate';
+const COMPOSE_API = 'https://13.127.190.82.nip.io//api/v1/dnd/relocate';
+const LONG_PRESS_DURATION = 1000; // 1 second
 
 const toDataUri = (base64: string): string =>
   base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
@@ -212,7 +212,7 @@ export default function GestureCoordinator({
       const response = await axios.post<SegmentResponse>(
         SEGMENT_API,
         segmentPayload,
-        { 
+        {
           headers: { 'Content-Type': 'application/json' },
           timeout: 420000, // 7 minute timeout
           validateStatus: (status) => status < 500 // Don't throw on 4xx errors
@@ -302,11 +302,13 @@ export default function GestureCoordinator({
       const response = await axios.post<ComposeResponse>(
         COMPOSE_API,
         composePayload,
-        { 
+        {
           headers: { 'Content-Type': 'application/json' },
           timeout: 420000 // 7 minute timeout
         }
       );
+
+      console.log(response.data, '******************')
 
       const composedImageUri = toDataUri(response.data.image_base64);
       // console.log('✅ Composition complete');

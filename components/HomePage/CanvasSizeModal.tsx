@@ -6,12 +6,15 @@ import React, { useState } from 'react';
 import { Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
+import { useCameraFlow } from '../../contexts/CameraFlowContext';
 
 
 interface CanvasSizeModalProps {
   visible: boolean;
   onClose: () => void;
   mode?: 'manual' | 'ai';
+  enabledOptions?: number[] | null; // Array of option indices to enable (all others disabled)
+  smartCreationImageUri?: string | null; // Image URI for smart creation flow
 }
 
 
@@ -81,13 +84,20 @@ const otherOptions = [
 ];
 
 
-export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: CanvasSizeModalProps) {
+export default function CanvasSizeModal({ 
+  visible, 
+  onClose, 
+  mode = 'manual',
+  enabledOptions = null,
+  smartCreationImageUri = null
+}: CanvasSizeModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const [activeTab, setActiveTab] = useState<TabType>('recent');
   const router = useRouter();
   const { setCanvasData } = useCanvas();
   const { setEditorMode } = useEditor();
+  const { setCameraImage } = useCameraFlow();
 
 
   const handleSelectSize = (label: string, size: string) => {
@@ -96,6 +106,11 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
     
     // Set the editor mode based on the passed mode
     setEditorMode(mode);
+    
+    // If smart creation image is provided, set it as camera image
+    if (smartCreationImageUri) {
+      setCameraImage(smartCreationImageUri);
+    }
     
     onClose();
     
@@ -110,7 +125,28 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
   };
 
 
-  const renderOptions = (options: any[], showPlatformName = false, platformName = '', platformIcon?: any) => {
+  const renderOptions = (options: any[], showPlatformName = false, platformName = '', platformIcon?: any, tabType: TabType = 'recent') => {
+    // Determine if this option should be enabled
+    // enabledOptions format: [recentIndex, otherIndex] for smart creation
+    // For Recent tab: check if index matches enabledOptions[0]
+    // For Other tab: check if index matches enabledOptions[1]
+    const isOptionEnabled = (index: number) => {
+      if (!enabledOptions || enabledOptions.length === 0) {
+        return true; // All enabled by default
+      }
+      if (tabType === 'recent' && enabledOptions[0] !== undefined) {
+        return index === enabledOptions[0];
+      }
+      if (tabType === 'other' && enabledOptions[1] !== undefined) {
+        return index === enabledOptions[1];
+      }
+      // For social tab, all disabled if enabledOptions is set
+      if (tabType === 'social' && enabledOptions.length > 0) {
+        return false;
+      }
+      return true;
+    };
+
     return (
       <View>
         {showPlatformName && (
@@ -123,15 +159,19 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
             </Text>
           </View>
         )}
-        {options.map((item, index) => (
+        {options.map((item, index) => {
+          const enabled = isOptionEnabled(index);
+          return (
           <TouchableOpacity
             key={index}
             style={[
               styles.optionItem,
               isDarkMode ? styles.optionItemDark : styles.optionItemLight,
+              !enabled && styles.optionItemDisabled,
             ]}
-            onPress={() => handleSelectSize(item.label, item.size)}
-            activeOpacity={0.7}
+            onPress={() => enabled && handleSelectSize(item.label, item.size)}
+            activeOpacity={enabled ? 0.7 : 1}
+            disabled={!enabled}
           >
             <View style={styles.optionLeft}>
               <View style={styles.optionIconContainer}>
@@ -146,9 +186,10 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
                 </Text>
               </View>
             </View>
-            <MaterialIcons name="more-vert" size={20} color={isDarkMode ? '#666' : '#999'} />
+            <MaterialIcons name="more-vert" size={20} color={enabled ? (isDarkMode ? '#666' : '#999') : (isDarkMode ? '#333' : '#ccc')} />
           </TouchableOpacity>
-        ))}
+          );
+        })}
       </View>
     );
   };
@@ -240,21 +281,21 @@ export default function CanvasSizeModal({ visible, onClose, mode = 'manual' }: C
 
 
           <ScrollView style={styles.contentContainer} showsVerticalScrollIndicator={false}>
-            {activeTab === 'recent' && renderOptions(recentOptions)}
+            {activeTab === 'recent' && renderOptions(recentOptions, false, '', undefined, 'recent')}
 
 
             {activeTab === 'social' && (
               <View>
                 {socialPlatforms.map((platform, idx) => (
                   <View key={idx}>
-                    {renderOptions(platform.options, true, platform.name, platform.icon)}
+                    {renderOptions(platform.options, true, platform.name, platform.icon, 'social')}
                   </View>
                 ))}
               </View>
             )}
 
 
-            {activeTab === 'other' && renderOptions(otherOptions)}
+            {activeTab === 'other' && renderOptions(otherOptions, false, '', undefined, 'other')}
           </ScrollView>
         </View>
       </View>
@@ -366,6 +407,9 @@ const styles = StyleSheet.create({
   },
   optionItemDark: {
     backgroundColor: '#2a2a2a',
+  },
+  optionItemDisabled: {
+    opacity: 0.4,
   },
   optionLeft: {
     flexDirection: 'row',

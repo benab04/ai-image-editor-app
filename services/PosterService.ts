@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // const API_BASE = 'http://13.203.222.194';
-const API_BASE = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run';
+const API_BASE = 'https://13.127.190.82.nip.io/';
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
 const API_TIMEOUT = 420000; // 7 minutes
 
@@ -138,7 +138,7 @@ export class PosterService {
             console.log('📤 Sending request to /generate endpoint...');
 
             // const response = await axios.post(`${API_BASE}/generate`, formData, {
-                const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
+            const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },

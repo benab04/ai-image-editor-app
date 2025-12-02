@@ -124,8 +124,8 @@ const BlurPenImageComponent = function BlurPenImage({
 
                 // Point is valid and within bounds - continue drawing
                 if (!shouldStopAddingPointsRef.current) {
-                    currentPath.current.lineTo(locationX, locationY);
-                    setTick(t => t + 1);
+                currentPath.current.lineTo(locationX, locationY);
+                setTick(t => t + 1);
                 }
             },
             onPanResponderRelease: () => {

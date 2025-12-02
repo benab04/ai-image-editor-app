@@ -1,9 +1,10 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Image, StyleSheet, TouchableOpacity } from 'react-native';
+import { Alert, Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import PermissionModal from '../PermissionModal';
@@ -142,9 +143,12 @@ export default function FloatingPlusButton() {
       <TouchableOpacity
         style={styles.floatingButton}
         onPress={() => setShowOptionsModal(true)}
-        activeOpacity={0.8}
+        activeOpacity={0.9}
       >
-        <MaterialIcons name="add" size={32} color="#ffffff" />
+        <BlurView intensity={60} tint="dark" style={styles.blurView} />
+        <View style={styles.iconCircle}>
+          <MaterialIcons name="add" size={32} color="#ffffff" />
+        </View>
       </TouchableOpacity>
 
       <CreateOptionsModal
@@ -191,10 +195,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 30,
     right: 30,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#31a8ff',
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -205,5 +209,26 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 5,
     elevation: 8,
+  },
+  iconCircle: {
+    width: 76,
+    height: 76,
+    borderRadius: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    // Glassy ring
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.75)',
+
+    // Glassy translucent center
+    backgroundColor: 'rgba(0,0,0,0.35)',
+
+    // Subtle glow
+    shadowColor: '#000',
+    shadowOpacity: 0.7,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 12,
   },
 });

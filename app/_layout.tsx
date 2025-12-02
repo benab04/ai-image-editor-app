@@ -3,7 +3,10 @@ import { ImageProvider } from '@/contexts/ImageContext';
 import { PromptSavingProvider } from '@/contexts/PromptSavingContext';
 import { ToolProvider } from '@/contexts/ToolContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { ClerkProvider } from '@clerk/clerk-expo';
+import { tokenCache } from '@clerk/clerk-expo/token-cache';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
@@ -37,6 +40,7 @@ function AppContent() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
               <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
+              <Stack.Screen name="catalogue" options={{ headerShown: false }} />
               <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
             </Stack>
             <StatusBar style="light" backgroundColor="#000000" />
@@ -48,28 +52,69 @@ function AppContent() {
 }
 
 export default function RootLayout() {
+  const publishableKey =
+    (process.env.CLERK_PUBLISHABLE_KEY as string | undefined) ||
+    (Constants.expoConfig?.extra as any)?.CLERK_PUBLISHABLE_KEY ||
+    (Constants.manifest as any)?.extra?.CLERK_PUBLISHABLE_KEY ||
+    '';
+
+  if (!publishableKey) {
+    console.warn(
+      'Clerk publishable key not found in environment. Set CLERK_PUBLISHABLE_KEY in .env, app.json extra, or EAS secrets.'
+    );
+
+    // Fall back to rendering the app without ClerkProvider so the dev server
+    // doesn't crash. Authentication features will be unavailable until a key
+    // is provided.
+    return (
+      <SafeAreaProvider>
+        <GestureHandlerRootView style={styles.container}>
+          <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+            <View style={styles.background}>
+              <CanvasProvider>
+                <EditorProvider>
+                  <CameraFlowProvider>
+                    <DoodleProvider>
+                      <ImageProvider>
+                        <PromptSavingProvider>
+                          <AppContent />
+                        </PromptSavingProvider>
+                      </ImageProvider>
+                    </DoodleProvider>
+                  </CameraFlowProvider>
+                </EditorProvider>
+              </CanvasProvider>
+            </View>
+          </SafeAreaView>
+        </GestureHandlerRootView>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
-    <SafeAreaProvider>
-      <GestureHandlerRootView style={styles.container}>
-        <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-          <View style={styles.background}>
-            <CanvasProvider>
-              <EditorProvider>
-                <CameraFlowProvider>
-                  <DoodleProvider>
-                    <ImageProvider>
-                      <PromptSavingProvider>
-                        <AppContent />
-                      </PromptSavingProvider>
-                    </ImageProvider>
-                  </DoodleProvider>
-                </CameraFlowProvider>
-              </EditorProvider>
-            </CanvasProvider>
-          </View>
-        </SafeAreaView>
-      </GestureHandlerRootView>
-    </SafeAreaProvider>
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <SafeAreaProvider>
+        <GestureHandlerRootView style={styles.container}>
+          <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+            <View style={styles.background}>
+              <CanvasProvider>
+                <EditorProvider>
+                  <CameraFlowProvider>
+                    <DoodleProvider>
+                      <ImageProvider>
+                        <PromptSavingProvider>
+                          <AppContent />
+                        </PromptSavingProvider>
+                      </ImageProvider>
+                    </DoodleProvider>
+                  </CameraFlowProvider>
+                </EditorProvider>
+              </CanvasProvider>
+            </View>
+          </SafeAreaView>
+        </GestureHandlerRootView>
+      </SafeAreaProvider>
+    </ClerkProvider>
   );
 }
 

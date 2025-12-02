@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, ReactNode, useContext, useState } from 'react';
 
 interface CanvasContextType {
   canvasSize: string;
   dimensions: string;
   initialMode: 'manual' | 'ai';
-  setCanvasData: (size: string, dimensions: string, mode: 'manual' | 'ai') => void;
+  disabledButtons: number[];
+  setCanvasData: (size: string, dimensions: string, mode: 'manual' | 'ai', disabledButtons?: number[]) => void;
   clearCanvasData: () => void;
 }
 
@@ -14,11 +15,13 @@ export function CanvasProvider({ children }: { children: ReactNode }) {
   const [canvasSize, setCanvasSize] = useState('Instagram Square');
   const [dimensions, setDimensions] = useState('1080 x 1080');
   const [initialMode, setInitialMode] = useState<'manual' | 'ai'>('manual');
+  const [disabledButtons, setDisabledButtons] = useState<number[]>([]);
 
-  const setCanvasData = (size: string, dims: string, mode: 'manual' | 'ai') => {
+  const setCanvasData = (size: string, dims: string, mode: 'manual' | 'ai', disabled: number[] = []) => {
     setCanvasSize(size);
     setDimensions(dims);
     setInitialMode(mode);
+    setDisabledButtons(disabled);
   };
 
   const clearCanvasData = () => {
@@ -26,10 +29,11 @@ export function CanvasProvider({ children }: { children: ReactNode }) {
     setCanvasSize('Instagram Square');
     setDimensions('1080 x 1080');
     setInitialMode('manual');
+    setDisabledButtons([]);
   };
 
   return (
-    <CanvasContext.Provider value={{ canvasSize, dimensions, initialMode, setCanvasData, clearCanvasData }}>
+    <CanvasContext.Provider value={{ canvasSize, dimensions, initialMode, disabledButtons, setCanvasData, clearCanvasData }}>
       {children}
     </CanvasContext.Provider>
   );

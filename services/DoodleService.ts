@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cacheDirectory, deleteAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = 'https://eshwaroctnob--s2-image-pipeline-fastapi-app.modal.run';
+const API_BASE = 'https://13.127.190.82.nip.io/';
 
 export type DoodleServiceResponse = {
   success: boolean;
@@ -18,7 +18,7 @@ export class DoodleService {
           return parts[1];
         }
       }
-
+      
       const base64String = await readAsStringAsync(uri, {
         encoding: 'base64'
       });
@@ -29,7 +29,7 @@ export class DoodleService {
       throw new Error('Failed to read image file');
     }
   }
-
+  
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
@@ -86,7 +86,7 @@ export class DoodleService {
       console.log('📤 Sending doodle_image and sketched_image to /process_sketch endpoint...');
 
       // Build URL with optional image_context query parameter
-      let apiUrl = `${API_BASE}/process_sketch`;
+      let apiUrl = `${API_BASE}/api/v1/doodle`;
       if (imageContext) {
         apiUrl += `?image_context=${encodeURIComponent(imageContext)}`;
       }

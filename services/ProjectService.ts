@@ -267,7 +267,7 @@ export class ProjectService {
         })
       );
 
-      console.log('✅ Projects loaded and validated');
+      // console.log('✅ Projects loaded and validated');
 
       // Sort by updatedAt descending (most recent first)
       return validatedProjects.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -434,7 +434,7 @@ export class ProjectService {
       }
 
       // Sort items by updatedAt descending
-      project.items.sort((a, b) => b.updatedAt - a.updatedAt);
+      project.items.sort((a, b) => a.updatedAt - b.updatedAt);
 
       // Update project metadata
       project.thumbnailUri = project.items[0]?.thumbnailUri; // Latest item's thumbnail

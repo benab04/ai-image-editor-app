@@ -8,7 +8,6 @@ import {
     ScrollView,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View
 } from 'react-native';
@@ -189,16 +188,6 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
                     <View style={{ width: 40 }} />
                 </View>
 
-                {/* Search Bar */}
-                <View style={styles.searchContainer}>
-                    <MaterialIcons name="search" size={20} color="#8b949e" />
-                    <TextInput
-                        style={styles.searchInput}
-                        placeholder="Search free content"
-                        placeholderTextColor="#8b949e"
-                    />
-                </View>
-
                 {/* Categories */}
                 <ScrollView
                     style={styles.scrollView}
@@ -208,9 +197,6 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
                         <View key={categoryIndex} style={styles.categorySection}>
                             <View style={styles.categoryHeader}>
                                 <Text style={styles.categoryTitle}>{category.name}</Text>
-                                <TouchableOpacity>
-                                    <Text style={styles.moreButton}>More</Text>
-                                </TouchableOpacity>
                             </View>
 
                             <ScrollView

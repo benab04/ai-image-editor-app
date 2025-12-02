@@ -2,12 +2,25 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Dimensions, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import {
+  Alert,
+  Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from 'react-native';
 import { useEditor } from '../../contexts/EditorContext';
 import { Project, ProjectItem, ProjectService } from '../../services/ProjectService';
 
-const { width } = Dimensions.get('window');
-const ITEM_WIDTH = (width - 60) / 2;
+const { width, height } = Dimensions.get('window');
+const ITEM_WIDTH = (width - 100) / 2;
 
 interface PreviousProjectsProps {
   projects: Project[];
@@ -75,7 +88,9 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
     const itemCount = selectedProject.items.length;
     Alert.alert(
       'Delete Project',
-      `Are you sure you want to delete "${selectedProject.name}"${itemCount > 0 ? ` and all ${itemCount} item(s) inside` : ''}?`,
+      `Are you sure you want to delete "${selectedProject.name}"${
+        itemCount > 0 ? ` and all ${itemCount} item(s) inside` : ''
+      }?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -106,7 +121,10 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
       return;
     }
 
-    const success = await ProjectService.renameProject(selectedProject.id, newProjectName.trim());
+    const success = await ProjectService.renameProject(
+      selectedProject.id,
+      newProjectName.trim()
+    );
 
     if (success) {
       setShowRenameProjectModal(false);
@@ -129,35 +147,34 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
   const handleDeleteItem = () => {
     if (!selectedItem || !selectedProjectForItems) return;
 
-    Alert.alert(
-      'Delete Item',
-      `Are you sure you want to delete "${selectedItem.name}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            setShowItemOptionsModal(false);
-            const success = await ProjectService.deleteItem(selectedProjectForItems.id, selectedItem.id);
-            if (success) {
-              // Refresh the project items
-              const updatedProject = await ProjectService.getProject(selectedProjectForItems.id);
-              if (updatedProject) {
-                setSelectedProjectForItems(updatedProject);
-                if (updatedProject.items.length === 0) {
-                  setShowItemsModal(false);
-                }
-              }
-              if (onRefresh) {
-                onRefresh();
+    Alert.alert('Delete Item', `Are you sure you want to delete "${selectedItem.name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setShowItemOptionsModal(false);
+          const success = await ProjectService.deleteItem(
+            selectedProjectForItems.id,
+            selectedItem.id
+          );
+          if (success) {
+            // Refresh the project items
+            const updatedProject = await ProjectService.getProject(selectedProjectForItems.id);
+            if (updatedProject) {
+              setSelectedProjectForItems(updatedProject);
+              if (updatedProject.items.length === 0) {
+                setShowItemsModal(false);
               }
             }
-            setSelectedItem(null);
-          },
+            if (onRefresh) {
+              onRefresh();
+            }
+          }
+          setSelectedItem(null);
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const handleRenameItem = () => {
@@ -209,21 +226,20 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
   return (
     <>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={projects}
-        keyExtractor={item => item.id}
-        numColumns={2}
+        keyExtractor={(item) => item.id}
+        horizontal
+        showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.listContainer}
-        columnWrapperStyle={styles.row}
-        scrollEnabled={false}
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         windowSize={5}
-        removeClippedSubviews={true}
+        removeClippedSubviews
+        decelerationRate="fast"
+        snapToAlignment="start"
         renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.projectCard}
-            onPress={() => handleOpenProject(item)}
-          >
+          <TouchableOpacity style={styles.projectCard} onPress={() => handleOpenProject(item)}>
             {item.thumbnailUri ? (
               <Image
                 source={{ uri: item.thumbnailUri }}
@@ -248,15 +264,14 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
               <Text style={styles.itemCountText}>{item.itemCount}</Text>
             </View>
 
-            <TouchableOpacity
-              style={styles.moreIcon}
-              onPress={() => handleProjectMorePress(item)}
-            >
+            <TouchableOpacity style={styles.moreIcon} onPress={() => handleProjectMorePress(item)}>
               <Ionicons name="ellipsis-vertical" size={18} color="#ffffff" />
             </TouchableOpacity>
 
             <View style={styles.projectInfo}>
-              <Text style={styles.projectName} numberOfLines={1}>{item.name}</Text>
+              <Text style={styles.projectName} numberOfLines={1}>
+                {item.name}
+              </Text>
               <Text style={styles.projectDate}>
                 {item.itemCount} {item.itemCount === 1 ? 'item' : 'items'} • {item.date}
               </Text>
@@ -283,14 +298,18 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
             <View style={styles.itemsModalTitleContainer}>
               <Text style={styles.itemsModalTitle}>{selectedProjectForItems?.name}</Text>
               <Text style={styles.itemsModalSubtitle}>
-                {selectedProjectForItems?.itemCount} {selectedProjectForItems?.itemCount === 1 ? 'item' : 'items'}
+                {selectedProjectForItems?.itemCount}{' '}
+                {selectedProjectForItems?.itemCount === 1 ? 'item' : 'items'}
               </Text>
             </View>
             <View style={{ width: 40 }} />
           </View>
 
           {/* Items Grid */}
-          <ScrollView contentContainerStyle={styles.itemsGrid}>
+          <ScrollView
+            contentContainerStyle={styles.itemsGrid}
+            keyboardShouldPersistTaps="handled"
+          >
             {selectedProjectForItems?.items.map((item) => (
               <TouchableOpacity
                 key={item.id}
@@ -314,7 +333,9 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   <Ionicons name="ellipsis-vertical" size={16} color="#ffffff" />
                 </TouchableOpacity>
                 <View style={styles.itemInfo}>
-                  <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.itemName} numberOfLines={1}>
+                    {item.name}
+                  </Text>
                   <Text style={styles.itemDate}>{item.date}</Text>
                 </View>
               </TouchableOpacity>
@@ -352,7 +373,10 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   <Text style={styles.modalOptionText}>Rename</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDeleteProject}>
+                <TouchableOpacity
+                  style={[styles.modalOption, styles.deleteOption]}
+                  onPress={handleDeleteProject}
+                >
                   <Ionicons name="trash-outline" size={22} color="#ff4444" />
                   <Text style={[styles.modalOptionText, styles.deleteText]}>Delete</Text>
                 </TouchableOpacity>
@@ -393,7 +417,10 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
                   <Text style={styles.modalOptionText}>Rename</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.modalOption, styles.deleteOption]} onPress={handleDeleteItem}>
+                <TouchableOpacity
+                  style={[styles.modalOption, styles.deleteOption]}
+                  onPress={handleDeleteItem}
+                >
                   <Ionicons name="trash-outline" size={22} color="#ff4444" />
                   <Text style={[styles.modalOptionText, styles.deleteText]}>Delete</Text>
                 </TouchableOpacity>
@@ -503,6 +530,7 @@ export default function PreviousProjects({ projects, onDelete, onRefresh }: Prev
 const styles = StyleSheet.create({
   listContainer: {
     paddingHorizontal: 20,
+    paddingVertical: 4,
   },
   row: {
     justifyContent: 'space-between',
@@ -514,6 +542,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',
+    marginRight: 16,
   },
   projectImage: {
     width: '100%',

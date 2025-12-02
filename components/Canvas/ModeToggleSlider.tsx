@@ -1,12 +1,11 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React from 'react';
 import {
-  View,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  StyleSheet,
-  Animated,
+  View
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 interface ModeToggleSliderProps {
   currentMode: 'manual' | 'ai';
@@ -14,12 +13,12 @@ interface ModeToggleSliderProps {
   disabled?: boolean;
 }
 
-export default function ModeToggleSlider({ 
-  currentMode, 
-  onModeChange, 
-  disabled = false 
+export default function ModeToggleSlider({
+  currentMode,
+  onModeChange,
+  disabled = false
 }: ModeToggleSliderProps) {
-  
+
   return (
     <View style={styles.container}>
       <TouchableOpacity
@@ -31,10 +30,10 @@ export default function ModeToggleSlider({
         disabled={disabled}
         activeOpacity={0.8}
       >
-        <MaterialIcons 
-          name="edit" 
-          size={14} 
-          color={currentMode === 'manual' ? '#ffffff' : '#999999'} 
+        <MaterialIcons
+          name="edit"
+          size={16}
+          color={currentMode === 'manual' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'}
         />
         <Text style={[
           styles.modeText,
@@ -53,14 +52,14 @@ export default function ModeToggleSlider({
         disabled={disabled}
         activeOpacity={0.8}
       >
-        <MaterialIcons 
-          name="auto-awesome" 
-          size={14} 
-          color={currentMode === 'ai' ? '#ffffff' : '#999999'} 
+        <MaterialIcons
+          name="auto-awesome"
+          size={16}
+          color={currentMode === 'ai' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'}
         />
         <Text style={[
           styles.modeText,
-          currentMode === 'ai' && styles.modeTextActive && {paddingHorizontal: 6, color: 'white'}
+          currentMode === 'ai' && styles.modeTextActive
         ]}>
           AI
         </Text>
@@ -72,30 +71,47 @@ export default function ModeToggleSlider({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    backgroundColor: '#333333',
-    borderRadius: 18,
-    padding: 2,
-    gap: 2,
+    backgroundColor: 'rgba(26, 26, 28, 0.8)',
+    backdropFilter: 'blur(20px)',
+    borderRadius: 20,
+    padding: 3,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
   },
   modeOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 17,
     backgroundColor: 'transparent',
+    minWidth: 70,
   },
   modeOptionActive: {
     backgroundColor: '#31a8ff',
+    shadowColor: '#31a8ff',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 6,
+    elevation: 6,
   },
   modeText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#999999',
+    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: 0.2,
   },
   modeTextActive: {
     color: '#ffffff',
+    fontWeight: '700',
   },
 });
 

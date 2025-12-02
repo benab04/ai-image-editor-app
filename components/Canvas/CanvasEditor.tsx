@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
+import { cacheDirectory, deleteAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -37,8 +38,8 @@ import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
-
-import AIStudioModal from './AIStudioModal';
+import { saveImageLocally } from '../../utils/imageUtils';
+import AIToolsModal from './AIToolsModal';
 import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
 import BlurPenImage, { BlurPathData } from './BlurPenImage';
@@ -47,6 +48,7 @@ import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
 import FilteredImage from './FilteredImage';
+import FileNameModal from './FileNameModal';
 import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
@@ -78,11 +80,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [smartSuggestionsReady, setSmartSuggestionsReady] = useState(false);
   const [showAspectRatioModal, setShowAspectRatioModal] = useState(false);
   const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showSaveNameModal, setShowSaveNameModal] = useState(false);
+  const [showFileNameModal, setShowFileNameModal] = useState(false);
+  const [pendingSaveAction, setPendingSaveAction] = useState<(() => void) | null>(null);
   const [newProjectName, setNewProjectName] = useState('');
   const [newItemName, setNewItemName] = useState('');
   const [availableProjects, setAvailableProjects] = useState<any[]>([]);
@@ -100,6 +103,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [referenceImageForStyle, setReferenceImageForStyle] = useState<string | null>(null);
   const [isReferenceFromPlusButton, setIsReferenceFromPlusButton] = useState(false);
   const [sliderPosition, setSliderPosition] = useState(0.1);
+  const [projectsSelected, setProjectsSelected] = useState(false);
+  const [savedProjectId, setSavedProjectId] = useState<string | null>(null);
+  const [savedItemId, setSavedItemId] = useState<string | null>(null);
 
   // Aspect ratio history for undo/redo
   const [aspectRatioHistory, setAspectRatioHistory] = useState<string[]>([dimensions]);
@@ -152,7 +158,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setTextElements,
   } = useEditor();
 
-  const { initialMode } = useCanvas();
+  const { initialMode, disabledButtons } = useCanvas();
 
   const { clearAllState } = useEditor();
   const { clearCameraFlow } = useCameraFlow();
@@ -187,6 +193,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showIdeationModal, setShowIdeationModal] = useState(false);
   const [showControlAIModal, setShowControlAIModal] = useState(false);
   const [showAIStudioModal, setShowAIStudioModal] = useState(false);
+  const [hideBottomActions, setHideBottomActions] = useState(false);
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [showSelectOverlay, setShowSelectOverlay] = useState(false);
   const [showSketchColorModal, setShowSketchColorModal] = useState(false);
@@ -204,6 +211,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   // Poster mode states
   const [isPosterMode, setIsPosterMode] = useState(false);
+  const [isPosterActive, setIsPosterActive] = useState(false);
   const [posterMCQData, setPosterMCQData] = useState<GenerateResponse | null>(null);
   const [showPosterMCQModal, setShowPosterMCQModal] = useState(false);
   const [posterLoading, setPosterLoading] = useState(false);
@@ -245,12 +253,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
   const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
 
-  // Reset suggestions ready state when current image changes
+  // Clear "saved to project" flags when image changes
   useEffect(() => {
-    if (currentImage) {
-      console.log('🖼️ Canvas image changed, resetting Smart Suggestions ready state');
-      setSmartSuggestionsReady(false);
-    }
+    setSavedProjectId(null);
+    setSavedItemId(null);
   }, [currentImage]);
 
   // Handler for applying Smart Suggestions processed images
@@ -310,14 +316,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleSketchColorSelect = (color: string) => {
-    console.log('Sketch color selected:', color);
+    console.log('🎨 Sketch color selected:', color);
     setDrawingColor(color);
     setSelectedTool('sketch_to_image');
     setIsTextToolActive(false);
+    setIsPosterMode(false); // Ensure poster mode is off
 
     const existingPaths = getCurrentPaths();
-    console.log('Loading existing paths for sketch_to_image:', existingPaths.length);
+    console.log('📝 Loading existing paths for sketch_to_image:', existingPaths.length);
     setCurrentDrawingPaths(existingPaths);
+    
+    // Ensure drawing is enabled
+    console.log('✅ Sketch-to-image enabled with color:', color);
   };
 
   const handleTextsChange = (texts: TextElement[]) => {
@@ -1169,6 +1179,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   useEffect(() => {
     const backAction = () => {
+      // If the current image was already saved to a project, leave without prompting
+      if (savedProjectId || savedItemId) {
+        handleLeave();
+        return true;
+      }
       setShowLeaveModal(true);
       return true;
     };
@@ -1206,16 +1221,28 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   }, [showPromptModal]);
 
-  const handleSend = async () => {
-    if (!canSendButton) return;
+  // Sync hideBottomActions with showAIStudioModal
+  useEffect(() => {
+    setHideBottomActions(showAIStudioModal);
+  }, [showAIStudioModal]);
 
+  const handleSend = async () => {
+    // If there are drawing paths, process doodle regardless of canSendButton
     if (currentDrawingPaths.length > 0) {
       await handleSendDoodle();
       return;
     }
 
+    // For other operations, check canSendButton
+    if (!canSendButton) return;
+
     const userPrompt = promptText.trim();
-    if (!userPrompt && !referenceImageForStyle) return;
+    // In poster mode, require a prompt
+    if (isPosterMode && !userPrompt) {
+      setErrorMsg('Please enter a prompt for poster generation');
+      return;
+    }
+    if (!userPrompt && !referenceImageForStyle && !isPosterMode) return;
 
     // Close all modals immediately
     setShowPromptModal(false);
@@ -1246,20 +1273,116 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
 
       console.log('📸 Poster mode: Uploading image and getting questions...');
+      // Call API with ref image as null and prompt from user
       const result = await PosterService.uploadImageAndGetQuestions(
         currentImage,
         userPrompt,
-        referenceImageForStyle || null
+        null // reference image is always null for poster
       );
 
       if (result.success && result.data) {
         console.log('✅ Got MCQ questions:', result.data.questions.length);
-        setPosterMCQData(result.data);
+        console.log('✅ Full questions data:', JSON.stringify(result.data.questions, null, 2));
+
+        // Transform questions to ensure options are in the correct format
+        const transformedQuestions = result.data.questions.map((q: any) => {
+          // If options is an array, ensure it's in the correct format
+          if (Array.isArray(q.options) && q.options.length > 0) {
+            // Handle nested arrays - flatten if needed
+            let flatOptions = q.options;
+            if (Array.isArray(q.options[0]) && q.options[0].length > 0) {
+              // If options is an array of arrays, flatten it
+              flatOptions = q.options.flat();
+            }
+            
+          // Check if first option is a string (simple array) or object (already formatted)
+          if (typeof flatOptions[0] === 'string') {
+            // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
+            q.options = flatOptions.map((opt: string, idx: number) => {
+              const key = String.fromCharCode(65 + idx); // A, B, C, ...
+              // Remove key prefix if it exists (e.g., "A. " or "A. A. ")
+              let cleanValue = opt.trim();
+              // Remove patterns like "A. ", "A. A. ", etc.
+              const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
+              cleanValue = cleanValue.replace(keyPrefixPattern, '');
+              // Also remove duplicate key patterns like "A. A. "
+              const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
+              cleanValue = cleanValue.replace(duplicatePattern, '');
+              
+              return {
+                key: key,
+                value: cleanValue,
+                effect: ''
+              };
+            });
+          } else if (flatOptions[0] && typeof flatOptions[0] === 'object') {
+            // If it's an array of objects
+            if (flatOptions[0].key && flatOptions[0].value) {
+              // Already in correct format, just ensure all have effect and clean values
+              q.options = flatOptions.map((opt: any) => {
+                let cleanValue = String(opt.value || '').trim();
+                const key = String(opt.key || '').trim();
+                // Remove key prefix if it exists in the value
+                if (key && cleanValue.startsWith(key + '. ')) {
+                  cleanValue = cleanValue.substring(key.length + 2);
+                }
+                // Remove duplicate key patterns
+                const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
+                cleanValue = cleanValue.replace(duplicatePattern, '');
+                
+                return {
+                  key: key,
+                  value: cleanValue,
+                  effect: opt.effect || ''
+                };
+              });
+            } else {
+              // If it's an array of objects but without key/value structure, try to extract
+              q.options = flatOptions.map((opt: any, idx: number) => {
+                if (typeof opt === 'string') {
+                  const key = String.fromCharCode(65 + idx);
+                  let cleanValue = opt.trim();
+                  // Remove key prefix if it exists
+                  const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
+                  cleanValue = cleanValue.replace(keyPrefixPattern, '');
+                  return {
+                    key: key,
+                    value: cleanValue,
+                    effect: ''
+                  };
+                }
+                // If it's an object, try to preserve structure
+                const key = opt.key || String.fromCharCode(65 + idx);
+                let cleanValue = String(opt.value || opt.text || opt.label || opt).trim();
+                // Remove key prefix if it exists
+                if (cleanValue.startsWith(key + '. ')) {
+                  cleanValue = cleanValue.substring(key.length + 2);
+                }
+                return {
+                  key: key,
+                  value: cleanValue,
+                  effect: opt.effect || opt.description || ''
+                };
+              });
+            }
+          }
+          }
+          return q;
+        });
+
+        console.log('✅ Transformed questions:', JSON.stringify(transformedQuestions, null, 2));
+
+        setPosterMCQData({
+          ...result.data,
+          questions: transformedQuestions
+        });
         setShowPosterMCQModal(true);
       } else {
         const errMessage = result.errorMessage || 'Failed to get poster questions';
         setErrorMsg(errMessage);
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+        setIsPosterActive(false);
+        setIsPosterMode(false);
       }
 
       setLoading(false);
@@ -1282,6 +1405,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     setLoading(false);
+  };
+
+  const handlePosterGeneration = () => {
+    if (!currentImage) {
+      setErrorMsg('Please add an image first');
+      return;
+    }
+
+    // Just set poster as active, don't call API yet
+    setIsPosterActive(true);
+    setIsPosterMode(true);
+    setErrorMsg(null);
+    // User will enter prompt and click send to trigger API call
   };
 
   const handlePosterMCQSubmit = async (answers: Record<string, string>) => {
@@ -1322,6 +1458,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         // Reset all poster states
         setShowPosterMCQModal(false);
         setIsPosterMode(false);
+        setIsPosterActive(false);
         setIsTextOverlayStage(false);
         setPosterGeneratedImage(null);
         setPosterTextQuestion(null);
@@ -1410,10 +1547,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
         setShowPosterMCQModal(false);
         setIsPosterMode(false);
+        setIsPosterActive(false);
       }
     } else {
       const errMessage = result.errorMessage || 'Failed to generate poster';
       setErrorMsg(errMessage);
+      setIsPosterActive(false);
       alert(errMessage);
     }
 
@@ -1437,6 +1576,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       setShowPosterMCQModal(false);
       setIsPosterMode(false);
+      setIsPosterActive(false);
       setIsTextOverlayStage(false);
       setPosterGeneratedImage(null);
       setPosterTextQuestion(null);
@@ -1450,11 +1590,100 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     if (result.success && result.needs_more_info && result.questions) {
       console.log('📝 Received text overlay questions:', result.questions.length);
+      console.log('📝 Full questions data:', JSON.stringify(result.questions, null, 2));
+
+      // Transform questions to ensure options are in the correct format
+      const transformedQuestions = result.questions.map((q: any) => {
+        // If options is an array, ensure it's in the correct format
+        if (Array.isArray(q.options) && q.options.length > 0) {
+          // Handle nested arrays - flatten if needed
+          let flatOptions = q.options;
+          if (Array.isArray(q.options[0]) && q.options[0].length > 0) {
+            // If options is an array of arrays, flatten it
+            flatOptions = q.options.flat();
+          }
+          
+          // Check if first option is a string (simple array) or object (already formatted)
+          if (typeof flatOptions[0] === 'string') {
+            // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
+            q.options = flatOptions.map((opt: string, idx: number) => {
+              const key = String.fromCharCode(65 + idx); // A, B, C, ...
+              // Remove key prefix if it exists (e.g., "A. " or "A. A. ")
+              let cleanValue = opt.trim();
+              // Remove patterns like "A. ", "A. A. ", etc.
+              const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
+              cleanValue = cleanValue.replace(keyPrefixPattern, '');
+              // Also remove duplicate key patterns like "A. A. "
+              const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
+              cleanValue = cleanValue.replace(duplicatePattern, '');
+              
+              return {
+                key: key,
+                value: cleanValue,
+                effect: ''
+              };
+            });
+          } else if (flatOptions[0] && typeof flatOptions[0] === 'object') {
+            // If it's an array of objects
+            if (flatOptions[0].key && flatOptions[0].value) {
+              // Already in correct format, just ensure all have effect and clean values
+              q.options = flatOptions.map((opt: any) => {
+                let cleanValue = String(opt.value || '').trim();
+                const key = String(opt.key || '').trim();
+                // Remove key prefix if it exists in the value
+                if (key && cleanValue.startsWith(key + '. ')) {
+                  cleanValue = cleanValue.substring(key.length + 2);
+                }
+                // Remove duplicate key patterns
+                const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
+                cleanValue = cleanValue.replace(duplicatePattern, '');
+                
+                return {
+                  key: key,
+                  value: cleanValue,
+                  effect: opt.effect || ''
+                };
+              });
+            } else {
+              // If it's an array of objects but without key/value structure, try to extract
+              q.options = flatOptions.map((opt: any, idx: number) => {
+                if (typeof opt === 'string') {
+                  const key = String.fromCharCode(65 + idx);
+                  let cleanValue = opt.trim();
+                  // Remove key prefix if it exists
+                  const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
+                  cleanValue = cleanValue.replace(keyPrefixPattern, '');
+                  return {
+                    key: key,
+                    value: cleanValue,
+                    effect: ''
+                  };
+                }
+                // If it's an object, try to preserve structure
+                const key = opt.key || String.fromCharCode(65 + idx);
+                let cleanValue = String(opt.value || opt.text || opt.label || opt).trim();
+                // Remove key prefix if it exists
+                if (cleanValue.startsWith(key + '. ')) {
+                  cleanValue = cleanValue.substring(key.length + 2);
+                }
+                return {
+                  key: key,
+                  value: cleanValue,
+                  effect: opt.effect || opt.description || ''
+                };
+              });
+            }
+          }
+        }
+        return q;
+      });
+
+      console.log('📝 Transformed questions:', JSON.stringify(transformedQuestions, null, 2));
 
       // Update modal with text overlay questions
       setPosterMCQData({
         session_id: posterSessionId,
-        questions: result.questions,
+        questions: transformedQuestions,
         message: result.message || 'Customize text overlay',
         hint: 'Answer these questions to customize the text on your poster',
       });
@@ -1716,7 +1945,43 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     router.replace('/home');
   };
 
-  const handleSaveAndLeave = async () => {
+  // Save current image to local storage - show file name modal first
+  const handleSave = async () => {
+    if (!currentImage) {
+      Alert.alert('Error', 'No image to save');
+      return;
+    }
+
+    // Show file name modal
+    setPendingSaveAction(() => async (fileName: string) => {
+      try {
+        console.log('💾 Saving image locally from CanvasEditor with name:', fileName);
+        const localUri = await saveImageLocally(currentImage!, fileName);
+
+        if (!localUri) {
+          Alert.alert('Error', 'Failed to save image locally');
+          return;
+        }
+
+        Alert.alert('Success', `"${fileName}" saved to device files.`);
+        handleLeave();
+      } catch (error) {
+        console.error('❌ Error saving image locally from CanvasEditor:', error);
+        Alert.alert('Error', 'Failed to save image locally');
+      }
+    });
+    setShowFileNameModal(true);
+  };
+
+  const handleFileNameConfirm = (fileName: string) => {
+    setShowFileNameModal(false);
+    if (pendingSaveAction) {
+      pendingSaveAction(fileName);
+      setPendingSaveAction(null);
+    }
+  };
+
+  const handleAddToProjects = async () => {
     if (!currentImage) {
       console.log('⚠️ No image to save');
       clearAllState();
@@ -1746,11 +2011,55 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setShowProjectSelectModal(true);
   };
 
-  const handleSelectProject = (selectedProjectId: string) => {
+  const handleSelectProject = async (selectedProjectId: string) => {
     setSelectedSaveProjectId(selectedProjectId);
     setShowProjectSelectModal(false);
-    setNewItemName('');
-    setShowSaveNameModal(true);
+
+    if (!currentImage) {
+      Alert.alert('No Image', 'Please add an image first before saving to a project');
+      return;
+    }
+
+    // Show file name modal before saving
+    setPendingSaveAction(() => async (fileName: string) => {
+      try {
+        setLoading(true);
+
+        // Save to selected project with user-provided name
+        const savedItem = await ProjectService.saveItem(selectedProjectId, currentImage!, fileName);
+        if (!savedItem) {
+          throw new Error('Failed to save image to project');
+        }
+
+        // Remember that this image was saved so we don't show the project modal again
+        setSavedProjectId(selectedProjectId);
+        setSavedItemId(savedItem.id);
+
+        // Attempt to delete the original file if it's a local file
+        try {
+          if (currentImage!.startsWith('file://') || currentImage!.startsWith(cacheDirectory || '')) {
+            await deleteAsync(currentImage!, { idempotent: true });
+            console.log('🗑️ Deleted original file:', currentImage);
+          }
+        } catch (delErr) {
+          console.warn('Could not delete original file:', delErr);
+        }
+
+        // Refresh project list and update UI state
+        const projects = await ProjectService.getProjects();
+        setAvailableProjects(projects);
+        setProjectsSelected(true);
+
+        const targetProject = projects.find(p => p.id === selectedProjectId);
+        Alert.alert('Saved', `"${fileName}" saved to project "${targetProject?.name || 'Project'}"`);
+      } catch (error) {
+        console.error('❌ Error saving to selected project:', error);
+        Alert.alert('Error', 'Failed to save image to project');
+      } finally {
+        setLoading(false);
+      }
+    });
+    setShowFileNameModal(true);
   };
 
   const handleCreateNewProject = () => {
@@ -1783,6 +2092,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setSelectedSaveProjectId(null);
     setNewProjectName('');
     setNewItemName('');
+    // After cancelling the Add to Projects flow, return to the Leave Editor menu
+    if (!projectsSelected) {
+      // If the image was already saved, leave immediately
+      if (savedProjectId || savedItemId) {
+        handleLeave();
+      } else {
+        setShowLeaveModal(true);
+      }
+    }
   };
 
   const handleConfirmSaveName = () => {
@@ -1816,6 +2134,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       if (result) {
         console.log('✅ Project saved:', result.item.name, 'in project:', result.project.name);
+        // Remember saved ids to prevent reopening save modal for same image
+        try {
+          setSavedProjectId(result.project.id);
+          setSavedItemId(result.item.id);
+        } catch (e) {
+          console.warn('Could not set saved project flags:', e);
+        }
         Alert.alert(
           'Success',
           saveItemId ? 'Saved successfully' : `"${result.item.name}" saved to ${result.project.name}!`
@@ -2054,7 +2379,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             setTopBarHeight(height);
           }}
         >
-          <TouchableOpacity style={styles.iconButton} onPress={() => setShowLeaveModal(true)}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => {
+              if (savedProjectId || savedItemId) {
+                handleLeave();
+              } else {
+                setShowLeaveModal(true);
+              }
+            }}
+          >
             <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
           </TouchableOpacity>
 
@@ -2262,6 +2596,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       onPathsChange={handlePathsChange}
                       existingPaths={currentDrawingPaths}
                       onDrawingComplete={handleDrawingComplete}
+                      strokeWidth={selectedTool === 'sketch_to_image' ? 8 : 5}
+                      strokeOpacity={1}
                     />
                   )}
 
@@ -2395,7 +2731,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           onLayersChange={handleLayersChange}
           onLayerSelect={handleLayerSelect}
           onAddLayer={handleAddNewLayer}
-          visible={shownImage !== null && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && !showRefineModal}
+          visible={shownImage !== null && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && !showRefineModal && !showAIStudioModal}
           canvasImage={canvasImage}
           onUndo={handleLayerUndo}
           onRedo={handleLayerRedo}
@@ -2405,7 +2741,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       </View>
 
       {/* Bottom Bar */}
-      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !isBlurEnabled && !showSuggestions && (
+      {!showPromptModal && !showReplicationModal && !showColorAdjustment && !isBlurEnabled && !showSuggestions && !showIdeationModal && !showRefineModal && (
         <View
           style={styles.bottomBar}
           onLayout={(event) => {
@@ -2413,74 +2749,91 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             setBottomBarHeight(height);
           }}
         >
-          <View style={styles.bottomActions}>
-            <TouchableOpacity
-              style={[styles.bottomActionButton, showSuggestions && { backgroundColor: "#232325", borderRadius: 12 }]}
-              onPress={() => setShowSuggestions(s => !s)}
-              disabled={loading || !currentImage || !smartSuggestionsReady}
-            >
-              <Ionicons
-                name="bulb-outline"
-                size={24}
-                color={showSuggestions ? "#31a8ff" : smartSuggestionsReady ? "#ffffff" : "#666666"}
-              />
-            </TouchableOpacity>
+          <View style={[styles.bottomActionsContainer, hideBottomActions && { visibility: 'hidden' }]}>
+            <View style={styles.bottomActions}>
+              {/* Smart Suggestions - Button 0 */}
+              <TouchableOpacity
+                style={[styles.bottomActionButton, showSuggestions && styles.bottomActionButtonActive]}
+                onPress={() => setShowSuggestions(s => !s)}
+                disabled={loading || !currentImage || disabledButtons.includes(0)}
+              >
+                <MaterialIcons
+                  name="lightbulb-outline"
+                  size={24}
+                  color={disabledButtons.includes(0) ? "#666666" : showSuggestions ? "#31a8ff" : currentImage ? "#ffffff" : "#666666"}
+                />
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.bottomActionButton}
-              onPress={() => {
-                setShowReplicationModal(true);
-                setShowIdeationModal(false);
-                setShowRefineModal(false);
-                setShowAIStudioModal(false);
-                setShowFiltersModal(false);
-              }}
-              disabled={loading}
-            >
-              <MaterialIcons name="content-copy" size={24} color="#ffffff" />
-            </TouchableOpacity>
+              {/* Replication - Button 1 */}
+              <TouchableOpacity
+                style={[styles.bottomActionButton, showReplicationModal && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setShowReplicationModal(true);
+                  setShowIdeationModal(false);
+                  setShowRefineModal(false);
+                  setShowAIStudioModal(false);
+                  setShowFiltersModal(false);
+                }}
+                disabled={loading || disabledButtons.includes(1)}
+              >
+                <MaterialIcons
+                  name="content-copy"
+                  size={24}
+                  color={disabledButtons.includes(1) ? "#666666" : showReplicationModal ? "#31a8ff" : "#ffffff"}
+                />
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.bottomActionButton}
-              onPress={() => {
-                setShowIdeationModal(true);
-                setShowReplicationModal(false);
-                setShowRefineModal(false);
-                setShowAIStudioModal(false);
-                setShowFiltersModal(false);
-              }}
-              disabled={loading}
-            >
-              <MaterialIcons name="auto-awesome" size={24} color="#ffffff" />
-            </TouchableOpacity>
+              {/* Poster - Button 2 - Generates poster without opening modal */}
+              <TouchableOpacity
+                style={[styles.bottomActionButton, isPosterActive && styles.bottomActionButtonActive]}
+                onPress={handlePosterGeneration}
+                disabled={loading || disabledButtons.includes(2) || !currentImage}
+              >
+                <MaterialIcons
+                  name="auto-awesome"
+                  size={24}
+                  color={disabledButtons.includes(2) || !currentImage ? "#666666" : isPosterActive ? "#31a8ff" : "#ffffff"}
+                />
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.bottomActionButton}
-              onPress={() => {
-                setShowRefineModal(true);
-                setShowReplicationModal(false);
-                setShowIdeationModal(false);
-                setShowAIStudioModal(false);
-                setShowFiltersModal(false);
-              }}
-              disabled={loading}
-            >
-              <MaterialIcons name="dashboard" size={24} color="#ffffff" />
-            </TouchableOpacity>
+              {/* Dashboard - Button 3 */}
+              <TouchableOpacity
+                style={[styles.bottomActionButton, showRefineModal && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setShowRefineModal(true);
+                  setShowReplicationModal(false);
+                  setShowIdeationModal(false);
+                  setShowAIStudioModal(false);
+                  setShowFiltersModal(false);
+                }}
+                disabled={loading || disabledButtons.includes(3)}
+              >
+                <MaterialIcons
+                  name="dashboard"
+                  size={24}
+                  color={disabledButtons.includes(3) ? "#666666" : showRefineModal ? "#31a8ff" : "#ffffff"}
+                />
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.bottomActionButton}
-              onPress={() => {
-                setShowAIStudioModal(true);
-                setShowFiltersModal(false);
-                setShowRefineModal(false);
-                setShowReplicationModal(false);
-                setShowIdeationModal(false);
-              }}
-              disabled={loading}
-            >
-              <MaterialIcons name="auto-fix-high" size={24} color="#ffffff" />
-            </TouchableOpacity>
+              {/* Tools - Button 4 - Last button */}
+              <TouchableOpacity
+                style={[styles.bottomActionButton, showAIStudioModal && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setShowAIStudioModal(true);
+                  setShowFiltersModal(false);
+                  setShowRefineModal(false);
+                  setShowReplicationModal(false);
+                  setShowIdeationModal(false);
+                }}
+                disabled={loading || disabledButtons.includes(4)}
+              >
+                <MaterialIcons
+                  name="build"
+                  size={24}
+                  color={disabledButtons.includes(4) ? "#666666" : showAIStudioModal ? "#31a8ff" : "#ffffff"}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
@@ -2567,23 +2920,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
-      {!showPromptModal && !loading && (
-        <TouchableOpacity
-          style={[
-            styles.aiSidebarToggle,
-            showAISidebar && styles.aiSidebarToggleOpen
-          ]}
-          onPress={() => setShowAISidebar(!showAISidebar)}
-          disabled={loading}
-        >
-          <MaterialIcons
-            name={showAISidebar ? "chevron-right" : "chevron-left"}
-            size={20}
-            color="rgba(255, 255, 255, 0.9)"
-          />
-        </TouchableOpacity>
-      )}
-
       {/* Prompt Modal */}
       <Modal
         visible={showPromptModal}
@@ -2600,6 +2936,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     ref={chatScrollRef}
                     style={styles.chatScroll}
                     contentContainerStyle={styles.chatScrollContent}
+                    keyboardShouldPersistTaps="handled"
                   >
                     {chatMessages.map((msg, idx) => (
                       <View
@@ -2700,7 +3037,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     <Text style={styles.emptyLayersSubtext}>Tap the + button to add a layer</Text>
                   </View>
                 ) : (
-                  <ScrollView style={styles.layersList}>
+                  <ScrollView keyboardShouldPersistTaps="handled" style={styles.layersList}>
                     {layers.map((layer, index) => (
                       <TouchableOpacity
                         key={layer.id}
@@ -2804,6 +3141,52 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             onTextToolPress={handleTextToolPress}
             onSelectToolPress={handleSelectToolPress}
             onSmartLassoPress={handleSmartLassoPress}
+            // Open project selection modal so user can choose where to save
+            onProjectsPress={async () => {
+              console.log('📁 Open Save To Project modal from sidebar');
+              setShowAISidebar(false);
+
+              // Check if there's an image to save
+              if (!currentImage) {
+                Alert.alert('No Image', 'Please add an image first before saving to a project');
+                return;
+              }
+
+              // If this image was already saved to a project, don't re-open the save modal
+              if ((savedProjectId && savedItemId) || (projectId && itemId)) {
+                console.log('ℹ️ Image already saved to project, skipping save modal');
+                Alert.alert('Saved', 'This image is already saved to a project');
+                return;
+              }
+
+              // If editing an existing item, show name input modal directly
+              if (projectId && itemId) {
+                setNewItemName(itemName || 'AI Edit');
+                setShowSaveNameModal(true);
+                return;
+              }
+
+              // For new items, show project selection (reuse existing logic from handleAddToProjects)
+              try {
+                const projects = await ProjectService.getProjects();
+                setAvailableProjects(projects);
+                setSelectedSaveProjectId(null);
+                setNewProjectName('');
+                setNewItemName('');
+                setShowProjectSelectModal(true);
+                setProjectsSelected(true);
+              } catch (error) {
+                console.error('❌ Error loading projects:', error);
+                Alert.alert('Error', 'Failed to load projects');
+              }
+            }}
+          // DnD controls
+          // onDnDToggle={() => setDndActive(prev => !prev)}
+          // dndActive={dndActive}
+          // samAvailable={!!sam.masks && sam.masks.length > 0}
+          // onSendDnD={async () => {
+          // ... your existing DnD code
+          // }}
           />
         </>
       )}
@@ -2853,7 +3236,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
         canvasImageUri={currentImage}
         onApplyImage={handleApplySuggestionImage}
-        onReadyChange={setSmartSuggestionsReady}
       />
 
       <AspectRatioModal
@@ -2873,10 +3255,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         targetImage={currentImage}
       />
 
-      <AIStudioModal
+      <AIToolsModal
         visible={showAIStudioModal}
         onClose={() => { setShowAIStudioModal(false); setSelectedTool(null); }}
-        currentImage={currentImage}
+        disabled={loading}
+        onToolSelect={handleToolSelect}
       />
 
       {/* Filters Modal */}
@@ -2898,7 +3281,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => { setShowRefineModal(false); setSelectedTool(null); }}
         onImageRefined={(refinedImageUri) => {
           console.log('✅ Image refined, updating canvas');
+          setPreviousImage(currentImage); // Save current before updating for slider comparison
           setCurrentImage(refinedImageUri);
+          setHasRedoAvailable(false);
           setCanvasImage(refinedImageUri);
           setSharedImage(refinedImageUri);
           // Don't update generatedImage - keep the original INPUT image for future refinements
@@ -2984,6 +3369,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onColorSelect={handleSketchColorSelect}
       />
 
+      {/* File Name Modal */}
+      <FileNameModal
+        visible={showFileNameModal}
+        onClose={() => {
+          setShowFileNameModal(false);
+          setPendingSaveAction(null);
+        }}
+        onConfirm={handleFileNameConfirm}
+        title="Name Your File"
+        placeholder="Enter file name..."
+      />
+
       {/* Color Adjustment Panel */}
       {currentImage && (
         <ColorAdjustmentPanel
@@ -3037,21 +3434,32 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 </TouchableOpacity>
 
                 <Text style={styles.leaveModalTitle}>Leave Editor?</Text>
-                <Text style={styles.leaveModalText}>
-                  Do you want to save your work before leaving?
-                </Text>
+                <TouchableOpacity
+                  onPress={handleAddToProjects}
+                  style={[styles.saveNameInput, styles.addToProjectButton]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.saveLeaveButtonText}>Add To Project</Text>
+                </TouchableOpacity>
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  placeholder="Edit name"
+                  placeholderTextColor="#888"
+                />
                 <View style={styles.leaveModalButtons}>
                   <TouchableOpacity
-                    style={styles.leaveButton}
                     onPress={handleLeave}
+                    style={styles.leaveButton}
                   >
-                    <Text style={styles.leaveButtonText}>Exit</Text>
+                    <Text style={styles.leaveButtonText}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
+                    onPress={handleSave}
                     style={styles.saveLeaveButton}
-                    onPress={handleSaveAndLeave}
                   >
-                    <Text style={styles.saveLeaveButtonText}>Save & Exit</Text>
+                    <Text style={styles.saveLeaveButtonText}>Save</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -3069,7 +3477,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <Text style={styles.saveNameTitle}>Save To Project</Text>
                 <Text style={styles.saveNameSubtitle}>Select a project to save your edit</Text>
 
-                <ScrollView style={styles.projectList} showsVerticalScrollIndicator={false}>
+                <ScrollView keyboardShouldPersistTaps="handled" style={styles.projectList} showsVerticalScrollIndicator={false}>
                   <TouchableOpacity
                     style={styles.createProjectOption}
                     onPress={handleCreateNewProject}
@@ -3368,7 +3776,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: 'rgba(26, 26, 26, 0.6)',
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.8)',
+    // borderColor: 'rgba(255, 255, 255, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -3396,7 +3804,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   bottomBar: {
-    backgroundColor: '#000000ff',
+    backgroundColor: '#000000',
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     paddingBottom: 8,
@@ -3405,17 +3813,41 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 50,
+    borderColor: 'black',
+  },
+  bottomActionsContainer: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    paddingTop: 12,
   },
   bottomActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 24,
+    gap: 12,
+    backgroundColor: 'transparent',
+    backdropFilter: 'blur(20px)',
+    borderRadius: 24,
+    paddingVertical: 10,
     paddingHorizontal: 20,
-    marginBottom: 12,
-    paddingTop: 12,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
   bottomActionButton: {
-    padding: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+  },
+  bottomActionButtonActive: {
+    backgroundColor: 'rgba(49, 168, 255, 0.15)',
   },
   aiSidebarToggle: {
     position: 'absolute',
@@ -3763,6 +4195,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#cccccc',
     marginBottom: 24,
+  },
+  addToProjectButton: {
+    backgroundColor: '#31a8ff',
+    borderColor: '#31a8ff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   leaveModalButtons: {
     flexDirection: 'row',

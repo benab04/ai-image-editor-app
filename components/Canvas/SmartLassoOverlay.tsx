@@ -200,6 +200,8 @@ export default function SmartLassoOverlay({
     }, "")
     : "";
 
+  if (!visible) return null;
+
   return (
     <Modal
       visible={visible}

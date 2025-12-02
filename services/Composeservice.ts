@@ -1,6 +1,5 @@
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE_URL = 'https://vjsreekar--drag-drop-simple-fastapi-app.modal.run';
 
 export interface ComposeRequest {
   image_base64: string;

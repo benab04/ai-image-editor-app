@@ -4,22 +4,22 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
-  Dimensions,
-  GestureResponderEvent,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  PanResponder,
-  PanResponderGestureState,
-  PanResponderInstance,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View,
+    ActivityIndicator,
+    Dimensions,
+    GestureResponderEvent,
+    Image,
+    KeyboardAvoidingView,
+    Modal,
+    PanResponder,
+    PanResponderGestureState,
+    PanResponderInstance,
+    Platform,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    View,
 } from 'react-native';
 import { createMasks, CreateMasksResponse } from '../../services/SAMService';
 import { convertImageToBase64 } from '../../utils/imageUtils';
@@ -77,7 +77,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     bottom: 300,
   });
 
-  const API_BASE = 'https://eshwaroctnob--replication-pipeline-fastapi-app.modal.run';
+  const API_BASE = 'https://13.127.190.82.nip.io/';
 
   const handleSelectImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -417,33 +417,44 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       checkRateLimit();
 
       console.log('🎨 Starting replication...');
-      console.log('📝 Parameters entered:', parameters);
-      console.log('📝 Parameters trimmed:', parameters.trim());
-      console.log('📝 Sending text_input:', parameters.trim() || undefined);
+      console.log('📝 User prompt:', parameters.trim() || 'No prompt provided');
 
-      // Convert images to base64
-      const referenceBase64 = await convertImageToBase64(referenceImage);
-      const targetBase64 = await convertImageToBase64(targetImage);
+      // Create FormData for multipart/form-data
+      const formData = new FormData();
 
-      const requestBody = {
-        reference_image_base64: referenceBase64,
-        original_image_base64: targetBase64,
-        text_input: parameters.trim() || undefined,
-      };
+      // Add user_prompt (text field)
+      if (parameters.trim()) {
+        formData.append('user_prompt', parameters.trim());
+      }
 
-      console.log('📤 Request body (without images):', {
-        text_input: requestBody.text_input,
-        reference_image_length: referenceBase64.length,
-        original_image_length: targetBase64.length,
+      // Add original_image (file field)
+      formData.append('original_image', {
+        uri: targetImage,
+        type: 'image/jpeg',
+        name: 'original_image.jpg',
+      } as any);
+
+      // Add reference_image (file field)
+      formData.append('reference_image', {
+        uri: referenceImage,
+        type: 'image/jpeg',
+        name: 'reference_image.jpg',
+      } as any);
+
+      console.log('📤 Sending multipart form with:', {
+        user_prompt: parameters.trim() || 'none',
+        original_image: 'attached',
+        reference_image: 'attached',
       });
 
-      // Call the replication API
+      // Call the replication API with multipart/form-data
       const response = await axios.post(
-        `${API_BASE}/generate`,
-        requestBody,
+        // `${API_BASE}/replicate`,
+        `${API_BASE}/api/v1/replicate`,
+        formData,
         {
           headers: {
-            'Content-Type': 'application/json',
+            'Content-Type': 'multipart/form-data',
           },
           timeout: API_TIMEOUT,
         }
@@ -451,19 +462,19 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
       console.log('✅ Replication response:', {
         success: response.data.success,
-        hasImage: !!response.data.output_image_base64,
-        promptLength: response.data.refined_prompt?.length,
+        hasImage: !!response.data.edited_image_base64,
       });
-
-      if (response.data.success && response.data.output_image_base64) {
+      // console.log(response.data.edited_image_base64)
+      if (response.data.edited_image_base64) {
+        console.log('🖼️ Replicated image received');
         // Convert base64 to data URI if needed
-        const imageBase64 = response.data.output_image_base64.startsWith('data:')
-          ? response.data.output_image_base64
-          : `data:image/png;base64,${response.data.output_image_base64}`;
+        const imageBase64 = response.data.edited_image_base64.startsWith('data:')
+          ? response.data.edited_image_base64
+          : `data:image/png;base64,${response.data.edited_image_base64}`;
 
         // Call the callback with the generated image
         if (onImageGenerated) {
-          onImageGenerated(imageBase64, response.data.refined_prompt || '');
+          onImageGenerated(imageBase64, '');
         }
 
         // Close the modal

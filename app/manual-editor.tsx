@@ -6,18 +6,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
-  Dimensions,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  useColorScheme,
-  View,
+    Alert,
+    Dimensions,
+    Image,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    useColorScheme,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
@@ -637,13 +637,15 @@ export default function ManualEditorScreen() {
     router.replace('/home');
   };
 
-  // Save and exit - save project then clear state
-  const handleSaveAndExit = async () => {
+  // Save and exit - save project then clear statie
+  const handleAddToProjects = async () => {
     // If editing an existing item, save directly
     if (currentImageUri && currentProjectId && currentItemId) {
       performSaveAndExit(currentProjectId, currentItemId);
       return;
     }
+
+    // on clicking save, just save locally
 
     // For new items, show project selection
     if (currentImageUri) {
@@ -1037,6 +1039,7 @@ export default function ManualEditorScreen() {
                     showsHorizontalScrollIndicator={false}
                     style={styles.colorScrollView}
                     contentContainerStyle={styles.colorScrollContent}
+                    keyboardShouldPersistTaps="handled"
                   >
                     {colorPalette.map((color, index) => (
                       <TouchableOpacity
@@ -1093,6 +1096,7 @@ export default function ManualEditorScreen() {
             showsHorizontalScrollIndicator={false}
             style={styles.toolsScroll}
             contentContainerStyle={styles.toolsScrollContent}
+            keyboardShouldPersistTaps="handled"
           >
             {tools.map((tool) => (
               <TouchableOpacity
@@ -1230,21 +1234,32 @@ export default function ManualEditorScreen() {
                 <Text style={[styles.modalTitle, isDarkMode && styles.modalTitleDark]}>
                   Leave Editor?
                 </Text>
-                <Text style={[styles.modalMessage, isDarkMode && styles.modalMessageDark]}>
-                  Do you want to save your work before leaving?
-                </Text>
+                <TouchableOpacity
+                  onPress={handleAddToProjects}
+                  style={[styles.saveNameInput, styles.addToProjectButton]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.saveButtonText}>Add To Project</Text>
+                </TouchableOpacity>
+                <TextInput
+                  style={styles.saveNameInput}
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  placeholder="name"
+                  placeholderTextColor="#888"
+                />
                 <View style={styles.modalButtons}>
                   <TouchableOpacity
                     onPress={handleExit}
                     style={[styles.modalButton, styles.exitButton]}
                   >
-                    <Text style={styles.exitButtonText}>Exit</Text>
+                    <Text style={styles.exitButtonText}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={handleSaveAndExit}
+                    onPress={handleAddToProjects}
                     style={[styles.modalButton, styles.saveButton]}
                   >
-                    <Text style={styles.saveButtonText}>Save & Exit</Text>
+                    <Text style={styles.saveButtonText}>Save</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1262,7 +1277,7 @@ export default function ManualEditorScreen() {
                 <Text style={styles.saveNameTitle}>Save to Project</Text>
                 <Text style={styles.saveNameSubtitle}>Choose a project or create a new one</Text>
 
-                <ScrollView style={styles.projectList} showsVerticalScrollIndicator={false}>
+                <ScrollView style={styles.projectList} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                   <TouchableOpacity
                     style={styles.createProjectOption}
                     onPress={handleCreateNewProject}
@@ -1657,6 +1672,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#3a3a3a',
     marginBottom: 20,
+  },
+  addToProjectButton: {
+    backgroundColor: '#31a8ff',
+    borderColor: '#31a8ff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   saveNameButtons: {
     flexDirection: 'row',

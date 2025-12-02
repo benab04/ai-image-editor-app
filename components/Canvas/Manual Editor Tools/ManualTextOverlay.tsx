@@ -130,7 +130,7 @@ export default function ManualTextOverlay({
         locationX <= text.x + textDims.width + padding &&
         locationY >= text.y - padding &&
         locationY <= text.y + textDims.height + padding
-      );
+    );
     });
 
     if (tappedText && !tappedText.locked) {
@@ -149,17 +149,17 @@ export default function ManualTextOverlay({
       } else {
         // Single tap - edit existing text
         setSelectedTextId(null);
-        setEditingTextId(tappedText.id);
-        setInputText(tappedText.text);
-        setInputPosition({ x: tappedText.x, y: tappedText.y });
-        setSelectedColor(tappedText.color);
-        setFontSize(tappedText.fontSize);
-        setFontFamily(tappedText.fontFamily || 'System');
-        setShowTextEditor(true);
-        onTextEditorStateChange?.(true);
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
+      setEditingTextId(tappedText.id);
+      setInputText(tappedText.text);
+      setInputPosition({ x: tappedText.x, y: tappedText.y });
+      setSelectedColor(tappedText.color);
+      setFontSize(tappedText.fontSize);
+      setFontFamily(tappedText.fontFamily || 'System');
+      setShowTextEditor(true);
+      onTextEditorStateChange?.(true);
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 100);
         lastTapRef.current = { time: now, textId: tappedText.id };
       }
     } else if (!tappedText) {
@@ -167,15 +167,15 @@ export default function ManualTextOverlay({
       setSelectedTextId(null);
       // Add new text only if not already editing
       if (!showTextEditor) {
-        setEditingTextId(null);
-        setInputText('');
-        setInputPosition({ x: locationX, y: locationY });
-        setFontSize(24);
-        setShowTextEditor(true);
-        onTextEditorStateChange?.(true);
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
+      setEditingTextId(null);
+      setInputText('');
+      setInputPosition({ x: locationX, y: locationY });
+      setFontSize(24);
+      setShowTextEditor(true);
+      onTextEditorStateChange?.(true);
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 100);
       }
       lastTapRef.current = { time: 0, textId: null };
     }
@@ -416,42 +416,42 @@ export default function ManualTextOverlay({
             )}
             
             {/* Text element */}
-            <View
+          <View
+            style={[
+              styles.textElement,
+              {
+                left: textElement.x,
+                top: textElement.y,
+              },
+            ]}
+              pointerEvents="none"
+          >
+            <Text
               style={[
-                styles.textElement,
+                styles.textContent,
                 {
-                  left: textElement.x,
-                  top: textElement.y,
+                  color: textElement.color,
+                  fontSize: textElement.fontSize,
+                  fontFamily: textElement.fontFamily !== 'System' ? textElement.fontFamily : undefined,
+                  textShadowColor: textElement.color === 'white' ? '#000' : '#fff',
+                  textShadowOffset: { width: 1, height: 1 },
+                  textShadowRadius: 2,
                 },
               ]}
-              pointerEvents="none"
             >
-              <Text
-                style={[
-                  styles.textContent,
-                  {
-                    color: textElement.color,
-                    fontSize: textElement.fontSize,
-                    fontFamily: textElement.fontFamily !== 'System' ? textElement.fontFamily : undefined,
-                    textShadowColor: textElement.color === 'white' ? '#000' : '#fff',
-                    textShadowOffset: { width: 1, height: 1 },
-                    textShadowRadius: 2,
-                  },
-                ]}
-              >
-                {textElement.text}
-              </Text>
+              {textElement.text}
+            </Text>
 
               {/* Delete button - only show when tool is enabled and NOT in editor and NOT locked and NOT selected */}
               {!showTextEditor && enabled && !textElement.locked && !isSelected && (
-                <TouchableOpacity
-                  style={styles.deleteIconButton}
-                  onPress={() => handleDeleteText(textElement.id)}
+              <TouchableOpacity
+                style={styles.deleteIconButton}
+                onPress={() => handleDeleteText(textElement.id)}
                   pointerEvents="auto"
-                >
-                  <MaterialIcons name="close" size={16} color="#ffffff" />
-                </TouchableOpacity>
-              )}
+              >
+                <MaterialIcons name="close" size={16} color="#ffffff" />
+              </TouchableOpacity>
+            )}
             </View>
           </View>
         );

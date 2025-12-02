@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Image,
@@ -44,6 +44,37 @@ export default function PosterMCQModal({
     const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
     const [customTexts, setCustomTexts] = useState<Record<string, string>>({});
     const [isLocked, setIsLocked] = useState(false);
+    const [textDecisionProcessing, setTextDecisionProcessing] = useState(false);
+
+    // Reset processing state when modal closes or questions change
+    useEffect(() => {
+        if (!visible) {
+            setTextDecisionProcessing(false);
+            setIsLocked(false);
+        }
+    }, [visible]);
+
+    useEffect(() => {
+        if (questions.length > 0) {
+            setTextDecisionProcessing(false);
+        }
+    }, [questions.length]);
+
+    // Log options when questions change
+    useEffect(() => {
+        if (questions.length > 0) {
+            console.log('📋 Poster Questions and Options:');
+            questions.forEach((question, index) => {
+                console.log(`\nQ${index + 1} (${question.id}): ${question.question}`);
+                console.log(`  Category: ${question.category}, Priority: ${question.priority}`);
+                console.log(`  Options (${question.options.length}):`);
+                question.options.forEach((option, optIdx) => {
+                    console.log(`    ${option.key}. ${option.value}`);
+                    console.log(`       Effect: ${option.effect}`);
+                });
+            });
+        }
+    }, [questions]);
 
     const handleOptionSelect = (questionId: string, optionKey: string) => {
         // Don't allow changes if locked
@@ -62,6 +93,7 @@ export default function PosterMCQModal({
                 return updated;
             });
         }
+        // Set the selected answer (this will disable the custom option)
         setSelectedAnswers(prev => ({
             ...prev,
             [questionId]: optionKey
@@ -72,16 +104,29 @@ export default function PosterMCQModal({
         // Don't allow changes if locked
         if (isLocked) return;
 
+        // Don't allow custom text if a regular option is already selected
+        if (selectedAnswers[questionId] && !customTexts[questionId]?.trim()) {
+            return;
+        }
+
+        // Apply character limit based on stage
+        // First set: 100 characters, Second set (text overlay): 20 characters
+        const maxLength = isTextOverlayStage ? 20 : 100;
+        const limitedText = text.length > maxLength ? text.substring(0, maxLength) : text;
+
         setCustomTexts(prev => ({
             ...prev,
-            [questionId]: text
+            [questionId]: limitedText
         }));
         // When custom text is entered, set the answer as the custom text
-        if (text.trim()) {
-            setSelectedAnswers(prev => ({
-                ...prev,
-                [questionId]: text.trim()
-            }));
+        if (limitedText.trim()) {
+            // Clear regular answer if custom text is entered
+            setSelectedAnswers(prev => {
+                const updated = { ...prev };
+                // Only keep custom text as answer, remove regular option key
+                updated[questionId] = limitedText.trim();
+                return updated;
+            });
         } else {
             // If text is cleared, remove the answer
             setSelectedAnswers(prev => {
@@ -122,6 +167,7 @@ export default function PosterMCQModal({
 
     const handleTextDecision = (optionKey: string) => {
         if (onTextDecision) {
+            setTextDecisionProcessing(true);
             setIsLocked(true);
             onTextDecision(optionKey);
         }
@@ -155,7 +201,14 @@ export default function PosterMCQModal({
                     <View style={{ width: 40 }} />
                 </View>
 
-                {/* Generated Image Preview (for text overlay stage) */}
+                {/* Questions with scrollable image */}
+                <ScrollView
+                    style={styles.scrollView}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={true}
+                    keyboardShouldPersistTaps="handled"
+                >
+                    {/* Generated Image Preview (for text overlay stage) - Now inside ScrollView */}
                 {generatedImageBase64 && isTextOverlayStage && (
                     <View style={styles.imagePreviewContainer}>
                         <Text style={styles.imagePreviewTitle}>Generated Poster</Text>
@@ -166,38 +219,9 @@ export default function PosterMCQModal({
                         />
                     </View>
                 )}
-
-                {/* Text Decision Question (special case) */}
-                {isTextOverlayStage && textQuestion && questions.length === 0 && (
-                    <View style={styles.textDecisionContainer}>
-                        <Text style={styles.textDecisionMessage}>{textQuestion.question}</Text>
-                        <View style={styles.textDecisionOptions}>
-                            {textQuestion.options.map((option, idx) => {
-                                const optionKey = String.fromCharCode(65 + idx); // A, B, C...
-                                return (
-                                    <TouchableOpacity
-                                        key={optionKey}
-                                        style={styles.textDecisionButton}
-                                        onPress={() => handleTextDecision(optionKey)}
-                                        disabled={loading}
-                                    >
-                                        <Text style={styles.textDecisionButtonText}>{option}</Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    </View>
-                )}
-
-                {/* Questions */}
-                <ScrollView
-                    style={styles.scrollView}
-                    contentContainerStyle={styles.scrollContent}
-                    showsVerticalScrollIndicator={false}
-                >
                     {questions.map((question, qIndex) => {
                         const hasCustomText = customTexts[question.id]?.trim();
-                        const hasRegularAnswer = selectedAnswers[question.id] && !hasCustomText;
+                        const hasRegularAnswer = selectedAnswers[question.id] && !hasCustomText && selectedAnswers[question.id] !== customTexts[question.id];
 
                         return (
                             <View key={`${question.id}-${qIndex}`} style={styles.questionCard}>
@@ -216,12 +240,13 @@ export default function PosterMCQModal({
 
                                 {/* Options */}
                                 <View style={styles.optionsContainer}>
-                                    {question.options.map((option) => {
+                                    {question.options && question.options.length > 0 ? (
+                                        question.options.map((option, optIndex) => {
                                         const isSelected = selectedAnswers[question.id] === option.key;
 
                                         return (
                                             <TouchableOpacity
-                                                key={option.key}
+                                                    key={`${question.id}-${option.key}-${optIndex}`}
                                                 style={[
                                                     styles.optionCard,
                                                     isSelected && styles.optionCardSelected,
@@ -244,25 +269,30 @@ export default function PosterMCQModal({
                                                         styles.optionKey,
                                                         isSelected && styles.optionKeySelected
                                                     ]}>
-                                                        {option.key}
+                                                            {option.key || String.fromCharCode(65 + optIndex)}
                                                     </Text>
                                                     <Text style={[
                                                         styles.optionValue,
                                                         isSelected && styles.optionValueSelected
                                                     ]}>
-                                                        {option.value}
+                                                            {option.value || 'Option'}
                                                     </Text>
                                                 </View>
 
+                                                    {option.effect && (
                                                 <Text style={[
                                                     styles.optionEffect,
                                                     isSelected && styles.optionEffectSelected
                                                 ]}>
                                                     {option.effect}
                                                 </Text>
+                                                    )}
                                             </TouchableOpacity>
                                         );
-                                    })}
+                                        })
+                                    ) : (
+                                        <Text style={styles.noOptionsText}>No options available</Text>
+                                    )}
 
                                     {/* Custom Option */}
                                     <View style={styles.customOptionContainer}>
@@ -294,14 +324,21 @@ export default function PosterMCQModal({
                                                 </Text>
                                             </View>
                                             <TextInput
-                                                style={styles.customTextInput}
+                                                style={[
+                                                    styles.customTextInput,
+                                                    hasRegularAnswer && styles.customTextInputDisabled
+                                                ]}
                                                 placeholder="Type your custom answer..."
                                                 placeholderTextColor="#6e7681"
                                                 value={customTexts[question.id] || ''}
                                                 onChangeText={(text) => handleCustomTextChange(question.id, text)}
-                                                multiline
+                                                multiline={!isTextOverlayStage}
+                                                maxLength={isTextOverlayStage ? 20 : 100}
                                                 editable={!isLocked && !hasRegularAnswer}
                                             />
+                                            <Text style={styles.characterCount}>
+                                                {(customTexts[question.id]?.length || 0)} / {isTextOverlayStage ? 20 : 100}
+                                            </Text>
                                         </TouchableOpacity>
                                     </View>
                                 </View>
@@ -309,6 +346,41 @@ export default function PosterMCQModal({
                         );
                     })}
                 </ScrollView>
+
+                {/* Text Decision Buttons (at bottom) */}
+                {isTextOverlayStage && textQuestion && questions.length === 0 && (
+                    <View style={styles.footer}>
+                        <Text style={styles.textDecisionMessage}>{textQuestion.question}</Text>
+                        <View style={styles.textDecisionOptions}>
+                            {textQuestion.options.map((option, idx) => {
+                                const optionKey = String.fromCharCode(65 + idx); // A, B, C...
+                                const isOptionA = optionKey === 'A';
+                                const isProcessing = isOptionA && textDecisionProcessing;
+                                
+                                return (
+                                    <TouchableOpacity
+                                        key={`text-decision-${optionKey}-${idx}`}
+                                        style={[
+                                            styles.textDecisionButton,
+                                            isProcessing && styles.textDecisionButtonProcessing
+                                        ]}
+                                        onPress={() => handleTextDecision(optionKey)}
+                                        disabled={loading || textDecisionProcessing}
+                                    >
+                                        {isProcessing ? (
+                                            <View style={styles.processingContainer}>
+                                                <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+                                                <Text style={styles.textDecisionButtonText}>Processing...</Text>
+                                            </View>
+                                        ) : (
+                                            <Text style={styles.textDecisionButtonText}>{option}</Text>
+                                        )}
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    </View>
+                )}
 
                 {/* Submit Button */}
                 {!(isTextOverlayStage && questions.length === 0) && (
@@ -375,7 +447,7 @@ const styles = StyleSheet.create({
     },
     scrollContent: {
         padding: 16,
-        paddingBottom: 100,
+        paddingBottom: 120,
     },
     questionCard: {
         backgroundColor: '#161b22',
@@ -502,6 +574,17 @@ const styles = StyleSheet.create({
         minHeight: 80,
         textAlignVertical: 'top',
     },
+    customTextInputDisabled: {
+        opacity: 0.5,
+        backgroundColor: '#1a1a1a',
+    },
+    characterCount: {
+        fontSize: 12,
+        color: '#8b949e',
+        textAlign: 'right',
+        marginTop: 4,
+        paddingRight: 4,
+    },
     footer: {
         position: 'absolute',
         bottom: 0,
@@ -531,9 +614,11 @@ const styles = StyleSheet.create({
     },
     imagePreviewContainer: {
         padding: 16,
+        marginBottom: 20,
         backgroundColor: '#161b22',
-        borderBottomWidth: 1,
-        borderBottomColor: '#30363d',
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#30363d',
     },
     imagePreviewTitle: {
         fontSize: 16,
@@ -548,15 +633,11 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         backgroundColor: '#0d1117',
     },
-    textDecisionContainer: {
-        padding: 16,
-        backgroundColor: '#161b22',
-    },
     textDecisionMessage: {
         fontSize: 18,
         fontWeight: '600',
         color: '#ffffff',
-        marginBottom: 20,
+        marginBottom: 16,
         textAlign: 'center',
         lineHeight: 26,
     },
@@ -570,9 +651,25 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
+    textDecisionButtonProcessing: {
+        backgroundColor: '#1f7a3d',
+        opacity: 0.8,
+    },
+    processingContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     textDecisionButtonText: {
         color: '#ffffff',
         fontSize: 16,
         fontWeight: '600',
+    },
+    noOptionsText: {
+        color: '#8b949e',
+        fontSize: 14,
+        fontStyle: 'italic',
+        textAlign: 'center',
+        padding: 16,
     },
 });
