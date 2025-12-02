@@ -11,6 +11,7 @@
     "lint": "expo lint"
   },
   "dependencies": {
+    "@clerk/clerk-expo": "^2.19.6",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/lato": "^0.4.1",
     "@expo-google-fonts/montserrat": "^0.4.2",
@@ -56,6 +57,7 @@
     "expo-media-library": "~18.2.0",
     "expo-navigation-bar": "~5.0.9",
     "expo-router": "~6.0.14",
+    "expo-secure-store": "~15.0.7",
     "expo-sharing": "^14.0.7",
     "expo-splash-screen": "~31.0.10",
     "expo-status-bar": "~3.0.8",

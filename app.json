@@ -78,7 +78,9 @@
           "photosPermission": "Allow Photos2030 to access your photos.",
           "savePhotosPermission": "Allow Photos2030 to save photos.",
           "isAccessMediaLocationEnabled": true,
-          "granularPermissions": ["photo"]
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ],
       [
@@ -86,7 +88,8 @@
         {
           "cameraPermission": "Allow Photos2030 to access your camera"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

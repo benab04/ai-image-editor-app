@@ -1,12 +1,14 @@
 import PreviousFiles from '@/components/HomePage/PreviousFiles';
+import { useUser } from '@clerk/clerk-expo';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
 import CameraModal from '../../components/HomePage/CameraModal';
@@ -14,10 +16,20 @@ import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import PermissionModal from '../../components/PermissionModal';
+import SignInPage from '../../components/authentication/sign-in';
+import { SignOutButton } from '../../components/authentication/sign-out-button';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { Project, ProjectService } from '../../services/ProjectService';
+
+// Detect whether Clerk publishable key is present at module load time.
+const _publishableKey =
+  (process.env.CLERK_PUBLISHABLE_KEY as string | undefined) ||
+  (Constants.expoConfig?.extra as any)?.CLERK_PUBLISHABLE_KEY ||
+  (Constants.manifest as any)?.extra?.CLERK_PUBLISHABLE_KEY ||
+  '';
+const clerkEnabled = Boolean(_publishableKey);
 
 export default function HomeScreen() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -27,6 +39,31 @@ export default function HomeScreen() {
   const { setEditorMode, clearAllState } = useEditor();
   const { setCameraImage } = useCameraFlow();
   const router = useRouter();
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+
+  // Only call the `useUser` hook if Clerk is enabled (determined at module load).
+  // This avoids `useUser` throwing when the app is rendered without a ClerkProvider.
+  let isSignedIn = false;
+  let user: any = null;
+  if (clerkEnabled) {
+    const userHook = useUser();
+    isSignedIn = !!userHook.isSignedIn;
+    user = userHook.user;
+  }
+
+  // Close sign-in modal automatically when user signs in
+  React.useEffect(() => {
+    if (isSignedIn) {
+      // Close any open popups/modals when the user signs in so the home
+      // screen is visible without navigation.
+      setShowSignInModal(false);
+      setShowAdobeStockModal(false);
+      setShowCamera(false);
+      setShowCanvasSizeModal(false);
+      setShowPermissionModal(false);
+      setShowProfileMenu(false);
+    }
+  }, [isSignedIn]);
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
   const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
@@ -34,6 +71,25 @@ export default function HomeScreen() {
   const [photoshootMode, setPhotoshootMode] = useState(false);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [localFileCount, setLocalFileCount] = useState(0);
+  const [showSignInModal, setShowSignInModal] = useState(false);
+  const scaleAnim = React.useRef(new Animated.Value(0.9)).current;
+  const opacityAnim = React.useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    if (showSignInModal) {
+      // pop-in animation
+      Animated.parallel([
+        Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, friction: 8 }),
+        Animated.timing(opacityAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
+      ]).start();
+    } else {
+      // reset values for next open
+      Animated.parallel([
+        Animated.timing(opacityAnim, { toValue: 0, duration: 120, useNativeDriver: true }),
+        Animated.timing(scaleAnim, { toValue: 0.9, duration: 120, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [showSignInModal, scaleAnim, opacityAnim]);
 
   // Load projects when screen comes into focus
   useFocusEffect(
@@ -164,9 +220,31 @@ export default function HomeScreen() {
         </View>
         <View style={styles.topRightIcons}>
           <Ionicons name="cloud-outline" size={24} color="#ffffff" style={styles.iconSpacing} />
-          <View style={styles.profileIcon}>
-            <Text style={styles.profileText}>JD</Text>
-          </View>
+          <TouchableOpacity
+            onPress={() => {
+              if (isSignedIn) {
+                // Open a small profile menu with sign-out
+                setShowProfileMenu(true);
+              } else {
+                // Open sign-in modal instead of navigating
+                setShowSignInModal(true);
+              }
+            }}
+          >
+            <View style={styles.profileIcon}>
+              <Text style={styles.profileText}>
+                {isSignedIn && user ? (
+                  // First letter of display name / firstName / username / email
+                  (user.firstName || user.username || (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) || (user.emailAddresses && user.emailAddresses[0]?.emailAddress) || '?')
+                    .toString()
+                    .charAt(0)
+                    .toUpperCase()
+                ) : (
+                  <Ionicons name="person-add" size={22} color="#ffffff" />
+                )}
+              </Text>
+            </View>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -346,6 +424,45 @@ export default function HomeScreen() {
         mode={canvasModalMode}
       />
 
+      {/* Sign-in Modal (animated pop-in) */}
+      <Modal
+        visible={showSignInModal}
+        transparent
+        animationType="none"
+        onRequestClose={() => setShowSignInModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View style={[styles.signInContainer, { transform: [{ scale: scaleAnim }], opacity: opacityAnim }]}> 
+            <View style={styles.signInHeader}>
+              <Text style={styles.signInTitle}>Sign in</Text>
+              <Pressable onPress={() => setShowSignInModal(false)} style={styles.signInClose}>
+                <Text style={styles.signInCloseText}>✕</Text>
+              </Pressable>
+            </View>
+            {clerkEnabled ? (
+              <SignInPage />
+            ) : (
+              <View style={styles.signInFallback}>
+                <Text style={{ color: '#fff' }}>Authentication is not configured.</Text>
+                <Text style={{ color: '#999', marginTop: 8 }}>Set CLERK_PUBLISHABLE_KEY to enable sign-in.</Text>
+              </View>
+            )}
+          </Animated.View>
+        </View>
+      </Modal>
+
+      {/* Profile menu shown when signed in */}
+      <Modal visible={showProfileMenu} transparent animationType="fade" onRequestClose={() => setShowProfileMenu(false)}>
+        <View style={{ flex: 1 }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setShowProfileMenu(false)} />
+          <View style={{ position: 'absolute', top: 60, right: 18, backgroundColor: '#0b0b0d', padding: 10, borderRadius: 10, width: 220, borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)' }}>
+            <Text style={{ color: '#fff', fontWeight: '700', marginBottom: 8 }}>{isSignedIn && user ? ((user.firstName || user.username || (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) || (user.emailAddresses && user.emailAddresses[0]?.emailAddress) || '?').toString()) : 'Account'}</Text>
+            <View style={{ height: 6 }} />
+            <SignOutButton onSignOut={() => setShowProfileMenu(false)} />
+          </View>
+        </View>
+      </Modal>
+
       {/* Adobe Stock Modal */}
       <AdobeStockModal
         visible={showAdobeStockModal}
@@ -483,5 +600,41 @@ const styles = StyleSheet.create({
     paddingVertical: 60,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  signInContainer: {
+    width: '100%',
+    maxWidth: 520,
+    backgroundColor: '#0f0f0f',
+    borderRadius: 12,
+    padding: 12,
+  },
+  signInHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  signInTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  signInClose: {
+    padding: 6,
+  },
+  signInCloseText: {
+    color: '#ffffff',
+    fontSize: 16,
+  },
+  signInFallback: {
+    padding: 16,
+    alignItems: 'center',
   },
 });
