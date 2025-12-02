@@ -467,25 +467,9 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           timeout: API_TIMEOUT,
         }
       );
-
-      console.log('✅ Replication response:', {
-        success: response.data.success,
-        hasImage: !!response.data.edited_image_base64,
-      });
-
+      
+      console.log('✅ Replication response:', response.data);
       setApiResponseReceived(true);
-
-      // Wait for animation to complete if it hasn't already
-      if (!animationComplete) {
-        await new Promise(resolve => {
-          const checkInterval = setInterval(() => {
-            if (animationComplete) {
-              clearInterval(checkInterval);
-              resolve(true);
-            }
-          }, 100);
-        });
-      }
 
       // Hide animation
       setShowLoadingAnimation(false);
