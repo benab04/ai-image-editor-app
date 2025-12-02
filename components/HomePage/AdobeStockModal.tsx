@@ -44,9 +44,9 @@ const STOCK_CATEGORIES = [
             'https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=400',
             'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=400',
             'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400',
-            'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400',
             'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400',
             'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=400',
+            'https://images.unsplash.com/photo-1531297484001-80022131f5a1?w=400',
         ],
     },
     {
@@ -65,14 +65,14 @@ const STOCK_CATEGORIES = [
     {
         name: 'Textures',
         images: [
-            'https://images.unsplash.com/photo-1557683316-973673baf926?w=400',
-            'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=400',
-            'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400',
-            'https://images.unsplash.com/photo-1553356084-58ef4a67b2a7?w=400',
-            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
-            'https://images.unsplash.com/photo-1502139214982-d0ad755818d8?w=400',
-            'https://images.unsplash.com/photo-1540206395-68808572332f?w=400',
-            'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=400',
+            'https://images.pexels.com/photos/235985/pexels-photo-235985.jpeg',
+            'https://images.pexels.com/photos/1509534/pexels-photo-1509534.jpeg',
+            'https://images.pexels.com/photos/172289/pexels-photo-172289.jpeg',
+            'https://images.pexels.com/photos/207300/pexels-photo-207300.jpeg',
+            'https://images.pexels.com/photos/235525/pexels-photo-235525.jpeg',
+            'https://images.pexels.com/photos/2117937/pexels-photo-2117937.jpeg',
+            'https://images.pexels.com/photos/317333/pexels-photo-317333.jpeg',
+            'https://images.pexels.com/photos/355288/pexels-photo-355288.jpeg',
         ],
     },
     {
@@ -106,12 +106,12 @@ const STOCK_CATEGORIES = [
         images: [
             'https://images.unsplash.com/photo-1557682224-5b8590cd9ec5?w=400',
             'https://images.unsplash.com/photo-1557682250-33bd709cbe85?w=400',
-            'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400',
             'https://images.unsplash.com/photo-1579546929662-711aa81148cf?w=400',
             'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=400',
             'https://images.unsplash.com/photo-1553356084-58ef4a67b2a7?w=400',
             'https://images.unsplash.com/photo-1557683316-973673baf926?w=400',
             'https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?w=400',
+            'https://images.pexels.com/photos/1323712/pexels-photo-1323712.jpeg',
         ],
     },
     {

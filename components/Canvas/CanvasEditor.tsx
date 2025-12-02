@@ -268,7 +268,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     onAllComplete: () => {
       console.log('✅ All animated messages complete');
     },
-    enabled: currentApiType !== null && loading,
+    enabled: currentApiType !== null && (loading || posterLoading || doodleProcessing),
   });
 
 

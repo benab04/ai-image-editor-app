@@ -779,7 +779,7 @@ const styles = StyleSheet.create({
     container: {
         position: 'absolute',
         right: 10,
-        bottom: 168 + (SCREEN_HEIGHT * 0.20),
+        bottom: 168 - (SCREEN_HEIGHT * 0.20),
         alignItems: 'flex-end',
         gap: 8,
     },

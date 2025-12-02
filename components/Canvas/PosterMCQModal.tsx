@@ -57,6 +57,10 @@ export default function PosterMCQModal({
     useEffect(() => {
         if (questions.length > 0) {
             setTextDecisionProcessing(false);
+            // Reset selectedAnswers and customTexts when questions change
+            setSelectedAnswers({});
+            setCustomTexts({});
+            setIsLocked(false);
         }
     }, [questions.length]);
 
@@ -209,16 +213,16 @@ export default function PosterMCQModal({
                     keyboardShouldPersistTaps="handled"
                 >
                     {/* Generated Image Preview (for text overlay stage) - Now inside ScrollView */}
-                {generatedImageBase64 && isTextOverlayStage && (
-                    <View style={styles.imagePreviewContainer}>
-                        <Text style={styles.imagePreviewTitle}>Generated Poster</Text>
-                        <Image
-                            source={{ uri: generatedImageBase64 }}
-                            style={styles.imagePreview}
-                            resizeMode="contain"
-                        />
-                    </View>
-                )}
+                    {generatedImageBase64 && isTextOverlayStage && (
+                        <View style={styles.imagePreviewContainer}>
+                            <Text style={styles.imagePreviewTitle}>Generated Poster</Text>
+                            <Image
+                                source={{ uri: generatedImageBase64 }}
+                                style={styles.imagePreview}
+                                resizeMode="contain"
+                            />
+                        </View>
+                    )}
                     {questions.map((question, qIndex) => {
                         const hasCustomText = customTexts[question.id]?.trim();
                         const hasRegularAnswer = selectedAnswers[question.id] && !hasCustomText && selectedAnswers[question.id] !== customTexts[question.id];
@@ -242,53 +246,53 @@ export default function PosterMCQModal({
                                 <View style={styles.optionsContainer}>
                                     {question.options && question.options.length > 0 ? (
                                         question.options.map((option, optIndex) => {
-                                        const isSelected = selectedAnswers[question.id] === option.key;
+                                            const isSelected = selectedAnswers[question.id] === option.key;
 
-                                        return (
-                                            <TouchableOpacity
+                                            return (
+                                                <TouchableOpacity
                                                     key={`${question.id}-${option.key}-${optIndex}`}
-                                                style={[
-                                                    styles.optionCard,
-                                                    isSelected && styles.optionCardSelected,
-                                                    (isLocked || hasCustomText) && styles.optionCardDisabled
-                                                ]}
-                                                onPress={() => handleOptionSelect(question.id, option.key)}
-                                                activeOpacity={0.7}
-                                                disabled={Boolean(isLocked || hasCustomText)}
-                                            >
-                                                <View style={styles.optionHeader}>
-                                                    <View style={[
-                                                        styles.optionRadio,
-                                                        isSelected && styles.optionRadioSelected
-                                                    ]}>
-                                                        {isSelected && (
-                                                            <View style={styles.optionRadioInner} />
-                                                        )}
-                                                    </View>
-                                                    <Text style={[
-                                                        styles.optionKey,
-                                                        isSelected && styles.optionKeySelected
-                                                    ]}>
+                                                    style={[
+                                                        styles.optionCard,
+                                                        isSelected && styles.optionCardSelected,
+                                                        (isLocked || hasCustomText) && styles.optionCardDisabled
+                                                    ]}
+                                                    onPress={() => handleOptionSelect(question.id, option.key)}
+                                                    activeOpacity={0.7}
+                                                    disabled={Boolean(isLocked || hasCustomText)}
+                                                >
+                                                    <View style={styles.optionHeader}>
+                                                        <View style={[
+                                                            styles.optionRadio,
+                                                            isSelected && styles.optionRadioSelected
+                                                        ]}>
+                                                            {isSelected && (
+                                                                <View style={styles.optionRadioInner} />
+                                                            )}
+                                                        </View>
+                                                        <Text style={[
+                                                            styles.optionKey,
+                                                            isSelected && styles.optionKeySelected
+                                                        ]}>
                                                             {option.key || String.fromCharCode(65 + optIndex)}
-                                                    </Text>
-                                                    <Text style={[
-                                                        styles.optionValue,
-                                                        isSelected && styles.optionValueSelected
-                                                    ]}>
+                                                        </Text>
+                                                        <Text style={[
+                                                            styles.optionValue,
+                                                            isSelected && styles.optionValueSelected
+                                                        ]}>
                                                             {option.value || 'Option'}
-                                                    </Text>
-                                                </View>
+                                                        </Text>
+                                                    </View>
 
                                                     {option.effect && (
-                                                <Text style={[
-                                                    styles.optionEffect,
-                                                    isSelected && styles.optionEffectSelected
-                                                ]}>
-                                                    {option.effect}
-                                                </Text>
+                                                        <Text style={[
+                                                            styles.optionEffect,
+                                                            isSelected && styles.optionEffectSelected
+                                                        ]}>
+                                                            {option.effect}
+                                                        </Text>
                                                     )}
-                                            </TouchableOpacity>
-                                        );
+                                                </TouchableOpacity>
+                                            );
                                         })
                                     ) : (
                                         <Text style={styles.noOptionsText}>No options available</Text>
@@ -356,7 +360,7 @@ export default function PosterMCQModal({
                                 const optionKey = String.fromCharCode(65 + idx); // A, B, C...
                                 const isOptionA = optionKey === 'A';
                                 const isProcessing = isOptionA && textDecisionProcessing;
-                                
+
                                 return (
                                     <TouchableOpacity
                                         key={`text-decision-${optionKey}-${idx}`}
