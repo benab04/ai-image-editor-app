@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View, StyleSheet, TouchableOpacity, Image as RNImage, Text, Image } from 'react-native';
-import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { CameraType, CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { useCanvas } from '../../contexts/CanvasContext';
-import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Modal, Image as RNImage, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCameraFlow } from '../../contexts/CameraFlowContext';
+import { useCanvas } from '../../contexts/CanvasContext';
 
 interface CameraModalProps {
     visible: boolean;
@@ -18,9 +18,14 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
     const cameraRef = useRef<any>(null);
     const [photoUri, setPhotoUri] = useState<string | null>(null);
     const [facing, setFacing] = useState<CameraType>('back');
+    const [torchOn, setTorchOn] = useState<boolean>(false);
     const [permission, requestPermission] = useCameraPermissions();
 
     // Add needed hooks
+    useEffect(() => {
+        // Turn off torch when switching to front camera (most devices don't support torch on front)
+        if (facing === 'front') setTorchOn(false);
+    }, [facing]);
     const { setCanvasData } = useCanvas();
     const { setCameraImage } = useCameraFlow();
     const router = useRouter();
@@ -32,6 +37,8 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
                 skipProcessing: false,
             });
             setPhotoUri(photo.uri);
+            // turn off torch after capture
+            setTorchOn(false);
         }
     };
 
@@ -67,11 +74,15 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
 
     const handleClose = () => {
         setPhotoUri(null);
+        setTorchOn(false);
         onClose();
     };
 
     useEffect(() => {
-        if (!visible) setPhotoUri(null);
+        if (!visible) {
+            setPhotoUri(null);
+            setTorchOn(false);
+        }
     }, [visible]);
 
     if (!visible) return null;
@@ -98,15 +109,27 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
                             style={{ flex: 1 }}
                             ref={cameraRef}
                             facing={facing}
-                            enableTorch={false}
+                            enableTorch={torchOn}
                         />
+
+                        {/* Top-right torch toggle */}
+                        <TouchableOpacity
+                            onPress={() => setTorchOn(prev => !prev)}
+                            style={[styles.topRightBtn, torchOn ? styles.topRightBtnActive : null]}
+                            accessibilityLabel={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'}
+                        >
+                            <MaterialIcons name={torchOn ? 'flash-on' : 'flash-off'} size={22} color={torchOn ? '#ffd54f' : '#fff'} />
+                        </TouchableOpacity>
+
                         <View style={styles.cameraControls}>
                             <TouchableOpacity onPress={handleClose} style={styles.roundBtn}>
                                 <MaterialIcons name="close" size={32} color="#fff" />
                             </TouchableOpacity>
+
                             <TouchableOpacity onPress={takePhoto} style={styles.captureBtn}>
                                 <MaterialIcons name="camera-alt" size={40} color="#fff" />
                             </TouchableOpacity>
+
                             <TouchableOpacity
                                 onPress={() => setFacing((prev) => (prev === 'back' ? 'front' : 'back'))}
                                 style={styles.roundBtn}
@@ -193,5 +216,22 @@ const styles = StyleSheet.create({
         paddingHorizontal: 18,
         paddingVertical: 11,
         borderRadius: 9,
+    }
+    ,
+    topRightBtn: {
+        position: 'absolute',
+        top: 36,
+        right: 18,
+        backgroundColor: 'rgba(32,32,32,0.6)',
+        padding: 8,
+        borderRadius: 18,
+        zIndex: 5,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    topRightBtnActive: {
+        backgroundColor: 'rgba(255,215,79,0.15)',
+        borderWidth: 1,
+        borderColor: '#ffd54f',
     }
 });

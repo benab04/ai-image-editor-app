@@ -20,7 +20,7 @@ import { useEditor } from '../../contexts/EditorContext';
 import { Project, ProjectItem, ProjectService } from '../../services/ProjectService';
 
 const { width, height } = Dimensions.get('window');
-const ITEM_WIDTH = (width - 60) / 2;
+const ITEM_WIDTH = (width - 100) / 2;
 
 interface PreviousProjectsProps {
   projects: Project[];

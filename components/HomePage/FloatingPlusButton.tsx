@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -144,6 +145,7 @@ export default function FloatingPlusButton() {
         onPress={() => setShowOptionsModal(true)}
         activeOpacity={0.9}
       >
+        <BlurView intensity={60} tint="dark" style={styles.blurView} />
         <View style={styles.iconCircle}>
           <MaterialIcons name="add" size={32} color="#ffffff" />
         </View>
@@ -209,8 +211,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   iconCircle: {
-    width: 72,
-    height: 72,
+    width: 76,
+    height: 76,
     borderRadius: 36,
     justifyContent: 'center',
     alignItems: 'center',

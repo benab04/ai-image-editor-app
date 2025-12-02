@@ -6,18 +6,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
-  Dimensions,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  useColorScheme,
-  View,
+    Alert,
+    Dimensions,
+    Image,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    useColorScheme,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
@@ -1250,16 +1250,16 @@ export default function ManualEditorScreen() {
                 />
                 <View style={styles.modalButtons}>
                   <TouchableOpacity
-                    onPress={handleAddToProjects}
-                    style={[styles.modalButton, styles.saveButton]}
-                  >
-                    <Text style={styles.saveButtonText}>Save</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
                     onPress={handleExit}
                     style={[styles.modalButton, styles.exitButton]}
                   >
                     <Text style={styles.exitButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleAddToProjects}
+                    style={[styles.modalButton, styles.saveButton]}
+                  >
+                    <Text style={styles.saveButtonText}>Save</Text>
                   </TouchableOpacity>
                 </View>
               </View>

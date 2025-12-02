@@ -1,5 +1,6 @@
 import PreviousFiles from '@/components/HomePage/PreviousFiles';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -8,6 +9,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
+import CameraModal from '../../components/HomePage/CameraModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
@@ -28,6 +30,8 @@ export default function HomeScreen() {
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
   const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
+  const [photoshootMode, setPhotoshootMode] = useState(false);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [localFileCount, setLocalFileCount] = useState(0);
 
@@ -115,6 +119,26 @@ export default function HomeScreen() {
       });
     }
   }
+
+  function handleSmartCreation(){
+
+  }
+
+  function handleAdobeCamera(){
+    // Open the in-app camera modal and route to the AI editor after capture
+      setPhotoshootMode(false);
+      setShowCamera(true);
+  }
+
+  function handleAdobePhotoshoot(){
+    // Open the in-app camera modal and route to the manual editor after capture
+    setPhotoshootMode(true);
+    setShowCamera(true);
+  }
+
+  function handleCatalogue(){
+
+  } 
 
   // When a previously saved local file is tapped, open it in the editor
   const handleOpenLocalFile = (uri: string) => {
@@ -219,6 +243,72 @@ export default function HomeScreen() {
             <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
           </TouchableOpacity>
         </View>
+        
+        <View style={styles.actionButtons}>
+          {/* Smart Creation */}
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleSmartCreation}
+          >
+            <LinearGradient
+              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']}  // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
+              <Ionicons name="color-wand" size={32} color="#ffffff" />
+            </LinearGradient>
+            <Text style={styles.actionText}>Smart{'\n'}Creation</Text>
+          </TouchableOpacity>
+
+          {/* Adobe Camera */}
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleAdobeCamera}
+          >
+            <LinearGradient
+              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']} // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
+              <Ionicons name="camera" size={32} color="#ffffff" />
+            </LinearGradient>
+            <Text style={styles.actionText}>Adobe{'\n'}Camera</Text>
+          </TouchableOpacity>
+
+          {/* Adobe Photoshoot */}
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleAdobePhotoshoot}
+          >
+            <LinearGradient
+              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']}  // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
+              <MaterialIcons name="videocam" size={32} color="#ffffff" />
+            </LinearGradient>
+            <Text style={styles.actionText}>Adobe{'\n'}Photoshoot</Text>
+          </TouchableOpacity>
+
+          {/* Catalogue */}
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleCatalogue}
+          >
+            <LinearGradient
+              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']} // tweak to taste
+              start={{ x: 0.3, y: 0.0 }}
+              end={{ x: 0.7, y: 1 }}
+              style={styles.iconCircle}
+            >
+              <Ionicons name="book" size={32} color="#ffffff" />
+            </LinearGradient>
+            <Text style={styles.actionText}>Catalogue</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Previous Files Section */}
         <View style={styles.projectsSection}>
@@ -262,13 +352,24 @@ export default function HomeScreen() {
         onClose={() => setShowAdobeStockModal(false)}
       />
 
-      {/* Permission Modal */}
+      {/* AdobeStockModalermission Modal */}
       <PermissionModal
         visible={showPermissionModal}
         onAllow={handleAllowPermission}
         onDeny={handleDenyPermission}
         title="Photos2030 needs permissions for accessing camera. You've already granted permission to another Expo experience. Allow Photos2030 to also use it?"
         message=""
+      />
+
+      <CameraModal
+        visible={showCamera}
+        onClose={() => setShowCamera(false)}
+        onSelect={(uri) => {
+          // CameraModal already sets canvas data and camera flow state, but ensure navigation
+          setCameraImage(uri);
+          setShowCamera(false);
+          router.push('/canvas-editor');
+        }}
       />
     </SafeAreaView>
   );

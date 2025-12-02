@@ -17,6 +17,7 @@ interface AIToolsSidebarProps {
   onSelectToolPress?: () => void;
   onSmartLassoPress?: () => void;
   onColorToolPress?: () => void;
+  onProjectsPress?: () => void; // New prop for Projects button
   // DnD controls
   onDnDToggle?: () => void;
   dndActive?: boolean;
@@ -56,6 +57,7 @@ export default function AIToolsSidebar({
   onSelectToolPress,
   onSmartLassoPress,
   onColorToolPress,
+  onProjectsPress,
   // DnD props
   onDnDToggle,
   dndActive,
@@ -73,24 +75,37 @@ export default function AIToolsSidebar({
   const scrollableTools = aiTools.filter(tool => !tool.isFixed);
 
   const handleToolPress = (toolId: string, category: string) => {
+
+    // Handle Projects tool - HIGHEST PRIORITY
+    if (toolId === 'projects') {
+      console.log('📁 Opening Save To Project modal from sidebar');
+      if (onProjectsPress) onProjectsPress();
+      onClose();
+      return;
+    }
+
+    // Handle Change Aspect Ratio
     if (toolId === 'change_aspect') {
       if (onAspectRatioPress) onAspectRatioPress();
       onClose();
       return;
     }
 
+    // Handle Sketch to Image
     if (toolId === 'sketch_to_image') {
       onToolSelect('sketch_to_image');
       onClose();
       return;
     }
 
+    // Handle Select tool
     if (toolId === 'select') {
       if (onSelectToolPress) onSelectToolPress();
       onClose();
       return;
     }
 
+    // Handle Add Text tool
     if (toolId === 'add-text') {
       if (selectedTool === 'add-text') {
         setSelectedTool(null);
@@ -103,6 +118,7 @@ export default function AIToolsSidebar({
       return;
     }
 
+    // Handle Adjustments (brightness, contrast, saturation, sharpen, blur)
     if (category === 'adjustment' && onAdjustmentSelect) {
       const adjustmentType = toolId as 'brightness' | 'contrast' | 'saturation' | 'sharpen' | 'blur';
       onAdjustmentSelect(adjustmentType);
@@ -110,12 +126,14 @@ export default function AIToolsSidebar({
       return;
     }
 
+    // Handle Smart Lasso
     if (toolId === 'smart-lasso') {
       if (onSmartLassoPress) onSmartLassoPress();
       onClose();
       return;
     }
 
+    // Handle Draw tool - show color picker
     if (toolId === 'draw') {
       if (selectedTool === 'draw') {
         setSelectedTool(null);
@@ -124,7 +142,11 @@ export default function AIToolsSidebar({
         return;
       }
       setShowColorPicker(true);
-    } else if (toolId === 'erase') {
+      return;
+    }
+
+    // Handle Erase tool
+    if (toolId === 'erase') {
       if (selectedTool === 'erase') {
         setSelectedTool(null);
         onToolSelect('');
@@ -133,16 +155,21 @@ export default function AIToolsSidebar({
         onToolSelect('erase');
       }
       onClose();
-    } else if (toolId === 'color') {
-      // Trigger color adjustment panel in CanvasEditor
+      return;
+    }
+
+    // Handle Color tool
+    if (toolId === 'color') {
       setSelectedTool('color');
       onToolSelect('color');
       onClose();
-    } else {
-      setSelectedTool(toolId);
-      onToolSelect(toolId);
-      onClose();
+      return;
     }
+
+    // Default handling for other tools
+    setSelectedTool(toolId);
+    onToolSelect(toolId);
+    onClose();
   };
 
   const handleColorSelect = (color: string) => {
@@ -187,7 +214,6 @@ export default function AIToolsSidebar({
       onPress={() => handleToolPress(tool.id, tool.category)}
       activeOpacity={0.8}
     >
-      {/* <BlurView intensity={10} tint="dark" style={StyleSheet.absoluteFill} /> */}
       <View style={styles.toolInnerRow}>
         <View style={styles.iconCircle}>
           {renderIcon(tool)}
@@ -303,8 +329,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#101012',
   },
   sidebarDark: {
-    // backgroundColor: '#575250',
-    backgroundColor: 'blur(10)'
+    backgroundColor: '#101012',
   },
 
   section: {

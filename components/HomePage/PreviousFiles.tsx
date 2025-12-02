@@ -24,7 +24,7 @@ import {
 } from '../../utils/imageUtils';
 
 const { width } = Dimensions.get('window');
-const ITEM_WIDTH = (width - 60) / 2;
+const ITEM_WIDTH = (width - 100) / 2;
 
 interface FileItem {
   uri: string;
