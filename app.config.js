@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import appJson from './app.json';
+import appJson from './app.base.json';
 
 // app.config.js reads environment variables (from .env during local dev)
 // and injects them into Expo's `extra` so `Constants.expoConfig.extra` is available
@@ -8,7 +8,7 @@ import appJson from './app.json';
 
 const extra = {
   ...(appJson.expo.extra || {}),
-  CLERK_PUBLISHABLE_KEY: process.env.CLERK_PUBLISHABLE_KEY || '',
+  CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_ADOBE_API_BASECLERK_PUBLISHABLE_KEY || '',
 };
 
 export default {

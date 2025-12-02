@@ -217,9 +217,9 @@ export default function HomeScreen() {
         console.error('Failed to get image size:', error);
         // Fallback to default size if we can't get dimensions
         setCanvasData('Imported Photo', '1080 x 1080', 'ai', [0, 1, 3]);
-        setEditorMode('ai');
+    setEditorMode('ai');
         setCameraImage(uri);
-        router.push('/canvas-editor');
+    router.push('/canvas-editor');
       });
     }
   }

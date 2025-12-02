@@ -2,12 +2,14 @@ import axios from 'axios';
 import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE = 'https://13.127.190.82.nip.io/';
+const API_BASE = "https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run/";
+// const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 
-const BASE_URL2 = 'https://13.127.190.82.nip.io/';
-const GENERATE_ENDPOINT2 = `${BASE_URL2}/generate`;
+// const BASE_URL2 = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
+const BASE_URL2 = "https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run/";
+const GENERATE_ENDPOINT2 = `${BASE_URL2}generate`;
 
 const Generate_Endpoint = `${API_BASE}/api/style-transfer-by-image`;
 
@@ -18,16 +20,10 @@ export type AIServiceResponse = {
 };
 
 export class StyleTransferByTextandImageService {
-  /**
-   * Convert URI to base64 string
-   */
   static async toBase64(uri: string): Promise<string> {
     return convertImageToBase64(uri);
   }
 
-  /**
-   * Handle timeout errors consistently
-   */
   private static handleTimeout(err: any): string {
     if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
       return "Request timeout after 5 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";

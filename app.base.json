@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Photos2030",
-    "slug": "Photos2030",
+    "name": "Photoshop",
+    "slug": "Photoshop",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "photos2030",
+    "scheme": "photoshop",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -13,6 +13,11 @@
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "This app needs access to your photos to let you select images for editing.",
         "NSCameraUsageDescription": "This app needs access to your camera to take photos."
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c3d2b4d1-f786-4a81-9233-d9a99ac9fe0d"
       }
     },
     "android": {
@@ -44,7 +49,7 @@
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO"
       ],
-      "package": "com.anonymous.Photos2030"
+      "package": "com.anonymous.Photoshop"
     },
     "web": {
       "output": "static",
@@ -68,15 +73,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Photos2030 to access your photos.",
-          "cameraPermission": "Allow Photos2030 to access your camera."
+          "photosPermission": "Allow Photoshop to access your photos.",
+          "cameraPermission": "Allow Photoshop to access your camera."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Allow Photos2030 to access your photos.",
-          "savePhotosPermission": "Allow Photos2030 to save photos.",
+          "photosPermission": "Allow Photoshop to access your photos.",
+          "savePhotosPermission": "Allow Photoshop to save photos.",
           "isAccessMediaLocationEnabled": true,
           "granularPermissions": [
             "photo"
@@ -86,7 +91,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Photos2030 to access your camera"
+          "cameraPermission": "Allow Photoshop to access your camera"
         }
       ],
       "expo-secure-store"

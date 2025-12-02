@@ -4,25 +4,26 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
-    ActivityIndicator,
-    Dimensions,
-    GestureResponderEvent,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    PanResponder,
-    PanResponderGestureState,
-    PanResponderInstance,
-    Platform,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
-    View,
+  ActivityIndicator,
+  Dimensions,
+  GestureResponderEvent,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  PanResponder,
+  PanResponderGestureState,
+  PanResponderInstance,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
 } from 'react-native';
 import { createMasks, CreateMasksResponse } from '../../services/SAMService';
 import { convertImageToBase64 } from '../../utils/imageUtils';
+import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
@@ -62,6 +63,9 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const [parameters, setParameters] = useState('');
   const [loading, setLoading] = useState(false);
   const [hasEnteredText, setHasEnteredText] = useState(false);
+  const [showLoadingAnimation, setShowLoadingAnimation] = useState(false);
+  const [animationComplete, setAnimationComplete] = useState(false);
+  const [apiResponseReceived, setApiResponseReceived] = useState(false);
 
   // SAM mask states
   const [samMasks, setSamMasks] = useState<{ mask_id: number; mask_base64: string; area: number; percentage_of_image: number }[]>([]);
@@ -77,7 +81,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     bottom: 300,
   });
 
-  const API_BASE = 'https://13.127.190.82.nip.io/';
+  const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
 
   const handleSelectImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -412,6 +416,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     }
 
     setLoading(true);
+    setShowLoadingAnimation(true);
+    setAnimationComplete(false);
+    setApiResponseReceived(false);
+
     try {
       // Check rate limit
       checkRateLimit();
@@ -464,6 +472,24 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         success: response.data.success,
         hasImage: !!response.data.edited_image_base64,
       });
+
+      setApiResponseReceived(true);
+
+      // Wait for animation to complete if it hasn't already
+      if (!animationComplete) {
+        await new Promise(resolve => {
+          const checkInterval = setInterval(() => {
+            if (animationComplete) {
+              clearInterval(checkInterval);
+              resolve(true);
+            }
+          }, 100);
+        });
+      }
+
+      // Hide animation
+      setShowLoadingAnimation(false);
+
       // console.log(response.data.edited_image_base64)
       if (response.data.edited_image_base64) {
         console.log('🖼️ Replicated image received');
@@ -485,6 +511,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       }
     } catch (error: any) {
       console.error('❌ Replication error:', error);
+      setShowLoadingAnimation(false);
       const errorMessage = error.response?.data?.error || error.message || 'Unknown error';
       alert(`Replication failed: ${errorMessage}`);
     } finally {
@@ -502,6 +529,9 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     setSelectedMaskId(null);
     setShowMaskSelection(false);
     setSamProcessing(false);
+    setShowLoadingAnimation(false);
+    setAnimationComplete(false);
+    setApiResponseReceived(false);
     onClose();
   };
 
@@ -930,6 +960,12 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           </View>
         </View>
       </Modal>
+
+      {/* Loading Animation */}
+      <ReplicationLoadingAnimation
+        visible={showLoadingAnimation}
+        onComplete={() => setAnimationComplete(true)}
+      />
     </>
   );
 }

@@ -133,9 +133,9 @@ export default function LearnPage() {
                 }}
               />
               {tutorial.duration && (
-                <View style={styles.durationBadge}>
-                  <Text style={styles.durationText}>{tutorial.duration}</Text>
-                </View>
+              <View style={styles.durationBadge}>
+                <Text style={styles.durationText}>{tutorial.duration}</Text>
+              </View>
               )}
               <View style={styles.playIconContainer}>
                 <MaterialIcons name="play-circle-filled" size={48} color="rgba(255, 255, 255, 0.9)" />

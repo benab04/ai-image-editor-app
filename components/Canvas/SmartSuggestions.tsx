@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 
 // API Base URLs
-const ADOBE_API_BASE = 'https://13.127.190.82.nip.io/';
+const ADOBE_API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
 const MIN_REQUEST_INTERVAL = 2000;
 const API_TIMEOUT = 420000;
 
@@ -113,8 +113,8 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
       if (resp.data && resp.data.success && resp.data.data && resp.data.data.processed_image_base64) {
         const imageBase64 = resp.data.data.processed_image_base64;
         // Ensure it's a data URI
-        const finalImageUri = imageBase64.startsWith('data:') 
-          ? imageBase64 
+        const finalImageUri = imageBase64.startsWith('data:')
+          ? imageBase64
           : `data:image/png;base64,${imageBase64}`;
         onApplyImage(finalImageUri);
         setTimeout(() => onClose(), 500);

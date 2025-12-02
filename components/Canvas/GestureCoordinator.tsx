@@ -1,13 +1,13 @@
 import axios from 'axios';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Animated,
-    Image,
-    PanResponder,
-    StyleSheet,
-    Text,
-    Vibration,
-    View
+  Animated,
+  Image,
+  PanResponder,
+  StyleSheet,
+  Text,
+  Vibration,
+  View
 } from 'react-native';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
@@ -32,10 +32,11 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-// const SEGMENT_API = 'https://13.127.190.82.nip.io//api/v1/sam3/segment';
-const SEGMENT_API = 'https://13.127.190.82.nip.io//api/v1/sam3/segment';
-// const COMPOSE_API = 'https://13.127.190.82.nip.io//api/dnd/relocate';
-const COMPOSE_API = 'https://13.127.190.82.nip.io//api/v1/dnd/relocate';
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
+// const SEGMENT_API = `${API_BASE}/api/v1/sam3/segment`;
+const SEGMENT_API = `${API_BASE}/api/v1/sam3/segment`;
+// const COMPOSE_API = `${API_BASE}/api/dnd/relocate`;
+const COMPOSE_API = `${API_BASE}/api/v1/dnd/relocate`;
 const LONG_PRESS_DURATION = 1000; // 1 second
 
 const toDataUri = (base64: string): string =>

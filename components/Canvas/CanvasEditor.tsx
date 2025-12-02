@@ -34,6 +34,7 @@ import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 
+import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
@@ -47,8 +48,8 @@ import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './Co
 import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
-import FilteredImage from './FilteredImage';
 import FileNameModal from './FileNameModal';
+import FilteredImage from './FilteredImage';
 import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
@@ -58,6 +59,7 @@ import CropModal from './Manual Editor Tools/CropModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
+import ProcessingOverlay from './ProcessingOverlay';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
@@ -85,12 +87,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showSaveNameModal, setShowSaveNameModal] = useState(false);
   const [showFileNameModal, setShowFileNameModal] = useState(false);
-  const [pendingSaveAction, setPendingSaveAction] = useState<(() => void) | null>(null);
+  const [pendingSaveAction, setPendingSaveAction] = useState<((fileName: string) => void) | null>(null);
   const [newProjectName, setNewProjectName] = useState('');
   const [newItemName, setNewItemName] = useState('');
   const [availableProjects, setAvailableProjects] = useState<any[]>([]);
   const [selectedSaveProjectId, setSelectedSaveProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [doodleProcessing, setDoodleProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [canSendButton, setCanSendButton] = useState(false);
   const [showComparisonSlider, setShowComparisonSlider] = useState(false);
@@ -222,6 +225,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [isTextOverlayStage, setIsTextOverlayStage] = useState(false);
   const [dndComposing, setDndComposing] = useState(false);
 
+  // Animated messages state
+  const [currentApiType, setCurrentApiType] = useState<'replication' | 'doodle' | 'styleTransfer' | 'poster' | null>(null);
+
   // Blur states (similar to manual mode)
   const [blurPaths, setBlurPaths] = useState<BlurPathData[]>([]);
   const [blurHistory, setBlurHistory] = useState<BlurPathData[][]>([[]]); // Start with empty array
@@ -252,6 +258,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
   const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
+
+  // Animated messages hook
+  const animatedMessages = useAnimatedMessages({
+    messages: currentApiType ? MESSAGE_SETS[currentApiType] : [],
+    onMessageComplete: (message) => {
+      setChatMessages(msgs => [...msgs, { from: 'ai', text: message }]);
+    },
+    onAllComplete: () => {
+      console.log('✅ All animated messages complete');
+    },
+    enabled: currentApiType !== null && loading,
+  });
+
 
   // Clear "saved to project" flags when image changes
   useEffect(() => {
@@ -325,7 +344,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const existingPaths = getCurrentPaths();
     console.log('📝 Loading existing paths for sketch_to_image:', existingPaths.length);
     setCurrentDrawingPaths(existingPaths);
-    
+
     // Ensure drawing is enabled
     console.log('✅ Sketch-to-image enabled with color:', color);
   };
@@ -912,6 +931,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     if (!currentImage || currentDrawingPaths.length === 0) return;
 
     setLoading(true);
+    setCurrentApiType('doodle');
     setErrorMsg(null);
     Keyboard.dismiss();
 
@@ -935,8 +955,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       console.log('✅ All two images captured successfully');
       console.log('  📦 Original:', originalImg.substring(0, 50));
       console.log('  📦 Composite:', compositeImageUri.substring(0, 50));
-
-      setChatMessages(msgs => [...msgs, { from: "user", text: 'Processing doodle...' }]);
 
       const result = await DoodleService.processDoodle(
         originalImg,
@@ -979,9 +997,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       console.error('❌ Error processing doodle:', err);
       setErrorMsg(errMessage);
       setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+    } finally {
+      setLoading(false);
+      setCurrentApiType(null);
+      animatedMessages.reset();
     }
-
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -1294,78 +1314,78 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               // If options is an array of arrays, flatten it
               flatOptions = q.options.flat();
             }
-            
-          // Check if first option is a string (simple array) or object (already formatted)
-          if (typeof flatOptions[0] === 'string') {
-            // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
-            q.options = flatOptions.map((opt: string, idx: number) => {
-              const key = String.fromCharCode(65 + idx); // A, B, C, ...
-              // Remove key prefix if it exists (e.g., "A. " or "A. A. ")
-              let cleanValue = opt.trim();
-              // Remove patterns like "A. ", "A. A. ", etc.
-              const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
-              cleanValue = cleanValue.replace(keyPrefixPattern, '');
-              // Also remove duplicate key patterns like "A. A. "
-              const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
-              cleanValue = cleanValue.replace(duplicatePattern, '');
-              
-              return {
-                key: key,
-                value: cleanValue,
-                effect: ''
-              };
-            });
-          } else if (flatOptions[0] && typeof flatOptions[0] === 'object') {
-            // If it's an array of objects
-            if (flatOptions[0].key && flatOptions[0].value) {
-              // Already in correct format, just ensure all have effect and clean values
-              q.options = flatOptions.map((opt: any) => {
-                let cleanValue = String(opt.value || '').trim();
-                const key = String(opt.key || '').trim();
-                // Remove key prefix if it exists in the value
-                if (key && cleanValue.startsWith(key + '. ')) {
-                  cleanValue = cleanValue.substring(key.length + 2);
-                }
-                // Remove duplicate key patterns
+
+            // Check if first option is a string (simple array) or object (already formatted)
+            if (typeof flatOptions[0] === 'string') {
+              // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
+              q.options = flatOptions.map((opt: string, idx: number) => {
+                const key = String.fromCharCode(65 + idx); // A, B, C, ...
+                // Remove key prefix if it exists (e.g., "A. " or "A. A. ")
+                let cleanValue = opt.trim();
+                // Remove patterns like "A. ", "A. A. ", etc.
+                const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
+                cleanValue = cleanValue.replace(keyPrefixPattern, '');
+                // Also remove duplicate key patterns like "A. A. "
                 const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
                 cleanValue = cleanValue.replace(duplicatePattern, '');
-                
+
                 return {
                   key: key,
                   value: cleanValue,
-                  effect: opt.effect || ''
+                  effect: ''
                 };
               });
-            } else {
-              // If it's an array of objects but without key/value structure, try to extract
-              q.options = flatOptions.map((opt: any, idx: number) => {
-                if (typeof opt === 'string') {
-                  const key = String.fromCharCode(65 + idx);
-                  let cleanValue = opt.trim();
-                  // Remove key prefix if it exists
-                  const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
-                  cleanValue = cleanValue.replace(keyPrefixPattern, '');
+            } else if (flatOptions[0] && typeof flatOptions[0] === 'object') {
+              // If it's an array of objects
+              if (flatOptions[0].key && flatOptions[0].value) {
+                // Already in correct format, just ensure all have effect and clean values
+                q.options = flatOptions.map((opt: any) => {
+                  let cleanValue = String(opt.value || '').trim();
+                  const key = String(opt.key || '').trim();
+                  // Remove key prefix if it exists in the value
+                  if (key && cleanValue.startsWith(key + '. ')) {
+                    cleanValue = cleanValue.substring(key.length + 2);
+                  }
+                  // Remove duplicate key patterns
+                  const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
+                  cleanValue = cleanValue.replace(duplicatePattern, '');
+
                   return {
                     key: key,
                     value: cleanValue,
-                    effect: ''
+                    effect: opt.effect || ''
                   };
-                }
-                // If it's an object, try to preserve structure
-                const key = opt.key || String.fromCharCode(65 + idx);
-                let cleanValue = String(opt.value || opt.text || opt.label || opt).trim();
-                // Remove key prefix if it exists
-                if (cleanValue.startsWith(key + '. ')) {
-                  cleanValue = cleanValue.substring(key.length + 2);
-                }
-                return {
-                  key: key,
-                  value: cleanValue,
-                  effect: opt.effect || opt.description || ''
-                };
-              });
+                });
+              } else {
+                // If it's an array of objects but without key/value structure, try to extract
+                q.options = flatOptions.map((opt: any, idx: number) => {
+                  if (typeof opt === 'string') {
+                    const key = String.fromCharCode(65 + idx);
+                    let cleanValue = opt.trim();
+                    // Remove key prefix if it exists
+                    const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
+                    cleanValue = cleanValue.replace(keyPrefixPattern, '');
+                    return {
+                      key: key,
+                      value: cleanValue,
+                      effect: ''
+                    };
+                  }
+                  // If it's an object, try to preserve structure
+                  const key = opt.key || String.fromCharCode(65 + idx);
+                  let cleanValue = String(opt.value || opt.text || opt.label || opt).trim();
+                  // Remove key prefix if it exists
+                  if (cleanValue.startsWith(key + '. ')) {
+                    cleanValue = cleanValue.substring(key.length + 2);
+                  }
+                  return {
+                    key: key,
+                    value: cleanValue,
+                    effect: opt.effect || opt.description || ''
+                  };
+                });
+              }
             }
-          }
           }
           return q;
         });
@@ -1424,6 +1444,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     if (!posterMCQData) return;
 
     setPosterLoading(true);
+    setCurrentApiType('poster');
     console.log('📤 Submitting poster MCQ answers...');
 
     // Check if this is text overlay stage
@@ -1557,6 +1578,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     setPosterLoading(false);
+    setCurrentApiType(null);
+    animatedMessages.reset();
   };
 
   const handleTextDecision = async (answer: string) => {
@@ -1602,7 +1625,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             // If options is an array of arrays, flatten it
             flatOptions = q.options.flat();
           }
-          
+
           // Check if first option is a string (simple array) or object (already formatted)
           if (typeof flatOptions[0] === 'string') {
             // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
@@ -1616,7 +1639,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               // Also remove duplicate key patterns like "A. A. "
               const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
               cleanValue = cleanValue.replace(duplicatePattern, '');
-              
+
               return {
                 key: key,
                 value: cleanValue,
@@ -1637,7 +1660,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 // Remove duplicate key patterns
                 const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
                 cleanValue = cleanValue.replace(duplicatePattern, '');
-                
+
                 return {
                   key: key,
                   value: cleanValue,
@@ -1700,6 +1723,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const imageBeforeEdit = currentImage;
     let result;
 
+    setCurrentApiType('styleTransfer');
+
     try {
       // Determine source image: use current image or generate blank canvas
       let sourceImageUri: string;
@@ -1725,7 +1750,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       // Route to appropriate API based on input type
       if (referenceImageForStyle) {
         // Use Generate_Endpoint for reference image style transfer
-        setChatMessages(msgs => [...msgs, { from: "user", text: 'Applying style from reference image...' }]);
         result = await StyleTransferByTextandImageService.styleTransferByImage(
           sourceImageUri,
           referenceImageForStyle
@@ -1774,6 +1798,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       const errMessage = "Image editing failed. Please try again.";
       setErrorMsg(errMessage);
       setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+    } finally {
+      setCurrentApiType(null);
+      animatedMessages.reset();
     }
   };
 
@@ -1785,6 +1812,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       ]);
       return;
     }
+
+    setCurrentApiType('styleTransfer');
 
     try {
       // Save the prompt before generation
@@ -1827,6 +1856,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       const errMessage = "Image generation failed. This feature is coming soon!";
       setErrorMsg(errMessage);
       setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+    } finally {
+      setCurrentApiType(null);
+      animatedMessages.reset();
     }
   };
 
@@ -3613,55 +3645,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </ViewShot>
       )}
 
-      {/* Loading overlay - COVERS ENTIRE SCREEN */}
-      {loading && (
-        <View style={{
-          ...StyleSheet.absoluteFillObject,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          zIndex: 10000,
-        }}
-          pointerEvents="auto"
-        >
-          <ActivityIndicator size="large" color="#31a8ff" />
-          <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 16, fontWeight: '500' }}>Processing...</Text>
-        </View>
-      )}
-
-      {/* Poster Loading overlay - COVERS ENTIRE SCREEN */}
-      {posterLoading && (
-        <View style={{
-          ...StyleSheet.absoluteFillObject,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          zIndex: 10000,
-        }}
-          pointerEvents="auto"
-        >
-          <ActivityIndicator size="large" color="#31a8ff" />
-          <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 18, fontWeight: '600' }}>Processing...</Text>
-          <Text style={{ color: '#999999', marginTop: 8, fontSize: 14 }}>Generating your poster</Text>
-        </View>
-      )}
-
-      {/* Drag & Drop Composing overlay - COVERS ENTIRE SCREEN */}
-      {dndComposing && (
-        <View style={{
-          ...StyleSheet.absoluteFillObject,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          zIndex: 10000,
-        }}
-          pointerEvents="auto"
-        >
-          <ActivityIndicator size="large" color="#31a8ff" />
-          <Text style={{ color: '#ffffff', marginTop: 10, fontSize: 18, fontWeight: '600' }}>Processing...</Text>
-          <Text style={{ color: '#999999', marginTop: 8, fontSize: 14 }}>Composing your image</Text>
-        </View>
-      )}
+      {/* Processing Overlay - Shows "Processing" on canvas */}
+      <ProcessingOverlay visible={loading || posterLoading || dndComposing} />
     </SafeAreaView>
   );
 }

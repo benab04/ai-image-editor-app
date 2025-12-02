@@ -23,21 +23,30 @@ type AIToolsModalProps = {
     visible: boolean;
     onClose: () => void;
     disabled?: boolean;
-  onToolSelect?: (toolId: string) => void;
+    onToolSelect?: (toolId: string) => void;
 };
 
 export default function AIToolsModal({ visible, onClose, disabled, onToolSelect }: AIToolsModalProps) {
     const tools: Tool[] = [
         // Row 1 - Top 4 (Purplish glassmorphism)
         { id: 'projects', icon: 'folder-outline', iconLibrary: 'Ionicons', label: 'Projects', onPress: () => { } },
-        { id: 'sketch-to-image', icon: 'pencil-outline', iconLibrary: 'Ionicons', label: 'Sketch to Image', onPress: () => {
-            if (onToolSelect) {
-                onToolSelect('sketch_to_image');
+        {
+            id: 'sketch-to-image', icon: 'pencil-outline', iconLibrary: 'Ionicons', label: 'Sketch to Image', onPress: () => {
+                if (onToolSelect) {
+                    onToolSelect('sketch_to_image');
+                }
+                onClose();
             }
-            onClose();
-        } },
+        },
         { id: 'change-aspect', icon: 'aspect-ratio', iconLibrary: 'MaterialIcons', label: 'Change Aspect', onPress: () => { } },
-        { id: 'ai-style', icon: 'auto-awesome', iconLibrary: 'MaterialIcons', label: 'AI Style', onPress: () => { } },
+        {
+            id: 'ai-style', icon: 'auto-awesome', iconLibrary: 'MaterialIcons', label: 'AI Style', onPress: () => {
+                if (onToolSelect) {
+                    onToolSelect('filters');
+                }
+                onClose();
+            }
+        },
         // Row 2 - Plain tools
         { id: 'ai-enhance', icon: 'sparkles-outline', iconLibrary: 'Ionicons', label: 'AI Enhance', onPress: () => { } },
         { id: 'pen-tool', icon: 'create-outline', iconLibrary: 'Ionicons', label: 'Pen tool', onPress: () => { } },

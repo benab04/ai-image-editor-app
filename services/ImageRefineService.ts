@@ -2,9 +2,9 @@ import axios from 'axios';
 import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const BASE_URL = 'https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run';
-const GENERATE_ENDPOINT = `${BASE_URL}/generate`;
-const GENERATE_ENDPOINT2 = `${BASE_URL}/generate`;
+const BASE_URL = 'https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run/';
+const GENERATE_ENDPOINT = `${BASE_URL}generate`;
+const GENERATE_ENDPOINT2 = `${BASE_URL}generate`;
 
 interface RefineImageResponse {
     success: boolean;
@@ -33,7 +33,7 @@ export async function refineImage(
         // Convert image URI to base64 (handles all URI types: file://, content://, data:, http://, https://)
         // This is the same approach used in styleTransferByText
         const imgBase64 = await convertImageToBase64(imageUri);
-        
+
         console.log('📁 Converted image URI to base64, length:', imgBase64.length);
 
         // Write base64 to temporary file for FormData
@@ -41,7 +41,7 @@ export async function refineImage(
         await writeAsStringAsync(tempFilePath, imgBase64, {
             encoding: 'base64',
         });
-        
+
         const filePathForFormData = tempFilePath;
 
         // Convert slider value from 0-10 to 0.0-1.0
@@ -62,7 +62,7 @@ export async function refineImage(
         formData.append('file', imageBlob);
         formData.append('prompt', prompt);
         console.log('prompt in refine image', prompt);
-        
+
         formData.append('slider_value', normalizedValue as any);
         formData.append('num_inference_steps', '10');
         formData.append('seed', '10');
@@ -74,7 +74,7 @@ export async function refineImage(
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
-                timeout: 60000, // 60 second timeout
+                timeout: 420000, // 7 minutes timeout
             }
         );
 
@@ -152,7 +152,7 @@ export async function refineImageWithFixedValue(
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
-                timeout: 60000, // 60 second timeout
+                timeout: 420000, // 7 minutes timeout
             }
         );
 
