@@ -215,11 +215,11 @@ export default function CropModal({
         {/* Header Bar */}
         <View style={[styles.headerBar, isDarkMode ? styles.headerDark : styles.headerLight]}>
           <TouchableOpacity onPress={onClose} style={styles.headerButton}>
-            <MaterialIcons name="close" size={24} color="#ffffff" />
+            <MaterialIcons name="close" size={28} color="#ffffff" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Crop</Text>
-          <TouchableOpacity onPress={handleCrop} style={styles.cropButton}>
-            <MaterialIcons name="check" size={24} color="#ffffff" />
+          <TouchableOpacity onPress={handleCrop} style={styles.headerButton}>
+            <MaterialIcons name="check" size={28} color="#0CC6FF" />
           </TouchableOpacity>
         </View>
 
@@ -434,16 +434,14 @@ const styles = StyleSheet.create({
   },
   headerButton: {
     padding: 8,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '600',
     color: '#ffffff',
-  },
-  cropButton: {
-    padding: 8,
-    backgroundColor: '#0CC6FF',
-    borderRadius: 8,
   },
   canvasArea: {
     flex: 1,

@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Svg, { Rect } from 'react-native-svg';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -53,6 +54,9 @@ export default function TextOverlay({
   const [fontSize, setFontSize] = useState(24);
   const [fontFamily, setFontFamily] = useState<string>('System');
   const [showFontPicker, setShowFontPicker] = useState(false);
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
+  const [draggingSelectedText, setDraggingSelectedText] = useState(false);
+  const lastTapRef = useRef<{ time: number; textId: string | null }>({ time: 0, textId: null });
 
   const fontOptions = [
     { label: 'System Default', value: 'System' },
@@ -97,7 +101,7 @@ export default function TextOverlay({
   }, []);
 
   const handleCanvasTap = (event: any) => {
-    if (!enabled || draggingTextId) return;
+    if (!enabled || draggingTextId || draggingSelectedText) return;
 
     const { locationX, locationY } = event.nativeEvent;
 
@@ -110,27 +114,50 @@ export default function TextOverlay({
     );
 
     if (tappedText && !tappedText.locked) {
-      setEditingTextId(tappedText.id);
-      setInputText(tappedText.text);
-      setInputPosition({ x: tappedText.x, y: tappedText.y });
-      setSelectedColor(tappedText.color);
-      setFontSize(tappedText.fontSize);
-      setFontFamily(tappedText.fontFamily || 'System');
-      setShowColorPicker(true);
-      onTextEditorStateChange?.(true);
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 100);
+      // Check for double tap
+      const now = Date.now();
+      const isDoubleTap = 
+        lastTapRef.current.textId === tappedText.id &&
+        now - lastTapRef.current.time < 300;
+
+      if (isDoubleTap) {
+        // Double tap - select text for dragging
+        setSelectedTextId(tappedText.id);
+        setShowColorPicker(false);
+        onTextEditorStateChange?.(false);
+        lastTapRef.current = { time: 0, textId: null };
+      } else {
+        // Single tap - edit existing text
+        setSelectedTextId(null);
+        setEditingTextId(tappedText.id);
+        setInputText(tappedText.text);
+        setInputPosition({ x: tappedText.x, y: tappedText.y });
+        setSelectedColor(tappedText.color);
+        setFontSize(tappedText.fontSize);
+        setFontFamily(tappedText.fontFamily || 'System');
+        setShowColorPicker(true);
+        onTextEditorStateChange?.(true);
+        setTimeout(() => {
+          inputRef.current?.focus();
+        }, 100);
+        lastTapRef.current = { time: now, textId: tappedText.id };
+      }
     } else if (!tappedText) {
-      setEditingTextId(null);
-      setInputText('');
-      setInputPosition({ x: locationX, y: locationY });
-      setFontSize(24);
-      setShowColorPicker(true);
-      onTextEditorStateChange?.(true);
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 100);
+      // Tapped on empty space - deselect
+      setSelectedTextId(null);
+      // Add new text only if not already editing
+      if (!showColorPicker) {
+        setEditingTextId(null);
+        setInputText('');
+        setInputPosition({ x: locationX, y: locationY });
+        setFontSize(24);
+        setShowColorPicker(true);
+        onTextEditorStateChange?.(true);
+        setTimeout(() => {
+          inputRef.current?.focus();
+        }, 100);
+      }
+      lastTapRef.current = { time: 0, textId: null };
     }
   };
 
@@ -202,20 +229,58 @@ export default function TextOverlay({
     updateParent(newTexts);
   };
 
+  // Calculate text dimensions for bounds checking
+  const getTextDimensions = (textElement: TextElement) => {
+    // Estimate text width based on character count and font size
+    const estimatedWidth = textElement.text.length * (textElement.fontSize * 0.6);
+    const estimatedHeight = textElement.fontSize * 1.5;
+    return { width: estimatedWidth, height: estimatedHeight };
+  };
+
   const createPanResponder = (textElement: TextElement) => {
     if (textElement.locked) {
       return { panHandlers: {} };
     }
 
+    // Only allow dragging if text is selected (double tapped)
+    const isSelected = selectedTextId === textElement.id;
+    if (!isSelected) {
+      return { panHandlers: {} };
+    }
+
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponder: (evt) => {
+        // Don't start pan responder if touch is on button areas
+        const { locationX, locationY } = evt.nativeEvent;
+        const textDims = getTextDimensions(textElement);
+        const padding = 20;
+        const buttonSize = 30;
+        const buttonMargin = 10;
+        
+        // Check if touch is in delete button area (top left)
+        if (locationX < buttonSize + buttonMargin && locationY < buttonSize + buttonMargin) {
+          return false;
+        }
+        // Check if touch is in confirm button area (top right)
+        if (locationX > textDims.width + padding * 2 - buttonSize - buttonMargin && locationY < buttonSize + buttonMargin) {
+          return false;
+        }
+        return true;
+      },
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
-        setDraggingTextId(textElement.id);
+        setDraggingSelectedText(true);
       },
       onPanResponderMove: (evt, gestureState) => {
-        const newX = Math.max(0, Math.min(canvasWidth - 100, textElement.x + gestureState.dx));
-        const newY = Math.max(0, Math.min(canvasHeight - 40, textElement.y + gestureState.dy));
+        const textDims = getTextDimensions(textElement);
+        const padding = 20; // Padding for the selection rectangle
+        
+        // Calculate bounds - ensure text stays within canvas
+        const maxX = canvasWidth - textDims.width - padding;
+        const maxY = canvasHeight - textDims.height - padding;
+        
+        const newX = Math.max(padding, Math.min(maxX, textElement.x + gestureState.dx));
+        const newY = Math.max(padding, Math.min(maxY, textElement.y + gestureState.dy));
 
         const newTexts = textElements.map((text) =>
           text.id === textElement.id
@@ -230,8 +295,14 @@ export default function TextOverlay({
         setTextElements(newTexts);
       },
       onPanResponderRelease: (evt, gestureState) => {
-        const newX = Math.max(0, Math.min(canvasWidth - 100, textElement.x + gestureState.dx));
-        const newY = Math.max(0, Math.min(canvasHeight - 40, textElement.y + gestureState.dy));
+        const textDims = getTextDimensions(textElement);
+        const padding = 20;
+        
+        const maxX = canvasWidth - textDims.width - padding;
+        const maxY = canvasHeight - textDims.height - padding;
+        
+        const newX = Math.max(padding, Math.min(maxX, textElement.x + gestureState.dx));
+        const newY = Math.max(padding, Math.min(maxY, textElement.y + gestureState.dy));
 
         const newTexts = textElements.map((text) =>
           text.id === textElement.id
@@ -244,9 +315,22 @@ export default function TextOverlay({
         );
 
         updateParent(newTexts);
-        setDraggingTextId(null);
+        setDraggingSelectedText(false);
       },
     });
+  };
+
+  const handleConfirmSelectedText = () => {
+    // Confirm/place the selected text at its current position
+    setSelectedTextId(null);
+  };
+
+  const handleDeleteSelectedText = () => {
+    if (selectedTextId) {
+      const newTexts = textElements.filter((text) => text.id !== selectedTextId);
+      updateParent(newTexts);
+      setSelectedTextId(null);
+    }
   };
 
   return (
@@ -255,48 +339,108 @@ export default function TextOverlay({
         styles.container,
         { width: canvasWidth, height: canvasHeight },
       ]}
-      onStartShouldSetResponder={() => enabled && !showColorPicker}
-      onResponderRelease={enabled && !showColorPicker ? handleCanvasTap : undefined}
+      onStartShouldSetResponder={() => enabled && !showColorPicker && !draggingSelectedText}
+      onResponderRelease={enabled && !showColorPicker && !draggingSelectedText ? handleCanvasTap : undefined}
     >
       {textElements.map((textElement) => {
-        const panResponder = enabled ? createPanResponder(textElement) : { panHandlers: {} };
+        const isSelected = selectedTextId === textElement.id;
+        const panResponder = enabled && isSelected ? createPanResponder(textElement) : { panHandlers: {} };
+        const textDims = getTextDimensions(textElement);
+        const padding = 20;
+        const selectionWidth = textDims.width + padding * 2;
+        const selectionHeight = textDims.height + padding * 2;
 
         return (
-          <View
-            key={textElement.id}
-            style={[
-              styles.textElement,
-              {
-                left: textElement.x,
-                top: textElement.y,
-              },
-            ]}
-            {...panResponder.panHandlers}
-          >
-            <Text
+          <View key={textElement.id}>
+            {/* Selection rectangle with dotted border */}
+            {isSelected && enabled && !showColorPicker && (
+              <View
+                style={[
+                  styles.selectionContainer,
+                  {
+                    left: textElement.x - padding,
+                    top: textElement.y - padding,
+                    width: selectionWidth,
+                    height: selectionHeight,
+                  },
+                ]}
+                {...panResponder.panHandlers}
+              >
+                {/* Dashed border using SVG */}
+                <Svg
+                  width={selectionWidth}
+                  height={selectionHeight}
+                  style={styles.selectionSvg}
+                >
+                  <Rect
+                    x={1}
+                    y={1}
+                    width={selectionWidth - 2}
+                    height={selectionHeight - 2}
+                    stroke="#31a8ff"
+                    strokeWidth={2}
+                    strokeDasharray="8, 4"
+                    fill="rgba(49, 168, 255, 0.1)"
+                    rx={4}
+                  />
+                </Svg>
+                
+                {/* Delete icon - top left */}
+                <TouchableOpacity
+                  style={styles.selectionDeleteButton}
+                  onPress={handleDeleteSelectedText}
+                  activeOpacity={0.7}
+                >
+                  <MaterialIcons name="delete" size={20} color="#ffffff" />
+                </TouchableOpacity>
+                
+                {/* Confirm icon - top right */}
+                <TouchableOpacity
+                  style={styles.selectionConfirmButton}
+                  onPress={handleConfirmSelectedText}
+                  activeOpacity={0.7}
+                >
+                  <MaterialIcons name="check" size={20} color="#ffffff" />
+                </TouchableOpacity>
+              </View>
+            )}
+            
+            {/* Text element */}
+            <View
               style={[
-                styles.textContent,
+                styles.textElement,
                 {
-                  color: textElement.color,
-                  fontSize: textElement.fontSize,
-                  fontFamily: textElement.fontFamily !== 'System' ? textElement.fontFamily : undefined,
-                  textShadowColor: textElement.color === 'white' ? '#000' : '#fff',
-                  textShadowOffset: { width: 1, height: 1 },
-                  textShadowRadius: 2,
+                  left: textElement.x,
+                  top: textElement.y,
                 },
               ]}
             >
-              {textElement.text}
-            </Text>
-
-            {!showColorPicker && enabled && !textElement.locked && (
-              <TouchableOpacity
-                style={styles.deleteIconButton}
-                onPress={() => handleDeleteText(textElement.id)}
+              <Text
+                style={[
+                  styles.textContent,
+                  {
+                    color: textElement.color,
+                    fontSize: textElement.fontSize,
+                    fontFamily: textElement.fontFamily !== 'System' ? textElement.fontFamily : undefined,
+                    textShadowColor: textElement.color === 'white' ? '#000' : '#fff',
+                    textShadowOffset: { width: 1, height: 1 },
+                    textShadowRadius: 2,
+                  },
+                ]}
               >
-                <MaterialIcons name="close" size={16} color="#ffffff" />
-              </TouchableOpacity>
-            )}
+                {textElement.text}
+              </Text>
+
+              {/* Delete button - only show when tool is enabled and NOT in editor and NOT locked and NOT selected */}
+              {!showColorPicker && enabled && !textElement.locked && !isSelected && (
+                <TouchableOpacity
+                  style={styles.deleteIconButton}
+                  onPress={() => handleDeleteText(textElement.id)}
+                >
+                  <MaterialIcons name="close" size={16} color="#ffffff" />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
         );
       })}
@@ -310,7 +454,7 @@ export default function TextOverlay({
              },
           ]}
         >
-          {/* <View style={styles.fontPickerContainer}>
+          <View style={styles.fontPickerContainer}>
             <TouchableOpacity
               style={styles.fontPickerButton}
               onPress={() => setShowFontPicker(!showFontPicker)}
@@ -330,10 +474,13 @@ export default function TextOverlay({
                 data={fontOptions}
                 keyExtractor={(item) => item.value}
                 style={styles.fontOptionsContainer}
-                nestedScrollEnabled
-                scrollEnabled
-                showsVerticalScrollIndicator
+                contentContainerStyle={styles.fontOptionsContent}
+                scrollEnabled={true}
+                nestedScrollEnabled={true}
+                showsVerticalScrollIndicator={true}
+                bounces={false}
                 keyboardShouldPersistTaps="handled"
+                removeClippedSubviews={false}
                 renderItem={({ item: font }) => (
                   <TouchableOpacity
                     style={[
@@ -344,7 +491,7 @@ export default function TextOverlay({
                       setFontFamily(font.value);
                       setShowFontPicker(false);
                     }}
-                    activeOpacity={0.8}
+                    activeOpacity={0.7}
                   >
                     <Text
                       style={[
@@ -358,7 +505,7 @@ export default function TextOverlay({
                 )}
               />
             )}
-          </View> */}
+          </View>
 
           <View style={styles.topControls}>
             <TouchableOpacity style={styles.deleteButton} onPress={handleDeleteCurrentText}>
@@ -604,7 +751,10 @@ const styles = StyleSheet.create({
     marginTop: 8,
     borderWidth: 1,
     borderColor: '#333',
-    height: 200, // bounded height so FlatList can scroll
+    height: 180,
+  },
+  fontOptionsContent: {
+    paddingVertical: 4,
   },
   fontOption: {
     padding: 16,
@@ -617,5 +767,38 @@ const styles = StyleSheet.create({
   fontOptionText: {
     color: '#ffffff',
     fontSize: 16,
+  },
+  selectionContainer: {
+    position: 'absolute',
+    overflow: 'visible',
+  },
+  selectionSvg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  selectionDeleteButton: {
+    position: 'absolute',
+    top: -10,
+    left: -10,
+    backgroundColor: '#e84545',
+    borderRadius: 15,
+    width: 30,
+    height: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  selectionConfirmButton: {
+    position: 'absolute',
+    top: -10,
+    right: -10,
+    backgroundColor: '#31a8ff',
+    borderRadius: 15,
+    width: 30,
+    height: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
   },
 });

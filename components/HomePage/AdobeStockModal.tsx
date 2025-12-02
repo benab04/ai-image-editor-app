@@ -19,6 +19,7 @@ import { useImage } from '../../contexts/ImageContext';
 interface AdobeStockModalProps {
     visible: boolean;
     onClose: () => void;
+    onImageSelect?: (imageUrl: string) => void;
 }
 
 // Categorized stock images
@@ -129,7 +130,7 @@ const STOCK_CATEGORIES = [
     },
 ];
 
-export default function AdobeStockModal({ visible, onClose }: AdobeStockModalProps) {
+export default function AdobeStockModal({ visible, onClose, onImageSelect }: AdobeStockModalProps) {
     const [loading, setLoading] = useState(false);
     const { setSharedImage } = useImage();
     const { setCanvasImage, addToHistory, setEditorMode } = useEditor();
@@ -141,6 +142,14 @@ export default function AdobeStockModal({ visible, onClose }: AdobeStockModalPro
         try {
             console.log('📸 Selected stock image:', imageUrl);
 
+            // If onImageSelect callback is provided (layer mode), use it
+            if (onImageSelect) {
+                onImageSelect(imageUrl);
+                setLoading(false);
+                return;
+            }
+
+            // Otherwise, do the full navigation flow
             // Set the image in all relevant contexts
             setSharedImage(imageUrl);
             setCanvasImage(imageUrl);

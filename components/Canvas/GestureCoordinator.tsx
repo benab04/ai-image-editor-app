@@ -32,7 +32,9 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
+// const SEGMENT_API = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run/api/v1/sam3/segment';
 const SEGMENT_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/segment';
+// const COMPOSE_API = 'https://rohan-iiciitkgp--adobe-unified-backend-lite-fastapi-entrypoint.modal.run/api/dnd/relocate';
 const COMPOSE_API = 'https://keshavsharan1234--adobe-backend-api-webapp-serve.modal.run/api/dnd/relocate';
 const LONG_PRESS_DURATION = 2500; // 2.5 seconds
 
@@ -69,7 +71,7 @@ export default function GestureCoordinator({
   const heightRatioRef = useRef<number | null>(null);
 
   // Zoom states
-  const [zoomLevel, setZoomLevel] = useState(100);
+  const [, setZoomLevel] = useState(100); // Setter used for zoom tracking
   const scale = useRef(new Animated.Value(1)).current;
   const translateX = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(0)).current;
@@ -78,7 +80,7 @@ export default function GestureCoordinator({
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [isSegmenting, setIsSegmenting] = useState(false);
+  const [, setIsSegmenting] = useState(false); // Setter used for state management
 
   // Gesture tracking refs
   const initialTouchCount = useRef(0);
@@ -167,59 +169,93 @@ export default function GestureCoordinator({
       console.log("🎯 Segmentation starting");
       setIsSegmenting(true);
 
-      // Start continuous vibration during segmentation
-      Vibration.vibrate(1000000, false); // Continuous vibration (1000 seconds effectively infinite)
-
       console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
+
+      // Check if image URI is valid
+      if (!currentImageUri.current) {
+        console.error('❌ Segmentation failed: No image URI available');
+        setIsSegmenting(false);
+        return null;
+      }
 
       const originalCoords = convertToOriginalCoordinates(tapX, tapY);
       // const originalCoords = { x: 504, y: 352 };
 
       if (!originalCoords) {
-        console.log('❌ Cannot calculate coordinates - ratios not ready yet');
+        console.error('❌ Segmentation failed: Cannot calculate coordinates - ratios not ready yet');
+        console.log('   Width ratio:', widthRatioRef.current, 'Height ratio:', heightRatioRef.current);
+        console.log('   Original dimensions:', originalWidth, 'x', originalHeight);
+        console.log('   Rendered dimensions:', renderedWidth, 'x', renderedHeight);
         setIsSegmenting(false);
-        Vibration.cancel(); // Stop vibration on error
         return null;
       }
 
-      // console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
+      console.log('📍 Sending to API coordinates (x, y):', originalCoords.x, originalCoords.y);
 
       // Use currentImageUri.current to get the latest image (after compose)
       // console.log('📷 Using image URI for segmentation:', currentImageUri.current.substring(0, 50));
       const image_base64 = await uriToBase64(currentImageUri.current);
+
+      if (!image_base64) {
+        console.error('❌ Segmentation failed: Could not convert image to base64');
+        setIsSegmenting(false);
+        return null;
+      }
 
       const segmentPayload = {
         image_base64,
         points: [[originalCoords.x, originalCoords.y]],
       };
 
-      // console.log('📤 Segment API payload - points:', segmentPayload.points);
+      console.log('📤 Segment API payload - points:', segmentPayload.points);
 
       const response = await axios.post<SegmentResponse>(
         SEGMENT_API,
         segmentPayload,
-        { headers: { 'Content-Type': 'application/json' } }
+        { 
+          headers: { 'Content-Type': 'application/json' },
+          timeout: 420000, // 7 minute timeout
+          validateStatus: (status) => status < 500 // Don't throw on 4xx errors
+        }
       );
 
       const data = response.data;
-      if (!data.image_base64) {
-        // console.log('❌ No image returned');
+      if (!data || !data.image_base64) {
+        console.error('❌ Segmentation failed: No image returned from API');
+        console.log('   Response status:', response.status);
+        console.log('   Response data:', data ? 'Present but no image_base64' : 'No data');
         setIsSegmenting(false);
-        Vibration.cancel(); // Stop vibration when no image returned
         return null;
       }
 
-      // console.log('✅ Object segmented successfully');
+      console.log('✅ Object segmented successfully');
       setIsSegmenting(false);
-      Vibration.cancel(); // Stop vibration when segmentation completes
 
       // Keep blue waves showing at touch position (don't stop or change color yet)
 
       return toDataUri(data.image_base64);
     } catch (error: any) {
-      console.error('❌ Segmentation error:', error.message);
+      // Handle different types of errors
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        console.error('❌ Segmentation failed: Request timeout (7 minutes exceeded)');
+        console.error('   The API took too long to respond. Please try again.');
+      } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
+        console.error('❌ Segmentation failed: Network error');
+        console.error('   Please check your internet connection and try again.');
+      } else if (error.response) {
+        // Server responded with error status
+        console.error('❌ Segmentation failed: API returned error');
+        console.error('   Status:', error.response.status);
+        console.error('   Data:', error.response.data);
+      } else if (error.request) {
+        // Request was made but no response received
+        console.error('❌ Segmentation failed: No response from API');
+        console.error('   The server may be down or unreachable. Please try again later.');
+      } else {
+        // Something else happened
+        console.error('❌ Segmentation failed:', error.message || error);
+      }
       setIsSegmenting(false);
-      Vibration.cancel(); // Stop vibration on error
       return null;
     }
   };
@@ -266,14 +302,36 @@ export default function GestureCoordinator({
       const response = await axios.post<ComposeResponse>(
         COMPOSE_API,
         composePayload,
-        { headers: { 'Content-Type': 'application/json' } }
+        { 
+          headers: { 'Content-Type': 'application/json' },
+          timeout: 420000 // 7 minute timeout
+        }
       );
 
       const composedImageUri = toDataUri(response.data.image_base64);
       // console.log('✅ Composition complete');
       onComposeComplete(composedImageUri);
     } catch (error: any) {
-      console.error('❌ Composition error:', error.message);
+      // Handle different types of errors
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        console.error('❌ Composition failed: Request timeout (7 minutes exceeded)');
+        console.error('   The API took too long to respond. Please try again.');
+      } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
+        console.error('❌ Composition failed: Network error');
+        console.error('   Please check your internet connection and try again.');
+      } else if (error.response) {
+        // Server responded with error status
+        console.error('❌ Composition failed: API returned error');
+        console.error('   Status:', error.response.status);
+        console.error('   Data:', error.response.data);
+      } else if (error.request) {
+        // Request was made but no response received
+        console.error('❌ Composition failed: No response from API');
+        console.error('   The server may be down or unreachable. Please try again later.');
+      } else {
+        // Something else happened
+        console.error('❌ Composition failed:', error.message || error);
+      }
       onComposeComplete(currentImageUri.current);
     } finally {
       setComposing(false);
@@ -355,6 +413,9 @@ export default function GestureCoordinator({
 
             // console.log('⏱️ 2.5 second long press completed!');
 
+            // Vibrate for 0.75s at the beginning of segmentation
+            Vibration.vibrate(750);
+
             const extractedUri = await segmentObject(
               savedTouchCoords.current.x,
               savedTouchCoords.current.y
@@ -376,7 +437,8 @@ export default function GestureCoordinator({
               setSegmentedObject(extractedUri);
               setIsDragging(true);
             } else {
-              console.error('❌ Segmentation failed');
+              // Error details are already logged in segmentObject function
+              // Don't log again to avoid duplicate error messages
               savedTouchCoords.current = null;
             }
           }, LONG_PRESS_DURATION) as unknown as number;

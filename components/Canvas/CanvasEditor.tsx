@@ -51,6 +51,7 @@ import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
 import ImageRefineModal from './ImageRefineModal';
+import LayerManager, { Layer } from './LayerManager';
 import CropModal from './Manual Editor Tools/CropModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
@@ -105,7 +106,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [aspectRatioIndex, setAspectRatioIndex] = useState(0);
 
   // Layer management
-  const [layers, setLayers] = useState<{ id: string; uri: string; name: string; visible: boolean }[]>([]);
+  const [layers, setLayers] = useState<Layer[]>([]);
+  const [currentLayerIndex, setCurrentLayerIndex] = useState(0);
+  const [layerHistory, setLayerHistory] = useState<Layer[][]>([[]]);
+  const [layerHistoryIndex, setLayerHistoryIndex] = useState(0);
 
   // Track if current image is a blank canvas (needs white background)
   const [isBlankCanvas, setIsBlankCanvas] = useState(false);
@@ -1839,29 +1843,104 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     await handleAspectRatioChange(label, size);
   };
 
-  const handleAddLayer = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      alert('Sorry, we need camera roll permissions to upload images!');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 1
-    });
+  // Layer handlers for LayerManager
+  const addToLayerHistory = (newLayers: Layer[]) => {
+    const newHistory = layerHistory.slice(0, layerHistoryIndex + 1);
+    newHistory.push(newLayers);
+    setLayerHistory(newHistory);
+    setLayerHistoryIndex(newHistory.length - 1);
+  };
 
-    if (!result.canceled) {
-      const newLayer = {
-        id: Date.now().toString(),
-        uri: result.assets[0].uri,
-        name: `Layer ${layers.length + 1}`,
-        visible: true
-      };
+  const handleLayersChange = (newLayers: Layer[]) => {
+    setLayers(newLayers);
+    addToLayerHistory(newLayers);
+    updateCanvasFromLayers(newLayers);
+  };
 
-      setLayers([...layers, newLayer]);
+  const handleLayerSelect = (index: number) => {
+    setCurrentLayerIndex(index);
+    // Update canvas to show the selected layer (this becomes the main image for API calls)
+    if (index >= 0 && index < layers.length) {
+      const selectedLayer = layers[index];
+      if (selectedLayer.visible) {
+        setCanvasImage(selectedLayer.uri);
+        setCurrentImage(selectedLayer.uri);
+      }
     }
   };
+
+  const handleAddNewLayer = (uri: string, name: string) => {
+    // Add new layer on top (highest order)
+    const maxOrder = layers.length > 0 ? Math.max(...layers.map(l => l.order)) : -1;
+    const newLayer: Layer = {
+      id: Date.now().toString(),
+      uri: uri,
+      name: name,
+      visible: true,
+      opacity: 1.0,
+      order: maxOrder + 1,
+    };
+    const newLayers = [...layers, newLayer];
+    setLayers(newLayers);
+    addToLayerHistory(newLayers);
+    // Make the new layer the current layer (it's on top)
+    setCurrentLayerIndex(newLayers.length - 1);
+    updateCanvasFromLayers(newLayers);
+  };
+
+  const updateCanvasFromLayers = (layerList: Layer[]) => {
+    // Use the current layer index to determine which layer to show (main image for API calls)
+    if (layerList.length > 0 && currentLayerIndex >= 0 && currentLayerIndex < layerList.length) {
+      const currentLayer = layerList[currentLayerIndex];
+      if (currentLayer.visible) {
+        setCanvasImage(currentLayer.uri);
+        setCurrentImage(currentLayer.uri);
+      } else {
+        // If current layer is hidden, find the topmost visible layer
+        const sortedLayers = [...layerList].sort((a, b) => b.order - a.order);
+        const topVisibleLayer = sortedLayers.find(layer => layer.visible);
+        if (topVisibleLayer) {
+          setCanvasImage(topVisibleLayer.uri);
+          setCurrentImage(topVisibleLayer.uri);
+        } else {
+          setCanvasImage(null);
+          setCurrentImage(null);
+          setIsBlankCanvas(true);
+        }
+      }
+    } else {
+      // No layers - show white canvas
+      setCanvasImage(null);
+      setCurrentImage(null);
+      setIsBlankCanvas(true);
+    }
+  };
+
+  const handleLayerUndo = () => {
+    if (layerHistoryIndex > 0) {
+      const newIndex = layerHistoryIndex - 1;
+      setLayerHistoryIndex(newIndex);
+      const previousLayers = layerHistory[newIndex];
+      setLayers(previousLayers);
+      updateCanvasFromLayers(previousLayers);
+      if (currentLayerIndex >= previousLayers.length) {
+        setCurrentLayerIndex(Math.max(0, previousLayers.length - 1));
+      }
+    }
+  };
+
+  const handleLayerRedo = () => {
+    if (layerHistoryIndex < layerHistory.length - 1) {
+      const newIndex = layerHistoryIndex + 1;
+      setLayerHistoryIndex(newIndex);
+      const nextLayers = layerHistory[newIndex];
+      setLayers(nextLayers);
+      updateCanvasFromLayers(nextLayers);
+    }
+  };
+
+  const canUndoLayer = layerHistoryIndex > 0;
+  const canRedoLayer = layerHistoryIndex < layerHistory.length - 1;
 
   const [actualWidth, setActualWidth] = useState<number | null>(null);
   const [actualHeight, setActualHeight] = useState<number | null>(null);
@@ -2309,31 +2388,20 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
         )}
 
-        {/* Layer controls */}
-        {shownImage && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && !showRefineModal && (
-          <View style={styles.floatingLayerControls}>
-            <TouchableOpacity
-              style={styles.addLayerFloatingButton}
-              onPress={handleAddLayer}
-              disabled={loading}
-            >
-              <MaterialIcons name="add" size={28} color="rgba(255, 255, 255, 0.9)" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.viewLayersButton}
-              onPress={() => setShowLayersModal(true)}
-              disabled={loading}
-            >
-              <MaterialIcons name="layers" size={24} color="rgba(255, 255, 255, 0.9)" />
-              {layers.length > 0 && (
-                <View style={styles.layerCountBadge}>
-                  <Text style={styles.layerCountText}>{layers.length}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* New Layer Manager */}
+        <LayerManager
+          layers={layers}
+          currentLayerIndex={currentLayerIndex}
+          onLayersChange={handleLayersChange}
+          onLayerSelect={handleLayerSelect}
+          onAddLayer={handleAddNewLayer}
+          visible={shownImage !== null && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && !showRefineModal}
+          canvasImage={canvasImage}
+          onUndo={handleLayerUndo}
+          onRedo={handleLayerRedo}
+          canUndo={canUndoLayer}
+          canRedo={canRedoLayer}
+        />
       </View>
 
       {/* Bottom Bar */}
