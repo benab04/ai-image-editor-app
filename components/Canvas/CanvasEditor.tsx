@@ -31,9 +31,11 @@ import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import { ImageAdjustmentService } from '../../services/ImageAdjustmentService';
+import LayerSegmentationService from '../../services/LayerSegmentationService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ChatMessage, StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
+import { convertImageUriToBase64, convertSegmentedLayersToLayers, extractBase64FromDataUri } from '../../utils/layerUtils';
 import AdjustmentSliderModal from './AdjustmentSliderModal';
 import AIStudioModal from './AIStudioModal';
 import AIToolsSidebar from './AIToolsSidebar';
@@ -47,9 +49,11 @@ import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
 import ImageRefineModal from './ImageRefineModal';
 import CropModal from './Manual Editor Tools/CropModal';
+import LayersModal from './Manual Editor Tools/LayersModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
+import PromptInputModal from './PromptInputModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
 import SketchColorModal from './SketchColorModal';
@@ -83,7 +87,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [aspectRatioIndex, setAspectRatioIndex] = useState(0);
 
   // Layer management
-  const [layers, setLayers] = useState<{ id: string; uri: string; name: string; visible: boolean }[]>([]);
+  const [layers, setLayers] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }[]>([]);
+  const [selectedLayer, setSelectedLayer] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null>(null);
+  const [showPromptInputModal, setShowPromptInputModal] = useState(false);
+  const [segmentationLoading, setSegmentationLoading] = useState(false);
+  const [editingLoading, setEditingLoading] = useState(false);
 
   // Drawing states
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
@@ -878,6 +886,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       setCapturedCompositeImage(cameraImage);
       setSharedImage(cameraImage);
+
+      // 🔍 AUTO-SEGMENT IMAGE INTO LAYERS
+      handleSegmentImage(cameraImage);
     }
   }, [cameraImage]);
 
@@ -1157,6 +1168,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     setCapturedCompositeImage(imageUri);
     setSharedImage(imageUri);
+
+    // 🔍 AUTO-SEGMENT IMAGE INTO LAYERS
+    await handleSegmentImage(imageUri);
   };
 
   const handlePickImage = async () => {
@@ -1191,6 +1205,112 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const removeReferenceImage = () => {
     // Prevent removal if processing has started
+    if (!loading) {
+      setReferenceImageForStyle(null);
+    }
+  };
+
+  // ========================================
+  // LAYER SEGMENTATION & EDITING WORKFLOW
+  // ========================================
+
+  /**
+   * Segment an image into layers when uploaded
+   */
+  const handleSegmentImage = async (imageUri: string) => {
+    try {
+      setSegmentationLoading(true);
+      console.log('🔍 Starting image segmentation...');
+
+      // Convert image to base64
+      const base64Image = await convertImageUriToBase64(imageUri);
+
+      // Call segmentation API
+      const segmentedLayers = await LayerSegmentationService.segmentImage(base64Image);
+
+      // Convert API response to Layer format
+      const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
+
+      setLayers(newLayers);
+      console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
+
+      setSegmentationLoading(false);
+    } catch (error) {
+      console.error('❌ Error segmenting image:', error);
+      setSegmentationLoading(false);
+      alert('Failed to segment image. Please try again.');
+    }
+  };
+
+  /**
+   * Handle layer selection from LayersModal
+   */
+  const handleLayerSelect = (layer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }) => {
+    console.log('📋 Layer selected:', layer.name);
+    setSelectedLayer(layer);
+    setShowPromptInputModal(true);
+  };
+
+  /**
+   * Handle prompt submission for editing selected layer
+   */
+  const handlePromptSubmit = async (prompt: string) => {
+    if (!selectedLayer || !selectedLayer.maskUri || !currentImage) {
+      console.warn('⚠️ Missing required data for editing');
+      return;
+    }
+
+    try {
+      setEditingLoading(true);
+      console.log('✏️ Starting layer edit with prompt:', prompt);
+
+      // Extract base64 from current image and mask
+      const originalImageBase64 = await convertImageUriToBase64(currentImage);
+      const maskBase64 = extractBase64FromDataUri(selectedLayer.maskUri);
+
+      // Call edit API
+      const editResult = await LayerSegmentationService.editLayer(
+        originalImageBase64,
+        maskBase64,
+        prompt
+      );
+
+      // Update canvas image with edited result
+      const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.edited_image);
+      
+      setPreviousImage(currentImage);
+      setCurrentImage(editedImageUri);
+      setHasRedoAvailable(false);
+
+      setCanvasImage(editedImageUri);
+      addToHistory(editedImageUri);
+      setOriginalImage(editedImageUri);
+      setCapturedCompositeImage(editedImageUri);
+      setSharedImage(editedImageUri);
+
+      // Replace layers with new segmented layers from edit result
+      const newLayers = convertSegmentedLayersToLayers(editResult.new_layers);
+      setLayers(newLayers);
+
+      console.log(`✅ Edit complete: Image updated with ${newLayers.length} new layers`);
+
+      setShowPromptInputModal(false);
+      setSelectedLayer(null);
+      setEditingLoading(false);
+
+      // User can now select another layer and repeat the process
+    } catch (error) {
+      console.error('❌ Error editing layer:', error);
+      setEditingLoading(false);
+      alert('Failed to edit layer. Please try again.');
+    }
+  };
+
+  // ========================================
+  // END LAYER SEGMENTATION & EDITING
+  // ========================================
+
+  const removeReferenceImage_OLD = () => {
     if (loading) {
       return;
     }
@@ -1268,7 +1388,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         id: Date.now().toString(),
         uri: result.assets[0].uri,
         name: `Layer ${layers.length + 1}`,
-        visible: true
+        visible: true,
+        opacity: 100
       };
 
       setLayers([...layers, newLayer]);
@@ -1674,7 +1795,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )}
 
         {/* Loading overlay */}
-        {loading && (
+        {(loading || segmentationLoading || editingLoading) && (
           <View style={{
             ...StyleSheet.absoluteFillObject,
             backgroundColor: 'rgba(0,0,0,0.30)',
@@ -1683,7 +1804,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             zIndex: 10,
           }}>
             <ActivityIndicator size="large" color="#31a8ff" />
-            <Text style={{ color: '#ffffff', marginTop: 10 }}>Processing...</Text>
+            <Text style={{ color: '#ffffff', marginTop: 10 }}>
+              {segmentationLoading ? 'Segmenting image...' : editingLoading ? 'Editing layer...' : 'Processing...'}
+            </Text>
           </View>
         )}
 
@@ -1953,80 +2076,26 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       </Modal>
 
       {/* Layers Modal */}
-      <Modal
+      <LayersModal
         visible={showLayersModal}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setShowLayersModal(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setShowLayersModal(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.layersModal}>
-                <View style={styles.layersHeader}>
-                  <Text style={styles.layersTitle}>Layers ({layers.length})</Text>
-                  <TouchableOpacity onPress={() => setShowLayersModal(false)}>
-                    <MaterialIcons name="close" size={24} color="#ffffff" />
-                  </TouchableOpacity>
-                </View>
+        onClose={() => setShowLayersModal(false)}
+        layers={layers}
+        onLayersChange={setLayers}
+        onLayerSelect={handleLayerSelect}
+        selectedLayerId={selectedLayer?.id}
+      />
 
-                {layers.length === 0 ? (
-                  <View style={styles.emptyLayersContainer}>
-                    <MaterialIcons name="layers-clear" size={64} color="#666" />
-                    <Text style={styles.emptyLayersText}>No layers yet</Text>
-                    <Text style={styles.emptyLayersSubtext}>Tap the + button to add a layer</Text>
-                  </View>
-                ) : (
-                  <ScrollView style={styles.layersList}>
-                    {layers.map((layer, index) => (
-                      <TouchableOpacity
-                        key={layer.id}
-                        style={styles.layerItem}
-                        onPress={() => {
-                          const newLayers = [...layers];
-                          newLayers[index].visible = !newLayers[index].visible;
-                          setLayers(newLayers);
-                        }}
-                      >
-                        <Image source={{ uri: layer.uri }} style={styles.layerThumbnail} />
-                        <View style={styles.layerInfo}>
-                          <Text style={styles.layerName}>{layer.name}</Text>
-                          <Text style={styles.layerStatus}>
-                            {layer.visible ? 'Visible' : 'Hidden'}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            const newLayers = [...layers];
-                            newLayers[index].visible = !newLayers[index].visible;
-                            setLayers(newLayers);
-                          }}
-                        >
-                          <MaterialIcons
-                            name={layer.visible ? "visibility" : "visibility-off"}
-                            size={24}
-                            color={layer.visible ? "rgba(255, 255, 255, 0.9)" : "#666"}
-                          />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            setLayers(layers.filter(l => l.id !== layer.id));
-                          }}
-                          style={{ marginLeft: 12 }}
-                        >
-                          <MaterialIcons name="delete" size={24} color="#e84545" />
-                        </TouchableOpacity>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+      {/* Prompt Input Modal for Layer Editing */}
+      <PromptInputModal
+        visible={showPromptInputModal}
+        onClose={() => {
+          setShowPromptInputModal(false);
+          setSelectedLayer(null);
+        }}
+        onSubmit={handlePromptSubmit}
+        layerName={selectedLayer?.name}
+        isLoading={editingLoading}
+      />
 
       <AdjustmentSliderModal
         visible={showAdjustmentModal}

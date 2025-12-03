@@ -1,14 +1,22 @@
-import React, { useState } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Modal, TouchableWithoutFeedback, Image, useColorScheme, TextInput
-} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as ImagePicker from 'expo-image-picker';
+import React, { useState } from 'react';
+import {
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  useColorScheme,
+  View
+} from 'react-native';
 
 interface Layer {
   id: string;
   uri: string;
+  maskUri?: string;  // Base64 mask image for this layer
   name: string;
   visible: boolean;
   opacity: number;
@@ -19,6 +27,8 @@ interface LayersModalProps {
   onClose: () => void;
   layers: Layer[];
   onLayersChange: (layers: Layer[]) => void;
+  onLayerSelect?: (layer: Layer) => void;  // Callback when layer is selected for editing
+  selectedLayerId?: string | null;          // Currently selected layer
 }
 
 export default function LayersModal({
@@ -26,10 +36,12 @@ export default function LayersModal({
   onClose,
   layers,
   onLayersChange,
+  onLayerSelect,
+  selectedLayerId: externalSelectedLayerId,
 }: LayersModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(externalSelectedLayerId || null);
 
   const handleAddLayer = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -126,7 +138,13 @@ export default function LayersModal({
                     >
                       <TouchableOpacity
                         style={styles.layerContent}
-                        onPress={() => setSelectedLayerId(layer.id)}
+                        onPress={() => {
+                          setSelectedLayerId(layer.id);
+                          if (onLayerSelect) {
+                            onLayerSelect(layer);
+                            onClose();  // Close modal after selection
+                          }
+                        }}
                       >
                         <Image source={{ uri: layer.uri }} style={styles.layerThumbnail} />
                         <View style={styles.layerInfo}>
