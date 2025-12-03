@@ -61,12 +61,12 @@ export default function ManualEditorScreen() {
   // Exit/Save actions (do NOT clear image/state)
   const handleLeave = () => {
     setShowLeaveModal(false);
-    router.replace('/home');
+    router.replace('/');
   };
 
   const handleSaveAndLeave = () => {
     setShowLeaveModal(false);
-    router.replace('/home');
+    router.replace('/');
   };
 
   const handleToolSelect = (toolId: string) => {

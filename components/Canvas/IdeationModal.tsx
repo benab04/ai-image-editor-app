@@ -93,14 +93,14 @@ export default function IdeationModal({ visible, onClose }: IdeationModalProps) 
                 <View style={styles.headerContent}>
                   <View style={styles.logoBox}>
                     <Image
-                      source={require('../../assets/images/photoshop2030logo.png')}
+                      source={require('../../assets/images/icon.png')}
                       style={styles.psLogo}
                       resizeMode="contain"
                     />
                   </View>
                   <View style={styles.headerTextContainer}>
                     <Text style={styles.headerTitle}>Ideation Assistant</Text>
-                    <Text style={styles.headerSubtitle}>Let's brainstorm ideas together</Text>
+                    <Text style={styles.headerSubtitle}>Let&apos;s brainstorm ideas together</Text>
                   </View>
                 </View>
                 <TouchableOpacity onPress={onClose} style={styles.closeButton}>
@@ -138,7 +138,7 @@ export default function IdeationModal({ visible, onClose }: IdeationModalProps) 
                   <MaterialIcons name="lightbulb-outline" size={80} color="#31A8FF" />
                   <Text style={styles.welcomeText}>Welcome!</Text>
                   <Text style={styles.descriptionText}>
-                    I'm here to help you brainstorm{'\n'}
+                    I&apos;m here to help you brainstorm{'\n'}
                     ideas for your creative projects.{'\n'}
                     Start typing your message below!
                   </Text>

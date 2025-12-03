@@ -13,6 +13,7 @@ import {
   BackHandler,
   Dimensions, Image,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -1974,7 +1975,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
-    router.replace('/home');
+    router.replace('/');
   };
 
   // Save current image to local storage - show file name modal first
@@ -2021,7 +2022,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       clearCanvasData();
       clearAllDoodle();
       setShowLeaveModal(false);
-      router.replace('/home');
+      router.replace('/');
       return;
     }
 
@@ -2192,7 +2193,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       clearCameraFlow();
       clearCanvasData();
       clearAllDoodle();
-      router.replace('/home');
+      router.replace('/');
     }
   };
 
@@ -2959,89 +2960,95 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         transparent={true}
         onRequestClose={closePromptModal}
       >
-        <TouchableWithoutFeedback onPress={closePromptModal}>
-          <View style={styles.promptOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.promptPanel}>
-                {chatMessages.length > 0 && (
-                  <ScrollView
-                    ref={chatScrollRef}
-                    style={styles.chatScroll}
-                    contentContainerStyle={styles.chatScrollContent}
-                    keyboardShouldPersistTaps="handled"
-                  >
-                    {chatMessages.map((msg, idx) => (
-                      <View
-                        key={idx}
-                        style={[
-                          styles.chatBubble,
-                          msg.from === 'user' ? styles.chatBubbleUser : styles.chatBubbleAI,
-                        ]}
-                      >
-                        <Text
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
+          keyboardVerticalOffset={0}
+        >
+          <TouchableWithoutFeedback onPress={closePromptModal}>
+            <View style={styles.promptOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.promptPanel}>
+                  {chatMessages.length > 0 && (
+                    <ScrollView
+                      ref={chatScrollRef}
+                      style={styles.chatScroll}
+                      contentContainerStyle={styles.chatScrollContent}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {chatMessages.map((msg, idx) => (
+                        <View
+                          key={idx}
                           style={[
-                            styles.chatText,
-                            msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI,
+                            styles.chatBubble,
+                            msg.from === 'user' ? styles.chatBubbleUser : styles.chatBubbleAI,
                           ]}
                         >
-                          {msg.text}
-                        </Text>
-                      </View>
-                    ))}
-                  </ScrollView>
-                )}
+                          <Text
+                            style={[
+                              styles.chatText,
+                              msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI,
+                            ]}
+                          >
+                            {msg.text}
+                          </Text>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  )}
 
-                {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
-                {referenceImageForStyle && (
-                  <View style={styles.referenceImagePreview}>
-                    <Image source={{ uri: referenceImageForStyle }} style={styles.referenceImageThumbnail} />
-                    <Text style={styles.referenceImageLabel}>Reference Image</Text>
-                    {!loading && (
-                      <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
-                        <MaterialIcons name="close" size={16} color="#ffffff" />
-                      </TouchableOpacity>
-                    )}
+                  {referenceImageForStyle && (
+                    <View style={styles.referenceImagePreview}>
+                      <Image source={{ uri: referenceImageForStyle }} style={styles.referenceImageThumbnail} />
+                      <Text style={styles.referenceImageLabel}>Reference Image</Text>
+                      {!loading && (
+                        <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
+                          <MaterialIcons name="close" size={16} color="#ffffff" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+
+                  <View style={styles.inputContainer}>
+                    <TextInput
+                      ref={promptInputRef}
+                      style={[
+                        styles.textInput,
+                        isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode && styles.textInputDisabled
+                      ]}
+                      placeholder={
+                        isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode
+                          ? "Text input disabled for reference image style transfer"
+                          : currentDrawingPaths.length > 0
+                            ? "Add instructions (optional)"
+                            : "Describe your edit..."
+                      }
+                      placeholderTextColor="#888"
+                      value={promptText}
+                      onChangeText={setPromptText}
+                      multiline
+                      editable={!loading && !(isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode)}
+                      autoFocus={chatMessages.length === 0}
+                    />
+                    <TouchableOpacity
+                      style={[styles.sendButton, canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0 ? styles.sendButtonActive : null]}
+                      onPress={handleSend}
+                      disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
+                    >
+                      {loading ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <MaterialIcons name="send" size={20} color="#ffffff" />
+                      )}
+                    </TouchableOpacity>
                   </View>
-                )}
-
-                <View style={styles.inputContainer}>
-                  <TextInput
-                    ref={promptInputRef}
-                    style={[
-                      styles.textInput,
-                      isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode && styles.textInputDisabled
-                    ]}
-                    placeholder={
-                      isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode
-                        ? "Text input disabled for reference image style transfer"
-                        : currentDrawingPaths.length > 0
-                          ? "Add instructions (optional)"
-                          : "Describe your edit..."
-                    }
-                    placeholderTextColor="#888"
-                    value={promptText}
-                    onChangeText={setPromptText}
-                    multiline
-                    editable={!loading && !(isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode)}
-                    autoFocus={chatMessages.length === 0}
-                  />
-                  <TouchableOpacity
-                    style={[styles.sendButton, canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0 ? styles.sendButtonActive : null]}
-                    onPress={handleSend}
-                    disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
-                  >
-                    {loading ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
-                    ) : (
-                      <MaterialIcons name="send" size={20} color="#ffffff" />
-                    )}
-                  </TouchableOpacity>
                 </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Layers Modal */}

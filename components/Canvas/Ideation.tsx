@@ -45,7 +45,7 @@ const Ideation: React.FC = () => {
           <View style={styles.logoContainer}>
             <View style={styles.logoBox}>
               <Image 
-                source={require('../../assets/images/photoshop2030logo.png')}
+                source={require('../../assets/images/icon.png')}
                 style={styles.psLogo}
                 resizeMode="contain"
               />

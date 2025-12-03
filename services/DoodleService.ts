@@ -127,7 +127,7 @@ export class DoodleService {
         finalImageBase64 =
           response.data.final_image ||
           response.data.image ||
-          response.data.result ||
+          response.data.result_image ||
           response.data.output ||
           null;
 

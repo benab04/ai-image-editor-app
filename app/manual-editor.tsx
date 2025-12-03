@@ -634,7 +634,7 @@ export default function ManualEditorScreen() {
     clearCanvasData();
     clearAllDoodle();
     setShowLeaveModal(false);
-    router.replace('/home');
+    router.replace('/');
   };
 
   // Save and exit - save project then clear statie
@@ -747,7 +747,7 @@ export default function ManualEditorScreen() {
     setShowProjectSelectModal(false);
     setShowNewProjectModal(false);
     setShowSaveNameModal(false);
-    router.replace('/home');
+    router.replace('/');
   };
 
   const handleCancelSave = () => {

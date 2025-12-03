@@ -16,5 +16,11 @@ export default {
   expo: {
     ...appJson.expo,
     extra,
+    ios: {
+      bundleIdentifier: "com.anonymous.photoshop"
+    },
+    android: {
+      package: "com.anonymous.photoshop"
+    }
   },
 };
