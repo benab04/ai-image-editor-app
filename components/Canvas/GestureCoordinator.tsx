@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -203,22 +204,43 @@ export default function GestureCoordinator({
         return null;
       }
 
-      const segmentPayload = {
-        image_base64,
-        points: [[originalCoords.x, originalCoords.y]],
-      };
+      // Write base64 to temporary file for FormData
+      const tempFilePath = `${cacheDirectory}segment_${Date.now()}.jpg`;
+      await writeAsStringAsync(tempFilePath, image_base64, {
+        encoding: 'base64',
+      });
 
-      console.log('📤 Segment API payload - points:', segmentPayload.points);
+      // Create FormData for multipart/form-data request
+      const formData = new FormData();
+
+      // Add image file as blob
+      const imageBlob = {
+        uri: tempFilePath,
+        type: 'image/jpeg',
+        name: 'image.jpg',
+      } as any;
+
+      formData.append('file', imageBlob);
+      formData.append('points', JSON.stringify([[originalCoords.x, originalCoords.y]]));
+
+      console.log('📤 Segment API payload - points:', [[originalCoords.x, originalCoords.y]]);
 
       const response = await axios.post<SegmentResponse>(
         SEGMENT_API,
-        segmentPayload,
+        formData,
         {
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'multipart/form-data' },
           timeout: 420000, // 7 minute timeout
           validateStatus: (status) => status < 500 // Don't throw on 4xx errors
         }
       );
+
+      // Clean up temporary file
+      try {
+        await deleteAsync(tempFilePath, { idempotent: true });
+      } catch (cleanupError) {
+        console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
+      }
 
       const data = response.data;
       if (!data || !data.image_base64) {
@@ -292,22 +314,43 @@ export default function GestureCoordinator({
       // Use currentImageUri.current to get the latest image (including previous composition results)
       const image_base64 = await uriToBase64(currentImageUri.current);
 
-      const composePayload = {
-        image_base64,
-        old_coordinates: [sourceOriginal.x, sourceOriginal.y],
-        new_coordinates: [targetOriginal.x, targetOriginal.y],
-      };
+      // Write base64 to temporary file for FormData
+      const tempFilePath = `${cacheDirectory}compose_${Date.now()}.jpg`;
+      await writeAsStringAsync(tempFilePath, image_base64, {
+        encoding: 'base64',
+      });
 
-      // console.log('📤 Compose API payload - old_coordinates:', composePayload.old_coordinates, 'new_coordinates:', composePayload.new_coordinates);
+      // Create FormData for multipart/form-data request
+      const formData = new FormData();
+
+      // Add image file as blob
+      const imageBlob = {
+        uri: tempFilePath,
+        type: 'image/jpeg',
+        name: 'image.jpg',
+      } as any;
+
+      formData.append('file', imageBlob);
+      formData.append('old_coordinates', JSON.stringify([sourceOriginal.x, sourceOriginal.y]));
+      formData.append('new_coordinates', JSON.stringify([targetOriginal.x, targetOriginal.y]));
+
+      // console.log('📤 Compose API payload - old_coordinates:', [sourceOriginal.x, sourceOriginal.y], 'new_coordinates:', [targetOriginal.x, targetOriginal.y]);
 
       const response = await axios.post<ComposeResponse>(
         COMPOSE_API,
-        composePayload,
+        formData,
         {
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'multipart/form-data' },
           timeout: 420000 // 7 minute timeout
         }
       );
+
+      // Clean up temporary file
+      try {
+        await deleteAsync(tempFilePath, { idempotent: true });
+      } catch (cleanupError) {
+        console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
+      }
 
       console.log(response.data, '******************')
 

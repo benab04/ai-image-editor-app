@@ -13,15 +13,26 @@ interface RefineImageResponse {
     error?: string;
 }
 
+// In-memory cache for refined images
+// Key: imageUri + prompt + sliderValue
+// Value: base64 image
+const refineCache = new Map<string, string>();
 
 /**
- * Refine an image based on the original prompt and slider value
- * Uses the input image (x) that was passed to styleTransferByText
- * @param imageUri - Image URI (file://, content://, or data URI) - the original input image X
- * @param prompt - The original prompt used to generate the image
- * @param sliderValue - Value from 0-10 (will be converted to 0.0-1.0)
- * @returns Promise with refined image base64
+ * Generate cache key from image URI, prompt, and slider value
  */
+function getCacheKey(imageUri: string, prompt: string, sliderValue: number): string {
+    return `${imageUri}|${prompt}|${sliderValue}`;
+}
+
+/**
+ * Clear the entire refine cache
+ */
+export function clearRefineCache(): void {
+    refineCache.clear();
+    console.log('🗑️ Refine cache cleared');
+}
+
 export async function refineImage(
     imageUri: string,
     prompt: string,
@@ -30,6 +41,15 @@ export async function refineImage(
     let tempFilePath: string | null = null;
 
     try {
+        // Check cache first
+        const cacheKey = getCacheKey(imageUri, prompt, sliderValue);
+        const cachedResult = refineCache.get(cacheKey);
+
+        if (cachedResult) {
+            console.log('✅ Returning cached refined image for slider value:', sliderValue);
+            return cachedResult;
+        }
+
         // Convert image URI to base64 (handles all URI types: file://, content://, data:, http://, https://)
         // This is the same approach used in styleTransferByText
         const imgBase64 = await convertImageToBase64(imageUri);
@@ -89,6 +109,11 @@ export async function refineImage(
 
         if (response.data.success && response.data.image_base64) {
             console.log('✅ Image refined successfully');
+
+            // Store in cache
+            refineCache.set(cacheKey, response.data.image_base64);
+            console.log('💾 Cached refined image for slider value:', sliderValue);
+
             return response.data.image_base64;
         } else {
             throw new Error(response.data.error || response.data.message || 'Failed to refine image');
@@ -108,12 +133,6 @@ export async function refineImage(
     }
 }
 
-/**
- * Refine an image with hardcoded slider value of 0.5
- * @param imageBase64 - Base64 encoded image
- * @param prompt - The original prompt used to generate the image
- * @returns Promise with refined image base64
- */
 export async function refineImageWithFixedValue(
     imageBase64: string,
     prompt: string
@@ -121,6 +140,15 @@ export async function refineImageWithFixedValue(
     let tempFilePath: string | null = null;
 
     try {
+        // Check cache first (using a unique key for fixed value)
+        const cacheKey = getCacheKey(imageBase64.substring(0, 100), prompt, 5); // 5 represents 0.5 slider value
+        const cachedResult = refineCache.get(cacheKey);
+
+        if (cachedResult) {
+            console.log('✅ Returning cached refined image with fixed slider value: 0.5');
+            return cachedResult;
+        }
+
         console.log('🎨 Refining image with fixed slider value: 0.5');
 
         // Write base64 to temporary file for FormData
@@ -167,6 +195,11 @@ export async function refineImageWithFixedValue(
 
         if (response.data.success && response.data.image_base64) {
             console.log('✅ Image refined successfully');
+
+            // Store in cache
+            refineCache.set(cacheKey, response.data.image_base64);
+            console.log('💾 Cached refined image with fixed slider value: 0.5');
+
             return response.data.image_base64;
         } else {
             throw new Error(response.data.error || response.data.message || 'Failed to refine image');

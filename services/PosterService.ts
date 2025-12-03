@@ -97,34 +97,21 @@ export interface TextOverlayResponse {
 }
 
 export class PosterService {
-    /**
-     * Step 1: Upload image and get MCQ preference questions
-     */
     static async uploadImageAndGetQuestions(
         imageUri: string,
         prompt: string,
         referenceImageUri?: string | null
     ): Promise<{ success: boolean; data?: GenerateResponse; errorMessage?: string }> {
         try {
-            // Check rate limit
-            checkRateLimit('generate');
-
             console.log('📤 Uploading image to poster API...');
-
-            // Create form data
             const formData = new FormData();
-
-            // Add image as blob
             const imageBlob = {
                 uri: imageUri,
                 type: 'image/jpeg',
                 name: 'image.jpg',
             } as any;
-
             formData.append('file', imageBlob);
             formData.append('prompt', prompt);
-
-            // Add optional reference image if provided
             if (referenceImageUri) {
                 const referenceImageBlob = {
                     uri: referenceImageUri,
@@ -134,19 +121,14 @@ export class PosterService {
                 formData.append('reference_image', referenceImageBlob);
                 console.log('📤 Added reference image to poster request');
             }
-
             console.log('📤 Sending request to /generate endpoint...');
-
-            // const response = await axios.post(`${API_BASE}/generate`, formData, {
             const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
                 timeout: API_TIMEOUT,
             });
-
             console.log('✅ Received MCQ questions:', response.data);
-
             return {
                 success: true,
                 data: response.data as GenerateResponse,

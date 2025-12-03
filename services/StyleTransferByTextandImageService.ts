@@ -154,19 +154,67 @@ export class StyleTransferByTextandImageService {
     sourceImageUri: string,
     referenceImageUri: string
   ): Promise<AIServiceResponse> {
+    let tempSourcePath: string | null = null;
+    let tempRefPath: string | null = null;
+
     try {
       const sourceBase64 = await this.toBase64(sourceImageUri);
       const refBase64 = await this.toBase64(referenceImageUri);
 
-      const response = await axios.post(Generate_Endpoint, {
-        source_image: sourceBase64,
-        target_image: refBase64
-      }, {
+      // Write base64 to temporary files for FormData
+      tempSourcePath = `${cacheDirectory}source_${Date.now()}.jpg`;
+      tempRefPath = `${cacheDirectory}ref_${Date.now()}.jpg`;
+
+      await writeAsStringAsync(tempSourcePath, sourceBase64, {
+        encoding: 'base64',
+      });
+
+      await writeAsStringAsync(tempRefPath, refBase64, {
+        encoding: 'base64',
+      });
+
+      // Create FormData for multipart/form-data request
+      const formData = new FormData();
+
+      // Add source image
+      const sourceBlob = {
+        uri: tempSourcePath,
+        type: 'image/jpeg',
+        name: 'source_image.jpg',
+      } as any;
+
+      // Add reference image
+      const refBlob = {
+        uri: tempRefPath,
+        type: 'image/jpeg',
+        name: 'target_image.jpg',
+      } as any;
+
+      formData.append('source_image', sourceBlob);
+      formData.append('target_image', refBlob);
+
+      const response = await axios.post(Generate_Endpoint, formData, {
         timeout: TIMEOUT_DURATION,
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'multipart/form-data'
         }
       });
+
+      // Clean up temporary files
+      if (tempSourcePath) {
+        try {
+          await deleteAsync(tempSourcePath, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('⚠️ Failed to cleanup temp source file:', cleanupError);
+        }
+      }
+      if (tempRefPath) {
+        try {
+          await deleteAsync(tempRefPath, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('⚠️ Failed to cleanup temp ref file:', cleanupError);
+        }
+      }
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
 
@@ -191,6 +239,22 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
+      // Clean up temporary files on error
+      if (tempSourcePath) {
+        try {
+          await deleteAsync(tempSourcePath, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('⚠️ Failed to cleanup temp source file:', cleanupError);
+        }
+      }
+      if (tempRefPath) {
+        try {
+          await deleteAsync(tempRefPath, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn('⚠️ Failed to cleanup temp ref file:', cleanupError);
+        }
+      }
+
       let errMessage = this.handleTimeout(err);
 
       if (!errMessage) {

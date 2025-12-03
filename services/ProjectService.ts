@@ -6,12 +6,7 @@ const PROJECTS_KEY = '@photos2030_projects_v2';
 const PROJECTS_DIR = `${cacheDirectory}projects/`;
 const THUMBNAILS_DIR = `${cacheDirectory}thumbnails/`;
 
-/**
- * Normalize file URI to ensure it has the file:// prefix if needed
- * For Android, we don't always add file:// as some versions handle paths differently
- */
 function normalizeFileUri(uri: string): string {
-  // If it's already a data URI, return as is
   if (uri.startsWith('data:')) {
     return uri;
   }
@@ -23,8 +18,6 @@ function normalizeFileUri(uri: string): string {
 
   // If it's a cache directory path, ensure file:// prefix
   if (uri.includes(cacheDirectory!) || uri.startsWith('/')) {
-    // For Android compatibility, try to use the path directly first
-    // If Image component fails to load, it will fallback in getProjects()
     return `file://${uri}`;
   }
 
