@@ -49,6 +49,8 @@ export default function DrawingCanvas({
   const shouldStopAddingPointsRef = useRef<boolean>(false); // Track if we should stop adding points (finger outside)
   const viewRef = useRef<View>(null); // Reference to the View to get its layout position
   const viewLayoutRef = useRef<{ x: number; y: number } | null>(null); // Store View's position on screen
+  const firstTouchTimeRef = useRef<number>(0); // Track when first finger touched
+  const multiTouchActiveRef = useRef<boolean>(false); // Track if multi-touch is active
 
   // Update refs when props change
   useEffect(() => {
@@ -100,7 +102,52 @@ export default function DrawingCanvas({
       return;
     }
 
-    const touch = event.nativeEvent.touches[0];
+    const touches = event.nativeEvent.touches;
+    const touchCount = touches.length;
+
+    // If this is the first touch, record the time
+    if (touchCount === 1) {
+      firstTouchTimeRef.current = Date.now();
+      multiTouchActiveRef.current = false;
+    }
+
+    // If second finger lands within 100ms of first finger, treat as pinch/pan gesture
+    if (touchCount === 2) {
+      const timeSinceFirstTouch = Date.now() - firstTouchTimeRef.current;
+
+      if (timeSinceFirstTouch <= 100) {
+        // Second finger came too quickly - this is a pinch/pan gesture, not drawing
+        console.log('🤚 Second finger within 100ms - treating as pinch/pan gesture');
+        multiTouchActiveRef.current = true;
+
+        // Cancel any ongoing drawing
+        if (isDrawingRef.current) {
+          isDrawingRef.current = false;
+          shouldStopAddingPointsRef.current = true;
+          pathRef.current = '';
+          setCurrentPath('');
+        }
+        return;
+      } else {
+        // Second finger came after drawing started - stop drawing, allow pan/zoom
+        console.log('✋ Second finger detected - stopping drawing, allowing pan/zoom');
+        multiTouchActiveRef.current = true;
+
+        // Stop drawing but keep the current path
+        shouldStopAddingPointsRef.current = true;
+        return;
+      }
+    }
+
+    // More than 2 fingers - definitely not drawing
+    if (touchCount > 2) {
+      multiTouchActiveRef.current = true;
+      shouldStopAddingPointsRef.current = true;
+      return;
+    }
+
+    // Single finger touch - proceed with drawing
+    const touch = touches[0];
     if (!touch) {
       console.log('⚠️ No touch data available');
       return;
@@ -154,7 +201,16 @@ export default function DrawingCanvas({
       return;
     }
 
-    const touch = event.nativeEvent.touches[0];
+    const touches = event.nativeEvent.touches;
+    const touchCount = touches.length;
+
+    // If multi-touch is active or more than 1 finger, stop drawing
+    if (multiTouchActiveRef.current || touchCount > 1) {
+      shouldStopAddingPointsRef.current = true;
+      return;
+    }
+
+    const touch = touches[0];
     if (!touch) {
       console.log('⚠️ No touch data, stopping path');
       shouldStopAddingPointsRef.current = true;
@@ -201,10 +257,29 @@ export default function DrawingCanvas({
     pathRef.current = `${pathRef.current} L${canvasX},${canvasY}`;
     setCurrentPath(pathRef.current);
   }; const handleTouchEnd = (event?: any) => {
+    // Reset multi-touch flags
+    const touches = event?.nativeEvent?.touches || [];
+    if (touches.length === 0) {
+      // All fingers lifted
+      multiTouchActiveRef.current = false;
+      firstTouchTimeRef.current = 0;
+    }
+
     // Save the path that was drawn, even if we ended outside bounds
     // We only save paths that have valid points inside the canvas
     if (!enabledRef.current) {
       console.log('✏️ Touch end - not enabled');
+      isDrawingRef.current = false;
+      shouldStopAddingPointsRef.current = false;
+      pathRef.current = '';
+      setCurrentPath('');
+      lastValidPointRef.current = null;
+      return;
+    }
+
+    // If multi-touch was active, don't save any path
+    if (multiTouchActiveRef.current && !pathRef.current) {
+      console.log('✏️ Multi-touch ended - no path to save');
       isDrawingRef.current = false;
       shouldStopAddingPointsRef.current = false;
       pathRef.current = '';

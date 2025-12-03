@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const BASE = 'https://keshaventerprises0039--sam3-segment-anything-fastapi-app.modal.run';
+const BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const CREATE_MASKS_ENDPOINT = `${BASE}/create-masks`;
 
 // Track failed images to prevent repeated calls

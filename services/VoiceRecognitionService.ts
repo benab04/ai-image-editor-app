@@ -1,5 +1,5 @@
-import { Platform } from 'react-native';
 import Voice from '@react-native-voice/voice';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 export interface VoiceRecognitionResult {
   success: boolean;
@@ -80,6 +80,24 @@ class VoiceRecognitionService {
       this.onErrorCallback = onError;
       this.onEndCallback = onEnd;
       this.partialResults = [];
+
+      // Request microphone permission on Android
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+          {
+            title: 'Microphone Permission',
+            message: 'This app needs access to your microphone to recognize speech.',
+            buttonNeutral: 'Ask Me Later',
+            buttonNegative: 'Cancel',
+            buttonPositive: 'OK',
+          },
+        );
+
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          throw new Error('Microphone permission denied');
+        }
+      }
 
       // Check if speech recognition is available
       const available = await Voice.isAvailable();

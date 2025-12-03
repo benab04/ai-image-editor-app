@@ -31,6 +31,7 @@ interface GestureCoordinatorProps {
   onComposingChange?: (isComposing: boolean) => void;
   children: React.ReactNode;
   enabled: boolean;
+  recentDrawingEndTimestamp?: number;
 }
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
@@ -57,6 +58,7 @@ export default function GestureCoordinator({
   onComposingChange,
   children,
   enabled,
+  recentDrawingEndTimestamp,
 }: GestureCoordinatorProps) {
   // Local dimension tracking
   const [originalWidth, setOriginalWidth] = useState<number | null>(null);
@@ -449,6 +451,11 @@ export default function GestureCoordinator({
           // console.log('⏱️ Starting 2.5s timer...');
 
           longPressTimer.current = setTimeout(async () => {
+            // If a drawing just ended recently, skip segmentation to avoid accidental triggers
+            if (recentDrawingEndTimestamp && Date.now() - recentDrawingEndTimestamp < 500) {
+              // console.log('⚠️ Skipping segmentation because a drawing just finished');
+              return;
+            }
             // Check if still only 1 finger
             if (currentTouchCount.current !== 1) {
               // console.log('⚠️ Touch count changed, aborting drag-drop');

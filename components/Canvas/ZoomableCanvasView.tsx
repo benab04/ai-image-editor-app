@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -29,7 +29,7 @@ export default function ZoomableCanvasView({
   height,
   onZoomChange,
   isDrawingEnabled = false,
-  hideZoomIndicator = false
+  hideZoomIndicator = false,
 }: ZoomableCanvasViewProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
 
@@ -40,7 +40,7 @@ export default function ZoomableCanvasView({
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
 
-  // Track zoom level changes
+  // Track zoom level changes only for UI display
   useAnimatedReaction(
     () => scale.value,
     (currentScale) => {
@@ -52,9 +52,9 @@ export default function ZoomableCanvasView({
     }
   );
 
-  // Pinch gesture for zooming - DISABLED when drawing
+  // Pinch gesture for zooming
+  // Always enabled - Pinch only occurs with 2+ pointers so it won't interfere with 1-finger drawing
   const pinchGesture = Gesture.Pinch()
-    .enabled(!isDrawingEnabled)
     .onUpdate((e) => {
       const newScale = Math.max(1, Math.min(savedScale.value * e.scale, 2.5));
       scale.value = newScale;
@@ -77,10 +77,10 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Pan gesture - DISABLED when drawing, requires 2 fingers
+  // Pan gesture - requires 2 fingers
+  // Always enabled; minPointers(2) ensures single-finger drawing isn't affected
   const panGesture = Gesture.Pan()
     .minPointers(2)
-    .enabled(!isDrawingEnabled)
     .onUpdate((e) => {
       // Only allow panning if zoomed in
       if (scale.value > 1.01) {
@@ -103,7 +103,7 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Double tap gesture for quick zoom - DISABLED when drawing
+  // Double tap gesture for quick zoom - disabled when drawing to avoid conflicts
   const doubleTapGesture = Gesture.Tap()
     .numberOfTaps(2)
     .enabled(!isDrawingEnabled)
@@ -123,7 +123,8 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Combine gestures
+  // Combine gestures - use Simultaneous to allow both pinch and pan at same time
+  // Race with doubleTap so double-tap takes priority when it's enabled
   const composedGesture = Gesture.Race(
     doubleTapGesture,
     Gesture.Simultaneous(pinchGesture, panGesture)
@@ -131,11 +132,12 @@ export default function ZoomableCanvasView({
 
   return (
     <View style={styles.container}>
+      {/* 
+        GestureDetector is always active
+        Pinch requires 2+ fingers, Pan requires 2 fingers (minPointers: 2)
+        Single-finger touches pass through to DrawingCanvas below
+      */}
       <GestureDetector gesture={composedGesture}>
-        {/* 
-          CRITICAL: Direct transform application to Animated.View
-          This makes the canvas ACTUALLY SCALE UP visually (like AI mode)
-        */}
         <Animated.View
           style={[
             styles.zoomContainer,
@@ -143,9 +145,9 @@ export default function ZoomableCanvasView({
               width: width,
               height: height,
               transform: [
-                { translateX: translateX.value },
-                { translateY: translateY.value },
-                { scale: scale.value },
+                { translateX },
+                { translateY },
+                { scale },
               ],
             },
           ]}

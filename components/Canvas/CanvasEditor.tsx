@@ -68,6 +68,7 @@ import SketchColorModal from './SketchColorModal';
 import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
+import ZoomableCanvasView from './ZoomableCanvasView';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 type ChatMessage = {
@@ -894,6 +895,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setPendingDoodle(null);
       console.log('✅ Added to doodle history, new index:', currentDoodleIndex + 1);
     }
+  };
+
+  // Track recent drawing end to avoid accidental segmentation immediately after drawing
+  const lastDrawingEndRef = useRef<number | null>(null);
+
+  const wrappedHandleDrawingComplete = (newPaths: PathData[]) => {
+    handleDrawingComplete(newPaths);
+    lastDrawingEndRef.current = Date.now();
   };
 
   const captureDoodleImage = async (): Promise<string | null> => {
@@ -2588,7 +2597,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             // Normal mode - SPLIT into two paths based on tool active
             // Always use PATH 1 when blur paths exist to prevent rerendering
             isDrawingEnabled || isTextToolActive || (isBlurEnabled || blurPaths.length > 0) ? (
-              // PATH 1: Drawing/Text/Blur mode - NO GestureCoordinator
+              // PATH 1: Drawing/Text/Blur mode - WITH ZoomableCanvasView for zoom/pan
               <View style={{ position: 'relative' }}>
                 {/* Text Tool Hint */}
                 {isTextToolActive && shownImage && !isTextEditorOpen && (
@@ -2596,180 +2605,199 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     <Text style={styles.textToolHintText}>Tap on the image to add text</Text>
                   </View>
                 )}
-                <ViewShot
-                  ref={canvasRef}
-                  options={{ format: 'png', quality: 1.0 }}
-                  style={{
-                    width: canvasDimensions.width,
-                    height: canvasDimensions.height,
-                    backgroundColor: 'transparent',
-                  }}
+                <ZoomableCanvasView
+                  width={canvasDimensions.width}
+                  height={canvasDimensions.height}
+                  isDrawingEnabled={isDrawingEnabled || isTextToolActive || isBlurEnabled}
+                  hideZoomIndicator={isTextEditorOpen}
                 >
-                  {showColorAdjustment ? (
-                    <FilteredImage
-                      uri={shownImage}
-                      adjustments={colorAdjustments}
-                      width={canvasDimensions.width}
-                      height={canvasDimensions.height}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <Image
-                      key={shownImage}
-                      source={{ uri: shownImage }}
-                      style={[styles.referenceImage, {
-                        width: canvasDimensions.width,
-                        height: canvasDimensions.height
-                      }]}
-                      resizeMode="contain"
-                    />
-                  )}
-
-                  {/* Render layers */}
-                  {layers.map((layer, index) =>
-                    layer.visible ? (
+                  <ViewShot
+                    ref={canvasRef}
+                    options={{ format: 'png', quality: 1.0 }}
+                    style={{
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height,
+                      backgroundColor: 'transparent',
+                    }}
+                  >
+                    {showColorAdjustment ? (
+                      <FilteredImage
+                        uri={shownImage}
+                        adjustments={colorAdjustments}
+                        width={canvasDimensions.width}
+                        height={canvasDimensions.height}
+                        resizeMode="contain"
+                      />
+                    ) : (
                       <Image
-                        key={layer.id}
-                        source={{ uri: layer.uri }}
-                        style={[styles.layerImage, {
+                        key={shownImage}
+                        source={{ uri: shownImage }}
+                        style={[styles.referenceImage, {
                           width: canvasDimensions.width,
-                          height: canvasDimensions.height,
-                          zIndex: index + 1
+                          height: canvasDimensions.height
                         }]}
                         resizeMode="contain"
                       />
-                    ) : null
-                  )}
+                    )}
 
-                  {/* DrawingCanvas */}
-                  {shownImage && isDrawingEnabled && (
-                    <DrawingCanvas
-                      baseImageUri={shownImage}
-                      canvasWidth={canvasDimensions.width}
-                      canvasHeight={canvasDimensions.height}
-                      drawingColor={drawingColor || '#000000'}
-                      isEraser={selectedTool === 'erase'}
-                      enabled={isDrawingEnabled && !loading}
-                      onPathsChange={handlePathsChange}
-                      existingPaths={currentDrawingPaths}
-                      onDrawingComplete={handleDrawingComplete}
-                      strokeWidth={selectedTool === 'sketch_to_image' ? sketchBrushSize : 5}
-                      strokeOpacity={1}
-                    />
-                  )}
+                    {/* Render layers */}
+                    {layers.map((layer, index) =>
+                      layer.visible ? (
+                        <Image
+                          key={layer.id}
+                          source={{ uri: layer.uri }}
+                          style={[styles.layerImage, {
+                            width: canvasDimensions.width,
+                            height: canvasDimensions.height,
+                            zIndex: index + 1
+                          }]}
+                          resizeMode="contain"
+                        />
+                      ) : null
+                    )}
 
-                  {/* TextOverlay */}
-                  {shownImage && isTextToolActive && (
-                    <TextOverlay
-                      enabled={isTextToolActive && !loading}
-                      canvasWidth={canvasDimensions.width}
-                      canvasHeight={canvasDimensions.height}
-                      onTextsChange={handleTextsChange}
-                      existingTexts={textElements}
-                      onTextEditorStateChange={setIsTextEditorOpen}
-                    />
-                  )}
+                    {/* DrawingCanvas */}
+                    {shownImage && isDrawingEnabled && (
+                      <View
+                        style={{ position: 'absolute', left: 0, top: 0, width: canvasDimensions.width, height: canvasDimensions.height }}
+                        pointerEvents="auto"
+                      >
+                        <DrawingCanvas
+                          baseImageUri={shownImage}
+                          canvasWidth={canvasDimensions.width}
+                          canvasHeight={canvasDimensions.height}
+                          drawingColor={drawingColor || '#000000'}
+                          isEraser={selectedTool === 'erase'}
+                          enabled={isDrawingEnabled && !loading}
+                          onPathsChange={handlePathsChange}
+                          existingPaths={currentDrawingPaths}
+                          onDrawingComplete={wrappedHandleDrawingComplete}
+                          strokeWidth={selectedTool === 'sketch_to_image' ? sketchBrushSize : 5}
+                          strokeOpacity={1}
+                        />
+                      </View>
+                    )}
 
-                  {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
-                  {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
-                    <View
-                      style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
-                      pointerEvents={isBlurEnabled ? 'auto' : 'none'}
-                    >
-                      <BlurPenImage
-                        imageUri={shownImage}
-                        width={canvasDimensions.width}
-                        height={canvasDimensions.height}
-                        penSize={blurSize}
-                        blurAmount={6}
-                        isActive={isBlurEnabled}
-                        existingPaths={blurPaths}
-                        onPathsChange={handleBlurPathsChange}
+                    {/* TextOverlay */}
+                    {shownImage && isTextToolActive && (
+                      <TextOverlay
+                        enabled={isTextToolActive && !loading}
+                        canvasWidth={canvasDimensions.width}
+                        canvasHeight={canvasDimensions.height}
+                        onTextsChange={handleTextsChange}
+                        existingTexts={textElements}
+                        onTextEditorStateChange={setIsTextEditorOpen}
                       />
-                    </View>
-                  )}
-                </ViewShot>
+                    )}
+
+                    {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
+                    {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
+                      <View
+                        style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
+                        pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                      >
+                        <BlurPenImage
+                          imageUri={shownImage}
+                          width={canvasDimensions.width}
+                          height={canvasDimensions.height}
+                          penSize={blurSize}
+                          blurAmount={6}
+                          isActive={isBlurEnabled}
+                          existingPaths={blurPaths}
+                          onPathsChange={handleBlurPathsChange}
+                        />
+                      </View>
+                    )}
+                  </ViewShot>
+                </ZoomableCanvasView>
               </View>
             ) : (
-              // PATH 2: Zoom/Drag-drop mode - WITH GestureCoordinator
-              <GestureCoordinator
-                imageUri={shownImage}
-                canvasWidth={canvasDimensions.width}
-                canvasHeight={canvasDimensions.height}
-                imageWidth={actualWidth || canvasDimensions.width}
-                imageHeight={actualHeight || canvasDimensions.height}
-                onComposeComplete={(newImageUri: any) => {
-                  handleDragDropComplete(newImageUri);
-                }}
-                onComposingChange={setDndComposing}
-                enabled={isDragDropEnabled && !loading}
+              // PATH 2: Zoom/Drag-drop mode - WITH GestureCoordinator AND ZoomableCanvasView
+              <ZoomableCanvasView
+                width={canvasDimensions.width}
+                height={canvasDimensions.height}
+                isDrawingEnabled={false}
               >
-                <ViewShot
-                  ref={canvasRef}
-                  options={{ format: 'png', quality: 1.0 }}
-                  style={{
-                    width: canvasDimensions.width,
-                    height: canvasDimensions.height,
-                    backgroundColor: 'transparent',
+                <GestureCoordinator
+                  imageUri={shownImage}
+                  canvasWidth={canvasDimensions.width}
+                  canvasHeight={canvasDimensions.height}
+                  imageWidth={actualWidth || canvasDimensions.width}
+                  imageHeight={actualWidth || canvasDimensions.height}
+                  onComposeComplete={(newImageUri: any) => {
+                    handleDragDropComplete(newImageUri);
                   }}
+                  onComposingChange={setDndComposing}
+                  enabled={isDragDropEnabled && !loading}
+                  recentDrawingEndTimestamp={lastDrawingEndRef.current || undefined}
                 >
-                  {showColorAdjustment ? (
-                    <FilteredImage
-                      uri={shownImage}
-                      adjustments={colorAdjustments}
-                      width={canvasDimensions.width}
-                      height={canvasDimensions.height}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <Image
-                      key={shownImage}
-                      source={{ uri: shownImage }}
-                      style={[styles.referenceImage, {
-                        width: canvasDimensions.width,
-                        height: canvasDimensions.height
-                      }]}
-                      resizeMode="contain"
-                    />
-                  )}
-
-                  {/* Render layers */}
-                  {layers.map((layer, index) =>
-                    layer.visible ? (
+                  <ViewShot
+                    ref={canvasRef}
+                    options={{ format: 'png', quality: 1.0 }}
+                    style={{
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height,
+                      backgroundColor: 'transparent',
+                    }}
+                  >
+                    {showColorAdjustment ? (
+                      <FilteredImage
+                        uri={shownImage}
+                        adjustments={colorAdjustments}
+                        width={canvasDimensions.width}
+                        height={canvasDimensions.height}
+                        resizeMode="contain"
+                      />
+                    ) : (
                       <Image
-                        key={layer.id}
-                        source={{ uri: layer.uri }}
-                        style={[styles.layerImage, {
+                        key={shownImage}
+                        source={{ uri: shownImage }}
+                        style={[styles.referenceImage, {
                           width: canvasDimensions.width,
-                          height: canvasDimensions.height,
-                          zIndex: index + 1
+                          height: canvasDimensions.height
                         }]}
                         resizeMode="contain"
                       />
-                    ) : null
-                  )}
+                    )}
 
-                  {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
-                  {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
-                    <View
-                      key="blur-layer-2"
-                      style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
-                      pointerEvents={isBlurEnabled ? 'auto' : 'none'}
-                    >
-                      <BlurPenImage
-                        imageUri={shownImage}
-                        width={canvasDimensions.width}
-                        height={canvasDimensions.height}
-                        penSize={blurSize}
-                        blurAmount={6}
-                        isActive={isBlurEnabled}
-                        existingPaths={blurPaths}
-                        onPathsChange={handleBlurPathsChange}
-                      />
-                    </View>
-                  )}
-                </ViewShot>
-              </GestureCoordinator>
+                    {/* Render layers */}
+                    {layers.map((layer, index) =>
+                      layer.visible ? (
+                        <Image
+                          key={layer.id}
+                          source={{ uri: layer.uri }}
+                          style={[styles.layerImage, {
+                            width: canvasDimensions.width,
+                            height: canvasDimensions.height,
+                            zIndex: index + 1
+                          }]}
+                          resizeMode="contain"
+                        />
+                      ) : null
+                    )}
+
+                    {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
+                    {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
+                      <View
+                        key="blur-layer-2"
+                        style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
+                        pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                      >
+                        <BlurPenImage
+                          imageUri={shownImage}
+                          width={canvasDimensions.width}
+                          height={canvasDimensions.height}
+                          penSize={blurSize}
+                          blurAmount={6}
+                          isActive={isBlurEnabled}
+                          existingPaths={blurPaths}
+                          onPathsChange={handleBlurPathsChange}
+                        />
+                      </View>
+                    )}
+                  </ViewShot>
+                </GestureCoordinator>
+              </ZoomableCanvasView>
             )
           )
         ) : (
@@ -2779,7 +2807,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               {/* <Text style={{ color: '#999', fontSize: 16 }}>No image loaded</Text> */}
             </View>
           </View>
-        )}
+        )
+        }
 
         {/* New Layer Manager */}
         <LayerManager
