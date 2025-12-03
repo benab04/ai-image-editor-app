@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     applyButton: {
-        padding: 8,
+        padding: 4,
         width: 60,
         alignItems: 'flex-end',
     },

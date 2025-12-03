@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Image as RNImage, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 
@@ -102,7 +103,7 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
 
     return (
         <Modal visible={visible} transparent>
-            <View style={{ flex: 1, backgroundColor: '#000' }}>
+            <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }} edges={['top']}>
                 {!photoUri ? (
                     <>
                         <CameraView
@@ -157,7 +158,7 @@ export default function CameraModal({ visible, onClose, onSelect }: CameraModalP
                         </View>
                     </>
                 )}
-            </View>
+            </SafeAreaView>
         </Modal>
     );
 }

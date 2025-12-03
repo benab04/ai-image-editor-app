@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import {
   StyleSheet,
@@ -52,8 +53,8 @@ export default function ModeToggleSlider({
         disabled={disabled}
         activeOpacity={0.8}
       >
-        <MaterialIcons
-          name="auto-awesome"
+        <Ionicons
+          name="sparkles-outline"
           size={16}
           color={currentMode === 'ai' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'}
         />

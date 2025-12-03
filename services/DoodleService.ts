@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { cacheDirectory, deleteAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 
-const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
 export type DoodleServiceResponse = {
   success: boolean;

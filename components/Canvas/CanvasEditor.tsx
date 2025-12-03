@@ -42,7 +42,6 @@ import { StyleTransferByTextandImageService } from '../../services/StyleTransfer
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 import { saveImageLocally } from '../../utils/imageUtils';
 import AIToolsModal from './AIToolsModal';
-import AIToolsSidebar from './AIToolsSidebar';
 import AspectRatioModal from './AspectRatioModal';
 import BlurPenImage, { BlurPathData } from './BlurPenImage';
 import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './ColorAdjustmentPanel';
@@ -127,6 +126,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   // Drawing states
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
   const [drawingColor, setDrawingColor] = useState<string | null>(null);
+  const [sketchBrushSize, setSketchBrushSize] = useState<number>(4);
   const [currentDrawingPaths, setCurrentDrawingPaths] = useState<PathData[]>([]);
   const [pendingDoodle, setPendingDoodle] = useState<PathData[] | null>(null);
 
@@ -299,11 +299,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleLassoCapture = (
-    base64Image: string,
+    imageUri: string,
     path: { x: number; y: number }[]
   ) => {
     console.log("Lasso selection captured", path.length, "points");
-    console.log("Base64 data:", base64Image);
+    console.log("Image URI:", imageUri);
+    // Image URI is ready for multipart/form-data upload
     setShowSmartLasso(false);
   };
 
@@ -335,9 +336,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setShowAISidebar(false);
   };
 
-  const handleSketchColorSelect = (color: string) => {
-    console.log('🎨 Sketch color selected:', color);
+  const handleSketchColorSelect = (color: string, brushSize: number) => {
+    console.log('🎨 Sketch color selected:', color, 'Brush size:', brushSize);
     setDrawingColor(color);
+    setSketchBrushSize(brushSize);
     setSelectedTool('sketch_to_image');
     setIsTextToolActive(false);
     setIsPosterMode(false); // Ensure poster mode is off
@@ -347,7 +349,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCurrentDrawingPaths(existingPaths);
 
     // Ensure drawing is enabled
-    console.log('✅ Sketch-to-image enabled with color:', color);
+    console.log('✅ Sketch-to-image enabled with color:', color, 'and brush size:', brushSize);
   };
 
   const handleTextsChange = (texts: TextElement[]) => {
@@ -708,11 +710,30 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       return;
     }
 
+    // Handle sharpen tool
+    if (toolId === 'sharpen') {
+      console.log('✨ Sharpen tool activated');
+      setShowSharpenModal(true);
+      return;
+    }
+
+    // Handle blur tool
+    if (toolId === 'blur') {
+      console.log('🌫️ Blur tool activated');
+      setIsBlurEnabled(true);
+      setSelectedTool(null);
+      setIsTextToolActive(false);
+      return;
+    }
+
     // Handle poster mode
     if (toolId === 'poster') {
-      console.log('🎨 Poster mode activated');
-      setIsPosterMode(!isPosterMode);
-      setSelectedTool(isPosterMode ? null : 'poster');
+      console.log('🎨 Poster mode toggled');
+      // Toggle poster mode on/off
+      const newPosterMode = !isPosterMode;
+      setIsPosterMode(newPosterMode);
+      setIsPosterActive(newPosterMode);
+      setSelectedTool(newPosterMode ? 'poster' : null);
       return;
     }
 
@@ -900,8 +921,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       return currentImage;
     }
   };
-
-  const [objectSize, setObjectSize] = useState<{ width: number; height: number } | null>(null);
 
   const captureDoodleOnly = async (): Promise<string | null> => {
     try {
@@ -1433,12 +1452,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setErrorMsg('Please add an image first');
       return;
     }
+    const newPosterState = !isPosterActive;
+    console.log('🎨 Poster toggle:', isPosterActive, '->', newPosterState);
+    setIsPosterActive(newPosterState);
+    setIsPosterMode(newPosterState);
+    setSelectedTool(newPosterState ? 'poster' : null);
 
-    // Just set poster as active, don't call API yet
-    setIsPosterActive(true);
-    setIsPosterMode(true);
+    if (!newPosterState) {
+      setPromptText('');
+    }
+
     setErrorMsg(null);
-    // User will enter prompt and click send to trigger API call
   };
 
   const handlePosterMCQSubmit = async (answers: Record<string, string>) => {
@@ -2629,7 +2653,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       onPathsChange={handlePathsChange}
                       existingPaths={currentDrawingPaths}
                       onDrawingComplete={handleDrawingComplete}
-                      strokeWidth={selectedTool === 'sketch_to_image' ? 8 : 5}
+                      strokeWidth={selectedTool === 'sketch_to_image' ? sketchBrushSize : 5}
                       strokeOpacity={1}
                     />
                   )}
@@ -2791,7 +2815,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 disabled={loading || !currentImage || disabledButtons.includes(0)}
               >
                 <MaterialIcons
-                  name="lightbulb-outline"
+                  name="lightbulb"
                   size={24}
                   color={disabledButtons.includes(0) ? "#666666" : showSuggestions ? "#31a8ff" : currentImage ? "#ffffff" : "#666666"}
                 />
@@ -2810,7 +2834,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 disabled={loading || disabledButtons.includes(1)}
               >
                 <MaterialIcons
-                  name="content-copy"
+                  name={"content-copy"}
                   size={24}
                   color={disabledButtons.includes(1) ? "#666666" : showReplicationModal ? "#31a8ff" : "#ffffff"}
                 />
@@ -2861,7 +2885,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 disabled={loading || disabledButtons.includes(4)}
               >
                 <MaterialIcons
-                  name="build"
+                  name="tune"
                   size={24}
                   color={disabledButtons.includes(4) ? "#666666" : showAIStudioModal ? "#31a8ff" : "#ffffff"}
                 />
@@ -2956,7 +2980,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       {/* Prompt Modal */}
       <Modal
         visible={showPromptModal}
-        animationType="slide"
+        animationType="none"
         transparent={true}
         onRequestClose={closePromptModal}
       >
@@ -3163,73 +3187,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
-      {showAISidebar && (
-        <>
-          <TouchableWithoutFeedback onPress={() => setShowAISidebar(false)}>
-            <View style={styles.sidebarBackdrop} />
-          </TouchableWithoutFeedback>
-
-          <AIToolsSidebar
-            visible={showAISidebar}
-            onClose={() => { setShowAISidebar(false); setSelectedTool(null); }}
-            onToolSelect={handleToolSelect}
-            selectedTool={selectedTool}
-            onColorSelect={handleColorSelect}
-            onAdjustmentSelect={handleAdjustmentSelect}
-            onAspectRatioPress={handleAspectRatioPress}
-            onTextToolPress={handleTextToolPress}
-            onSelectToolPress={handleSelectToolPress}
-            onSmartLassoPress={handleSmartLassoPress}
-            // Open project selection modal so user can choose where to save
-            onProjectsPress={async () => {
-              console.log('📁 Open Save To Project modal from sidebar');
-              setShowAISidebar(false);
-
-              // Check if there's an image to save
-              if (!currentImage) {
-                Alert.alert('No Image', 'Please add an image first before saving to a project');
-                return;
-              }
-
-              // If this image was already saved to a project, don't re-open the save modal
-              if ((savedProjectId && savedItemId) || (projectId && itemId)) {
-                console.log('ℹ️ Image already saved to project, skipping save modal');
-                Alert.alert('Saved', 'This image is already saved to a project');
-                return;
-              }
-
-              // If editing an existing item, show name input modal directly
-              if (projectId && itemId) {
-                setNewItemName(itemName || 'AI Edit');
-                setShowSaveNameModal(true);
-                return;
-              }
-
-              // For new items, show project selection (reuse existing logic from handleAddToProjects)
-              try {
-                const projects = await ProjectService.getProjects();
-                setAvailableProjects(projects);
-                setSelectedSaveProjectId(null);
-                setNewProjectName('');
-                setNewItemName('');
-                setShowProjectSelectModal(true);
-                setProjectsSelected(true);
-              } catch (error) {
-                console.error('❌ Error loading projects:', error);
-                Alert.alert('Error', 'Failed to load projects');
-              }
-            }}
-          // DnD controls
-          // onDnDToggle={() => setDndActive(prev => !prev)}
-          // dndActive={dndActive}
-          // samAvailable={!!sam.masks && sam.masks.length > 0}
-          // onSendDnD={async () => {
-          // ... your existing DnD code
-          // }}
-          />
-        </>
-      )}
-
       <ReplicationModal
         visible={showReplicationModal}
         onClose={() => { setShowReplicationModal(false); setSelectedTool(null); }}
@@ -3299,6 +3256,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onClose={() => { setShowAIStudioModal(false); setSelectedTool(null); }}
         disabled={loading}
         onToolSelect={handleToolSelect}
+        onTextToolPress={handleTextToolPress}
+        onAspectRatioPress={handleAspectRatioPress}
+        onSmartLassoPress={handleSmartLassoPress}
+        onProjectsPress={handleAddToProjects}
+        selectedToolId={selectedTool}
       />
 
       {/* Filters Modal */}
@@ -3309,7 +3271,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           imageUri={currentImage}
           onFilterSelect={(filterId) => {
             console.log('🎨 Filter selected:', filterId);
-            // TODO: Apply filter to image
+          }}
+          onFilterApply={(filteredImageUri) => {
+            console.log('✅ Applying filtered image to canvas');
+            setPreviousImage(currentImage);
+            setCurrentImage(filteredImageUri);
+            setCanvasImage(filteredImageUri);
+            addToHistory(filteredImageUri);
+            setHasRedoAvailable(false);
+            setShowFiltersModal(false);
+            setSelectedTool(null);
           }}
         />
       )}
@@ -3670,7 +3641,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginRight: 2,
     marginLeft: 2,
-    marginTop: 8,
     // paddingVertical: 2,
     backgroundColor: '#1a1a1a',
     borderBottomWidth: 1,

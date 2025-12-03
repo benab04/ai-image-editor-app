@@ -33,7 +33,7 @@ interface GestureCoordinatorProps {
   enabled: boolean;
 }
 
-const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 // const SEGMENT_API = `${API_BASE}/api/v1/sam3/segment`;
 const SEGMENT_API = `${API_BASE}/api/v1/sam3/segment`;
 // const COMPOSE_API = `${API_BASE}/api/dnd/relocate`;

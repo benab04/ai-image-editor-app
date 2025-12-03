@@ -1,4 +1,4 @@
-import { Canvas, ColorMatrix, Image, useImage } from '@shopify/react-native-skia';
+import { Canvas, ColorMatrix, Image, useCanvasRef, useImage } from '@shopify/react-native-skia';
 import React, { useState } from 'react';
 import {
     Dimensions,
@@ -146,6 +146,7 @@ interface FiltersModalProps {
     onClose: () => void;
     imageUri: string;
     onFilterSelect: (filterId: string) => void;
+    onFilterApply?: (filteredImageUri: string) => void;
 }
 
 export default function FiltersModal({
@@ -153,9 +154,36 @@ export default function FiltersModal({
     onClose,
     imageUri,
     onFilterSelect,
+    onFilterApply,
 }: FiltersModalProps) {
     const [selectedFilter, setSelectedFilter] = useState<string>('original');
     const image = useImage(imageUri);
+    const canvasRef = useCanvasRef();
+
+    const handleSave = async () => {
+        // Only apply filter if a filter other than original is selected
+        if (selectedFilter !== 'original' && onFilterApply) {
+            try {
+                // Wait a bit to ensure canvas is rendered
+                await new Promise(resolve => setTimeout(resolve, 100));
+
+                if (canvasRef.current) {
+                    const snapshot = canvasRef.current.makeImageSnapshot();
+                    if (snapshot) {
+                        const base64 = snapshot.encodeToBase64();
+                        const dataUri = `data:image/png;base64,${base64}`;
+                        console.log('🎨 Filter applied, sending filtered image to canvas');
+                        onFilterApply(dataUri);
+                    }
+                }
+            } catch (error) {
+                console.error('❌ Error capturing filtered image:', error);
+            }
+        } else {
+            console.log('🎨 No filter selected or original filter, closing without changes');
+        }
+        onClose();
+    };
 
     const handleFilterPress = (filterId: string) => {
         setSelectedFilter(filterId);
@@ -175,7 +203,7 @@ export default function FiltersModal({
         const matrix = getFilterMatrix(filterId);
 
         return (
-            <Canvas style={{ width, height }}>
+            <Canvas ref={canvasRef} style={{ width, height }}>
                 <Image
                     image={image}
                     x={0}
@@ -203,7 +231,7 @@ export default function FiltersModal({
                     <View style={{ flex: 1 }} />
                     <TouchableOpacity
                         style={styles.saveButton}
-                        onPress={onClose}
+                        onPress={handleSave}
                     >
                         <Text style={styles.saveText}>Save</Text>
                     </TouchableOpacity>

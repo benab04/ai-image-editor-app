@@ -1,7 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { cacheDirectory, writeAsStringAsync, deleteAsync, EncodingType } from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
+import { cacheDirectory, deleteAsync, EncodingType, writeAsStringAsync } from 'expo-file-system/legacy';
+import { openSettings } from 'expo-linking';
 import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
 import React, { useState } from 'react';
 import { Alert, Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import { useEditor } from '../../contexts/EditorContext';
@@ -48,15 +49,29 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
 
     try {
       // Request permission - only for photos, not audio (Android 13+ granular permissions)
-      const { status } = await MediaLibrary.requestPermissionsAsync(true);
-      
+      const { status, canAskAgain } = await MediaLibrary.requestPermissionsAsync(true);
+
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'We need permission to save images to your gallery.');
+        // Show alert with option to open settings
+        Alert.alert(
+          'Permission Required',
+          'We need permission to save images to your gallery. Would you like to open settings to grant permission?',
+          [
+            {
+              text: 'Cancel',
+              style: 'cancel'
+            },
+            {
+              text: 'Open Settings',
+              onPress: () => openSettings()
+            }
+          ]
+        );
         return;
       }
 
       let fileUri = canvasImage;
-      
+
       // If it's a base64 data URI, save to a temp file first
       if (canvasImage.startsWith('data:')) {
         const base64Data = canvasImage.split(',')[1];
@@ -70,12 +85,12 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
       // Save to gallery
       const asset = await MediaLibrary.createAssetAsync(fileUri);
       await MediaLibrary.createAlbumAsync('Photos2030', asset, false);
-      
+
       // Clean up temp file if we created one
       if (canvasImage.startsWith('data:')) {
         await deleteAsync(fileUri, { idempotent: true });
       }
-      
+
       setShowShareModal(false);
       Alert.alert('Success', 'Image saved to gallery!');
     } catch (error) {
@@ -92,7 +107,7 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
 
     try {
       let fileUri = canvasImage;
-      
+
       // If it's a base64 data URI, save to a temp file first
       if (canvasImage.startsWith('data:')) {
         const base64Data = canvasImage.split(',')[1];
@@ -108,12 +123,12 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
         dialogTitle: 'Share your image',
         UTI: 'public.png',
       });
-      
+
       // Clean up temp file if we created one
       if (canvasImage.startsWith('data:')) {
         await deleteAsync(fileUri, { idempotent: true });
       }
-      
+
       setShowShareModal(false);
     } catch (error) {
       console.error('Error sharing to apps:', error);

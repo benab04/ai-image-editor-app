@@ -6,18 +6,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Alert,
-    Dimensions,
-    Image,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
-    useColorScheme,
-    View,
+  Alert,
+  Dimensions,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  useColorScheme,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
@@ -35,7 +35,6 @@ import { useCameraFlow } from '../contexts/CameraFlowContext';
 import { useCanvas } from '../contexts/CanvasContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import { useEditor } from '../contexts/EditorContext';
-import { useSAM } from '../contexts/SAMContext';
 import { Project, ProjectService } from '../services/ProjectService';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
@@ -160,7 +159,6 @@ export default function ManualEditorScreen() {
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle, capturedCompositeImage, setCapturedCompositeImage, getCurrentPaths, undoDoodle, canUndoDoodle, redoDoodle, canRedoDoodle, addDoodle } = useDoodle();
-  const sam = useSAM();
 
   // Track if we're currently undoing to prevent auto-capture
   const isUndoingRef = useRef(false);
@@ -200,31 +198,10 @@ export default function ManualEditorScreen() {
       initialImage = canvasImage;
     } else if (referenceImage) {
       // console.log('✅ Loading ence image from EditorContext');
-      initialImage = referenceImage;
     } else {
       console.log('⚠️ No image available');
     }
-
-    if (initialImage) {
-      setCurrentImageUri(initialImage);
-      // Add initial image to history if not already there
-      addToHistory(initialImage);
-      // trigger SAM masks in background
-      (async () => {
-        try {
-          console.log('🔎 Manual editor: Image changed, resetting SAM');
-          sam.resetForNewImage();
-
-          const b64 = await convertImageToBase64(initialImage);
-          await sam.fetchMasksForImage(b64);
-          console.log('✅ SAM masks fetched for manual editor');
-        } catch (err) {
-          console.error('❌ SAM fetch error (manual):', err);
-        }
-      })();
-    }
   }, [capturedCompositeImage, canvasImage, referenceImage, paramImageUri]);
-
   // Sync currentImageUri when canvasImage changes (e.g., after undo)
   useEffect(() => {
     if (canvasImage && canvasImage !== currentImageUri) {

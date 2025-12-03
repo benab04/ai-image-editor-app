@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Slider from '@react-native-community/slider';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -12,7 +13,7 @@ import {
 interface SketchColorModalProps {
   visible: boolean;
   onClose: () => void;
-  onColorSelect: (color: string) => void;
+  onColorSelect: (color: string, brushSize: number) => void;
 }
 
 const SKETCH_COLORS = [
@@ -26,13 +27,14 @@ export default function SketchColorModal({
   onColorSelect,
 }: SketchColorModalProps) {
   const [selectedColor, setSelectedColor] = useState<string>('#000000');
+  const [brushSize, setBrushSize] = useState<number>(4);
 
   const handleColorPress = (color: string) => {
     setSelectedColor(color);
   };
 
   const handleConfirm = () => {
-    onColorSelect(selectedColor);
+    onColorSelect(selectedColor, brushSize);
     onClose();
   };
 
@@ -79,7 +81,7 @@ export default function SketchColorModal({
                       ]}
                     />
                     <Text style={styles.colorLabel}>{item.label}</Text>
-                    
+
                     {selectedColor === item.color && (
                       <View style={styles.checkmarkContainer}>
                         <MaterialIcons name="check-circle" size={24} color="#31a8ff" />
@@ -87,6 +89,26 @@ export default function SketchColorModal({
                     )}
                   </TouchableOpacity>
                 ))}
+              </View>
+
+              {/* Brush Size Selector */}
+              <View style={styles.brushSizeContainer}>
+                <Text style={styles.brushSizeLabel}>Brush Size: {brushSize}px</Text>
+                <Slider
+                  style={styles.slider}
+                  minimumValue={5}
+                  maximumValue={20}
+                  step={1}
+                  value={brushSize}
+                  onValueChange={setBrushSize}
+                  minimumTrackTintColor="#31a8ff"
+                  maximumTrackTintColor="#666666"
+                  thumbTintColor="#31a8ff"
+                />
+                <View style={styles.brushSizeRange}>
+                  <Text style={styles.brushSizeRangeText}>5px</Text>
+                  <Text style={styles.brushSizeRangeText}>20px</Text>
+                </View>
               </View>
 
               {/* Confirm Button */}
@@ -189,6 +211,33 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  brushSizeContainer: {
+    marginBottom: 24,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#333',
+  },
+  brushSizeLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 12,
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  slider: {
+    width: '100%',
+    height: 40,
+  },
+  brushSizeRange: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -5,
+  },
+  brushSizeRangeText: {
+    fontSize: 12,
+    color: '#999',
   },
 });
 

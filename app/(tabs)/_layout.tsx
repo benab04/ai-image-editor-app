@@ -28,9 +28,9 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: isDarkMode ? '#000' : '#fff',
           borderTopColor: isDarkMode ? '#333' : '#ddd',
-          paddingBottom: 5,
-          paddingTop: 5,
-          height: 60,
+          paddingBottom: 2,
+          paddingTop: 2,
+          height: 50,
         },
         tabBarLabelStyle: {
           fontSize: 12,
@@ -55,15 +55,6 @@ export default function TabLayout() {
           ),
         }}
       />
-      {/* <Tabs.Screen
-        name="encrypt"
-        options={{
-          title: 'Encrypt',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'lock-closed' : 'lock-closed-outline'} size={24} color={color} />
-          ),
-        }}
-      /> */}
     </Tabs>
   );
 }

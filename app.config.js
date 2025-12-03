@@ -8,7 +8,7 @@ import appJson from './app.base.json';
 
 const extra = {
   ...(appJson.expo.extra || {}),
-  CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_ADOBE_API_BASECLERK_PUBLISHABLE_KEY || '',
+  CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_ADOBE_API_BASECLERK_PUBLISHABLE_KEY ,
 };
 
 export default {

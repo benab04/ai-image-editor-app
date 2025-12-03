@@ -44,12 +44,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
-  // Only call the `useUser` hook if Clerk is enabled (determined at module load).
-  // This avoids `useUser` throwing when the app is rendered without a ClerkProvider.
+  // Always call the `useUser` hook unconditionally to comply with React rules.
+  const userHook = useUser();
   let isSignedIn = false;
   let user: any = null;
   if (clerkEnabled) {
-    const userHook = useUser();
     isSignedIn = !!userHook.isSignedIn;
     user = userHook.user;
   }
@@ -369,7 +368,7 @@ export default function HomeScreen() {
               end={{ x: 0.7, y: 1 }}
               style={styles.iconCircle}
             >
-              <Ionicons name="sparkles-outline" size={28} color="#ffffff" />
+              <MaterialIcons name="flare" size={28} color="#ffffff" />
             </LinearGradient>
             <Text style={styles.actionText}>Generate{'\n'}an image</Text>
           </TouchableOpacity>
@@ -385,7 +384,7 @@ export default function HomeScreen() {
               end={{ x: 0.7, y: 1 }}
               style={styles.iconCircle}
             >
-              <Ionicons name="images-outline" size={28} color="#ffffff" />
+              <Ionicons name="aperture-outline" size={28} color="#ffffff" />
             </LinearGradient>
             <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
           </TouchableOpacity>
@@ -403,7 +402,7 @@ export default function HomeScreen() {
               end={{ x: 0.7, y: 1 }}
               style={styles.iconCircle}
             >
-              <Ionicons name="color-wand" size={32} color="#ffffff" />
+              <MaterialIcons name="auto-awesome" size={32} color="#ffffff" />
             </LinearGradient>
             <Text style={styles.actionText}>Smart{'\n'}Creation</Text>
           </TouchableOpacity>
@@ -652,8 +651,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   iconCircle: {
-    width: 69,
-    height: 69,
+    width: 55,
+    height: 55,
     borderRadius: 34.5,
     justifyContent: "center",
     alignItems: "center",

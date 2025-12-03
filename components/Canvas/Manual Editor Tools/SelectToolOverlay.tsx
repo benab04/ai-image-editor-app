@@ -1,19 +1,20 @@
-import React, { useState, useEffect } from "react";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import React, { useEffect, useState } from "react";
 import {
   Dimensions,
+  GestureResponderEvent,
+  Image,
   Modal,
+  PanResponder,
+  PanResponderGestureState,
+  PanResponderInstance,
   StyleSheet,
   Text,
   TouchableOpacity,
   useColorScheme,
   View,
-  PanResponder,
-  PanResponderInstance,
-  GestureResponderEvent,
-  PanResponderGestureState,
-  Image,
 } from "react-native";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface SelectToolOverlayProps {
   visible: boolean;
@@ -219,7 +220,7 @@ export default function SelectToolOverlay({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <SafeAreaView style={styles.overlay} edges={['top']}>
         {/* Header Bar */}
         <View
           style={[
@@ -473,7 +474,7 @@ export default function SelectToolOverlay({
             Drag edges or corners to adjust selection
           </Text>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

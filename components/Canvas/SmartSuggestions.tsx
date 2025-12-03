@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 
 // API Base URLs
-const ADOBE_API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
+const ADOBE_API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const MIN_REQUEST_INTERVAL = 2000;
 const API_TIMEOUT = 420000;
 

@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { BlurView } from 'expo-blur';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -145,9 +144,8 @@ export default function FloatingPlusButton() {
         onPress={() => setShowOptionsModal(true)}
         activeOpacity={0.9}
       >
-        <BlurView intensity={60} tint="dark" style={styles.blurView} />
         <View style={styles.iconCircle}>
-          <MaterialIcons name="add" size={32} color="#ffffff" />
+          <MaterialIcons name="add" size={40} color="#ffffff" />
         </View>
       </TouchableOpacity>
 
@@ -178,7 +176,7 @@ export default function FloatingPlusButton() {
         visible={showPermissionModal}
         onAllow={handleAllow}
         onDeny={handleDeny}
-        title="Photos2030 needs permissions for accessing camera. You've already granted permission to another Expo experience. Allow Photos2030 to also use it?"
+        title="Photos2020 needs permissions for accessing camera. You've already granted permission to another Expo experience. Allow Photos2030 to also use it?"
         message=""
       />
 
@@ -194,10 +192,10 @@ const styles = StyleSheet.create({
   floatingButton: {
     position: 'absolute',
     bottom: 30,
-    right: 30,
-    width: 78,
-    height: 78,
-    borderRadius: 39,
+    right: 10,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
@@ -211,8 +209,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   iconCircle: {
-    width: 76,
-    height: 76,
+    width: 55,
+    height: 55,
     borderRadius: 36,
     justifyContent: 'center',
     alignItems: 'center',

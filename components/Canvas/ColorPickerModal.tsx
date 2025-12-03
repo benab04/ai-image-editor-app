@@ -1,12 +1,15 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Slider from '@react-native-community/slider';
+import React, { useState } from 'react';
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface ColorPickerModalProps {
   visible: boolean;
   onClose: () => void;
   onColorSelect: (color: string) => void;
   selectedColor: string | null;
+  onBrushSizeSelect?: (size: number) => void;
+  selectedBrushSize?: number;
 }
 
 const colors = [
@@ -19,7 +22,11 @@ export default function ColorPickerModal({
   onClose,
   onColorSelect,
   selectedColor,
+  onBrushSizeSelect,
+  selectedBrushSize = 7,
 }: ColorPickerModalProps) {
+  const [localBrushSize, setLocalBrushSize] = useState(selectedBrushSize);
+
   return (
     <Modal
       visible={visible}
@@ -27,12 +34,12 @@ export default function ColorPickerModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <TouchableOpacity 
-        style={styles.overlay} 
+      <TouchableOpacity
+        style={styles.overlay}
         activeOpacity={1}
         onPress={onClose}
       >
-        <TouchableOpacity 
+        <TouchableOpacity
           activeOpacity={1}
           onPress={(e) => e.stopPropagation()}
           style={styles.modalPosition}
@@ -56,15 +63,41 @@ export default function ColorPickerModal({
                   activeOpacity={0.7}
                 >
                   {selectedColor === color.value && (
-                    <MaterialIcons 
-                      name="check" 
-                      size={24} 
-                      color={color.value === '#000000' ? '#FFFFFF' : '#000000'} 
+                    <MaterialIcons
+                      name="check"
+                      size={24}
+                      color={color.value === '#000000' ? '#FFFFFF' : '#000000'}
                     />
                   )}
                 </TouchableOpacity>
               ))}
             </View>
+
+            {/* Brush Size Selector */}
+            {onBrushSizeSelect && (
+              <View style={styles.brushSizeContainer}>
+                <Text style={styles.brushSizeLabel}>Brush Size: {localBrushSize}px</Text>
+                <Slider
+                  style={styles.slider}
+                  minimumValue={1}
+                  maximumValue={10}
+                  step={1}
+                  value={localBrushSize}
+                  onValueChange={(value : any) => {
+                    setLocalBrushSize(value);
+                    onBrushSizeSelect(value);
+                  }}
+                  minimumTrackTintColor="#31a8ff"
+                  maximumTrackTintColor="#666666"
+                  thumbTintColor="#31a8ff"
+                />
+                <View style={styles.brushSizeRange}>
+                  <Text style={styles.brushSizeRangeText}>1px</Text>
+                  <Text style={styles.brushSizeRangeText}>10px</Text>
+                </View>
+              </View>
+            )}
+
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
               <Text style={styles.closeButtonText}>Close</Text>
             </TouchableOpacity>
@@ -73,9 +106,7 @@ export default function ColorPickerModal({
       </TouchableOpacity>
     </Modal>
   );
-}
-
-const styles = StyleSheet.create({
+} const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
@@ -137,5 +168,31 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  brushSizeContainer: {
+    marginBottom: 20,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#333',
+  },
+  brushSizeLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  slider: {
+    width: '100%',
+    height: 40,
+  },
+  brushSizeRange: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -5,
+  },
+  brushSizeRangeText: {
+    fontSize: 12,
+    color: '#999',
   },
 });

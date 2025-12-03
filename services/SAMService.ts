@@ -102,25 +102,36 @@ export async function createMasks(imageBase64: string, pointsPerBatch = 64): Pro
         const newAttemptCount = attemptCount + 1;
         failedImagesCache.set(imageHash, newAttemptCount);
 
-        console.error(`❌ SAM /create-masks ERROR (Attempt ${newAttemptCount}/${MAX_RETRIES}):`, err?.message || err);
-        console.error('🔍 Error details:', {
-            code: err?.code,
-            errno: err?.errno,
-            syscall: err?.syscall,
-            isAxiosError: err?.isAxiosError,
-            hasResponse: !!err?.response,
-            hasRequest: !!err?.request
-        });
+        // Only log detailed errors for non-404 errors or if it's the last retry
+        const is404 = err?.response?.status === 404;
 
-        if (err?.response) {
-            console.error('📋 Error Response:', {
-                status: err.response.status,
-                statusText: err.response.statusText,
-                data: err.response.data
-            });
-        } else if (err?.request) {
-            console.error('📡 Request made but no response received');
-            console.error('Request details:', typeof err.request === 'object' ? 'Request object exists' : err.request);
+        if (!is404 || newAttemptCount >= MAX_RETRIES) {
+            console.error(`❌ SAM /create-masks ERROR (Attempt ${newAttemptCount}/${MAX_RETRIES}):`, err?.message || err);
+
+            if (!is404) {
+                console.error('🔍 Error details:', {
+                    code: err?.code,
+                    errno: err?.errno,
+                    syscall: err?.syscall,
+                    isAxiosError: err?.isAxiosError,
+                    hasResponse: !!err?.response,
+                    hasRequest: !!err?.request
+                });
+
+                if (err?.response) {
+                    console.error('📋 Error Response:', {
+                        status: err.response.status,
+                        statusText: err.response.statusText,
+                        data: err.response.data
+                    });
+                } else if (err?.request) {
+                    console.error('📡 Request made but no response received');
+                    console.error('Request details:', typeof err.request === 'object' ? 'Request object exists' : err.request);
+                }
+            }
+        } else {
+            // For 404, just log once as info
+            console.log('ℹ️ SAM service unavailable (404), will retry if image changes');
         }
 
         if (newAttemptCount >= MAX_RETRIES) {

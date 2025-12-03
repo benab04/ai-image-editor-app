@@ -39,7 +39,7 @@ const getYouTubeThumbnail = (videoId: string): string => {
 const tutorials: Tutorial[] = [
   {
     id: '1',
-    title: 'Getting Started with Photoshop 2030',
+    title: 'Getting Started with Photoshop ',
     description: 'Learn the basics of navigating the new interface and essential tools',
     duration: '5:32',
     thumbnail: getYouTubeThumbnail('Pko2vzPLeC0'),
@@ -47,11 +47,11 @@ const tutorials: Tutorial[] = [
   },
   {
     id: '2',
-    title: 'Advanced Editing Techniques',
-    description: 'Master professional photo editing workflows and advanced features',
-    duration: '8:15',
-    thumbnail: getYouTubeThumbnail('QLNtxxgE2sU'),
-    videoUrl: 'https://youtu.be/QLNtxxgE2sU?si=M4rCFpttKafvCL4t',
+    title: 'Workflow Optimization Tips',
+    description: 'Learn best practices and tips to optimize your editing workflow',
+    duration: '7:20',
+    thumbnail: getYouTubeThumbnail('vfwLAGv7DTI'),
+    videoUrl: 'https://youtu.be/vfwLAGv7DTI?si=p8QeKrUw3HqJ-I4B',
   },
   {
     id: '3',
@@ -63,11 +63,11 @@ const tutorials: Tutorial[] = [
   },
   {
     id: '4',
-    title: 'Workflow Optimization Tips',
-    description: 'Learn best practices and tips to optimize your editing workflow',
-    duration: '7:20',
-    thumbnail: getYouTubeThumbnail('vfwLAGv7DTI'),
-    videoUrl: 'https://youtu.be/vfwLAGv7DTI?si=p8QeKrUw3HqJ-I4B',
+    title: 'Advanced Editing Techniques',
+    description: 'Master professional photo editing workflows and advanced features',
+    duration: '8:15',
+    thumbnail: getYouTubeThumbnail('QLNtxxgE2sU'),
+    videoUrl: 'https://youtu.be/QLNtxxgE2sU?si=M4rCFpttKafvCL4t',
   },
 ];
 
@@ -99,7 +99,7 @@ export default function LearnPage() {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerContent}>
-          <Text style={styles.headerTitle}>Learn Photoshop 2030</Text>
+          <Text style={styles.headerTitle}>Learn Photoshop </Text>
           <Text style={styles.headerSubtitle}>
             Watch tutorials to master{'\n'}your workflow
           </Text>

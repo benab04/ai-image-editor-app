@@ -15,6 +15,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface CropModalProps {
   visible: boolean;
@@ -211,7 +212,7 @@ export default function CropModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <SafeAreaView style={styles.overlay} edges={['top']}>
         {/* Header Bar */}
         <View style={[styles.headerBar, isDarkMode ? styles.headerDark : styles.headerLight]}>
           <TouchableOpacity onPress={onClose} style={styles.headerButton}>
@@ -407,7 +408,7 @@ export default function CropModal({
           <MaterialIcons name="info-outline" size={16} color="#ccc" />
           <Text style={styles.hintText}>Drag edges or corners to adjust crop area</Text>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

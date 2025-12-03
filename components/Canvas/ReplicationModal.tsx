@@ -67,10 +67,8 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const [animationComplete, setAnimationComplete] = useState(false);
   const [apiResponseReceived, setApiResponseReceived] = useState(false);
 
-  // SAM mask states
-  const [samMasks, setSamMasks] = useState<{ mask_id: number; mask_base64: string; area: number; percentage_of_image: number }[]>([]);
+  // SAM mask statespercentage_of_image: number }[]>([]);
   const [selectedMaskId, setSelectedMaskId] = useState<number | null>(null);
-  const [samProcessing, setSamProcessing] = useState(false);
   const [showMaskSelection, setShowMaskSelection] = useState(false);
 
   // Crop rectangle state
@@ -81,7 +79,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     bottom: 300,
   });
 
-  const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE || 'https://13.127.190.82.nip.io';
+  const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
   const handleSelectImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -139,89 +137,6 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           }
         }
       );
-    }
-  };
-
-  const processSAMMasks = async (imageUri: string) => {
-    setSamProcessing(true);
-    try {
-      console.log('🎯 Processing image with SAM...');
-      const base64 = await convertImageToBase64(imageUri);
-      const response: CreateMasksResponse = await createMasks(base64, 64);
-
-      // Extract masks from response - handle both old and new API formats
-      const masksArray: { mask_id: number; mask_base64: string; area: number; percentage_of_image: number }[] = [];
-
-      if (response.masks && Array.isArray(response.masks)) {
-        // New format: response has masks array with objects
-        response.masks.forEach((mask: any, index: number) => {
-          if (typeof mask === 'object' && mask.mask_base64) {
-            masksArray.push({
-              mask_id: mask.mask_id ?? index,
-              mask_base64: mask.mask_base64,
-              area: mask.area ?? 0,
-              percentage_of_image: mask.percentage_of_image ?? 0
-            });
-          } else if (typeof mask === 'string') {
-            // Old format: masks array contains base64 strings directly
-            masksArray.push({
-              mask_id: index,
-              mask_base64: mask,
-              area: 0,
-              percentage_of_image: 0
-            });
-          }
-        });
-      }
-
-      console.log('✅ SAM Response:', {
-        session_id: response.session_id,
-        total_masks: response.total_masks,
-        masks_in_response: response.masks?.length || 0,
-        extracted_masks: masksArray.length
-      });
-      setSamMasks(masksArray);
-
-      if (masksArray.length > 0) {
-        setShowMaskSelection(true);
-      } else {
-        alert('No masks found in the image. Using full image.');
-        setReferenceImage(imageUri);
-        // Notify parent component about reference image selection
-        if (onReferenceImageSelected) {
-          onReferenceImageSelected(imageUri);
-        }
-      }
-    } catch (error) {
-      console.error('❌ SAM processing error:', error);
-      alert('Failed to process image masks. Using full image.');
-      setReferenceImage(imageUri);
-      // Notify parent component about reference image selection
-      if (onReferenceImageSelected) {
-        onReferenceImageSelected(imageUri);
-      }
-    } finally {
-      setSamProcessing(false);
-    }
-  };
-
-  const handleMaskSelect = (maskId: number) => {
-    setSelectedMaskId(maskId);
-    const selectedMask = samMasks.find(m => m.mask_id === maskId);
-    if (selectedMask) {
-      // Create image URI from mask base64
-      const maskImageUri = selectedMask.mask_base64.startsWith('data:')
-        ? selectedMask.mask_base64
-        : `data:image/png;base64,${selectedMask.mask_base64}`;
-
-      setReferenceImage(maskImageUri);
-      // Notify parent component about reference image selection
-      if (onReferenceImageSelected) {
-        onReferenceImageSelected(maskImageUri);
-      }
-      setShowMaskSelection(false);
-      setTempImageUri(null);
-      setShowCropView(false);
     }
   };
 
@@ -509,10 +424,8 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     setShowCropView(false);
     setParameters('');
     setHasEnteredText(false);
-    setSamMasks([]);
     setSelectedMaskId(null);
     setShowMaskSelection(false);
-    setSamProcessing(false);
     setShowLoadingAnimation(false);
     setAnimationComplete(false);
     setApiResponseReceived(false);
@@ -872,7 +785,6 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         transparent={true}
         onRequestClose={() => {
           setShowMaskSelection(false);
-          setSamMasks([]);
         }}
       >
         <View style={styles.overlay}>
@@ -883,63 +795,11 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
               <TouchableOpacity
                 onPress={() => {
                   setShowMaskSelection(false);
-                  setSamMasks([]);
                 }}
                 style={styles.closeButton}
               >
                 <MaterialIcons name="close" size={24} color="#ffffff" />
               </TouchableOpacity>
-            </View>
-
-            {/* Mask Grid */}
-            <View style={styles.maskGridContainer}>
-              {samProcessing ? (
-                <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="large" color="#31a8ff" />
-                  <Text style={styles.loadingText}>Processing masks...</Text>
-                </View>
-              ) : (
-                <>
-                  <Text style={styles.maskGridTitle}>
-                    {samMasks.length} mask{samMasks.length !== 1 ? 's' : ''} found
-                  </Text>
-                  <View style={styles.maskGrid}>
-                    {samMasks.map((mask) => (
-                      <TouchableOpacity
-                        key={mask.mask_id}
-                        style={[
-                          styles.maskItem,
-                          selectedMaskId === mask.mask_id && styles.maskItemSelected,
-                        ]}
-                        onPress={() => handleMaskSelect(mask.mask_id)}
-                      >
-                        <Image
-                          source={{
-                            uri: mask.mask_base64.startsWith('data:')
-                              ? mask.mask_base64
-                              : `data:image/png;base64,${mask.mask_base64}`,
-                          }}
-                          style={styles.maskPreview}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.maskInfo}>
-                          <Text style={styles.maskIdText}>Mask #{mask.mask_id}</Text>
-                          {mask.percentage_of_image > 0 && (
-                            <Text style={styles.maskPercentText}>
-                              {mask.percentage_of_image.toFixed(1)}%
-                            </Text>
-                          )}
-                        </View>
-                        {selectedMaskId === mask.mask_id && (
-                          <View style={styles.maskSelectedBadge}>
-                            <MaterialIcons name="check" size={20} color="#ffffff" />
-                          </View>
-                        )}
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </>
-              )}
             </View>
           </View>
         </View>

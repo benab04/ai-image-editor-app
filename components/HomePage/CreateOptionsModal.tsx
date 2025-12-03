@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, useColorScheme, ScrollView, Dimensions } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 interface CreateOptionsModalProps {
   visible: boolean;
@@ -34,7 +35,7 @@ const options = [
   },
   {
     id: 'generate',
-    icon: <MaterialIcons name="auto-fix-high" size={24} color="#ffffff" />,
+    icon: <MaterialIcons name="flare" size={28} color="#ffffff" />,
     title: 'Generate image',
     subtitle: 'Use a prompt to start with a generated image',
     mode: 'ai',
@@ -49,7 +50,7 @@ const options = [
   },
   {
     id: 'stock',
-    icon: <MaterialIcons name="photo-library" size={24} color="#ffffff" />,
+    icon: <Ionicons name="aperture-outline" size={28} color="#ffffff" />,
     title: 'Add from Adobe Stock',
     subtitle: 'Start with an image from Adobe Stock',
     mode: 'manual',

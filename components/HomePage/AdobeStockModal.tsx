@@ -11,6 +11,7 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
@@ -176,7 +177,7 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
             transparent={false}
             onRequestClose={onClose}
         >
-            <View style={styles.container}>
+            <SafeAreaView style={styles.container} edges={['top']}>
                 {/* Header */}
                 <View style={styles.header}>
                     <TouchableOpacity style={styles.backButton} onPress={onClose}>
@@ -231,7 +232,7 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
                         <Text style={styles.loadingText}>Loading image...</Text>
                     </View>
                 )}
-            </View>
+            </SafeAreaView>
         </Modal>
     );
 }

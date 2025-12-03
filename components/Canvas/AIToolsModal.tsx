@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { BlurView } from 'expo-blur';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     ScrollView,
     StyleSheet,
@@ -24,23 +24,61 @@ type AIToolsModalProps = {
     onClose: () => void;
     disabled?: boolean;
     onToolSelect?: (toolId: string) => void;
+    onTextToolPress?: () => void;
+    onAspectRatioPress?: () => void;
+    onSmartLassoPress?: () => void;
+    onProjectsPress?: () => void;
+    selectedToolId?: string | null;
 };
 
-export default function AIToolsModal({ visible, onClose, disabled, onToolSelect }: AIToolsModalProps) {
+export default function AIToolsModal({ visible, onClose, disabled, onToolSelect, onTextToolPress, onAspectRatioPress, onSmartLassoPress, onProjectsPress, selectedToolId }: AIToolsModalProps) {
+    const [activeTool, setActiveTool] = useState<string | null>(selectedToolId || null);
+
+    // Clear active tool when modal is closed
+    useEffect(() => {
+        if (!visible) {
+            setActiveTool(null);
+        }
+    }, [visible]);
+
     const tools: Tool[] = [
         // Row 1 - Top 4 (Purplish glassmorphism)
-        { id: 'projects', icon: 'folder-outline', iconLibrary: 'Ionicons', label: 'Projects', onPress: () => { } },
+        {
+            id: 'projects',
+            icon: 'folder-outline',
+            iconLibrary: 'Ionicons',
+            label: 'Projects',
+            onPress: () => {
+                if (onProjectsPress) {
+                    onProjectsPress();
+                }
+                onClose();
+            }
+        },
         {
             id: 'sketch-to-image', icon: 'pencil-outline', iconLibrary: 'Ionicons', label: 'Sketch to Image', onPress: () => {
+                setActiveTool('sketch_to_image');
                 if (onToolSelect) {
                     onToolSelect('sketch_to_image');
                 }
                 onClose();
             }
         },
-        { id: 'change-aspect', icon: 'aspect-ratio', iconLibrary: 'MaterialIcons', label: 'Change Aspect', onPress: () => { } },
         {
-            id: 'ai-style', icon: 'auto-awesome', iconLibrary: 'MaterialIcons', label: 'AI Style', onPress: () => {
+            id: 'change-aspect',
+            icon: 'aspect-ratio',
+            iconLibrary: 'MaterialIcons',
+            label: 'Change Aspect',
+            onPress: () => {
+                if (onAspectRatioPress) {
+                    onAspectRatioPress();
+                }
+                onClose();
+            }
+        },
+        {
+            id: 'ai-style', icon: 'flash', iconLibrary: 'Ionicons', label: 'AI Style', onPress: () => {
+                setActiveTool('filters');
                 if (onToolSelect) {
                     onToolSelect('filters');
                 }
@@ -48,28 +86,74 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect 
             }
         },
         // Row 2 - Plain tools
-        { id: 'ai-enhance', icon: 'sparkles-outline', iconLibrary: 'Ionicons', label: 'AI Enhance', onPress: () => { } },
-        { id: 'pen-tool', icon: 'create-outline', iconLibrary: 'Ionicons', label: 'Pen tool', onPress: () => { } },
-        { id: 'smart-lasso', icon: 'gesture', iconLibrary: 'MaterialIcons', label: 'Smart Lasso', onPress: () => handleToolPress('smart-lasso') },
-        { id: 'blend', icon: 'layers-outline', iconLibrary: 'Ionicons', label: 'Blend', onPress: () => handleToolPress('blend') },
-        // Row 3 - Plain tools
+        {
+            id: 'add-text', icon: 'format-size', iconLibrary: 'MaterialIcons', label: 'Add Text', onPress: () => {
+                setActiveTool('add-text');
+                if (onTextToolPress) {
+                    onTextToolPress();
+                }
+                onClose();
+            }
+        },
+        { id: 'color', icon: 'color-palette-outline', iconLibrary: 'Ionicons', label: 'Color', onPress: () => handleToolPress('color') },
         { id: 'sharpen', icon: 'image-outline', iconLibrary: 'Ionicons', label: 'Sharpen', onPress: () => handleToolPress('sharpen') },
+        {
+            id: 'smart-lasso',
+            icon: 'gesture',
+            iconLibrary: 'MaterialIcons',
+            label: 'Smart Lasso',
+            onPress: () => {
+                if (onSmartLassoPress) {
+                    onSmartLassoPress();
+                }
+                onClose();
+            }
+        },
+        // Row 3 - Plain tools
+        { id: 'crop', icon: 'wallpaper', iconLibrary: 'MaterialIcons', label: 'Crop', onPress: () => handleToolPress('crop') },
         { id: 'de-reflect', icon: 'diamond-outline', iconLibrary: 'Ionicons', label: 'De-Reflect', onPress: () => { } },
         { id: 'ai-unblur', icon: 'apps-outline', iconLibrary: 'Ionicons', label: 'AI unblur', onPress: () => handleToolPress('blur') },
-        { id: 'add-text', icon: 'text-outline', iconLibrary: 'Ionicons', label: 'Add Text', onPress: () => { } },
+        { id: 'ai-enhance', icon: 'sparkles-outline', iconLibrary: 'Ionicons', label: 'AI Enhance', onPress: () => { } },
         // Row 4 - Plain tools
-        { id: 'brightness', icon: 'sunny-outline', iconLibrary: 'Ionicons', label: 'Brightness', onPress: () => { } },
+        { id: 'pen-tool', icon: 'create-outline', iconLibrary: 'Ionicons', label: 'Pen tool', onPress: () => { } },
+        { id: 'blend', icon: 'layers-outline', iconLibrary: 'Ionicons', label: 'Blend', onPress: () => handleToolPress('blend') },
         { id: 'contrast', icon: 'contrast-outline', iconLibrary: 'Ionicons', label: 'Contrast', onPress: () => { } },
         { id: 'saturation', icon: 'water-outline', iconLibrary: 'Ionicons', label: 'Saturation', onPress: () => { } },
-        { id: 'color', icon: 'color-palette-outline', iconLibrary: 'Ionicons', label: 'Color', onPress: () => handleToolPress('color') },
     ];
 
     const handleToolPress = (toolId: string) => {
         console.log(`🛠️ Tool pressed: ${toolId}`);
-        // Only sharpen, blur, and color are functional
-        if (toolId === 'sharpen' || toolId === 'blur' || toolId === 'color') {
-            // TODO: Implement tool-specific functionality
+
+        // Handle poster toggle - clicking twice deselects it
+        if (toolId === 'poster') {
+            if (activeTool === 'poster') {
+                // Deselect poster if already active
+                setActiveTool(null);
+                if (onToolSelect) {
+                    onToolSelect('poster'); // Tell parent to toggle off
+                }
+            } else {
+                // Select poster
+                setActiveTool('poster');
+                if (onToolSelect) {
+                    onToolSelect('poster');
+                }
+            }
+            onClose();
+            return;
         }
+
+        // For other tools, deselect poster if it was active
+        if (activeTool === 'poster') {
+            setActiveTool(toolId);
+        } else {
+            setActiveTool(toolId);
+        }
+
+        if (onToolSelect) {
+            onToolSelect(toolId);
+        }
+        onClose();
     };
 
     if (!visible) return null;
@@ -91,7 +175,7 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect 
                     {/* Header */}
                     <View style={styles.header}>
                         <View style={styles.headerLeft}>
-                            <Ionicons name="build-outline" size={20} color="#ffffff" />
+                            <MaterialIcons name="tune" size={20} color="#ffffff" />
                             <Text style={styles.headerTitle}>Tools</Text>
                         </View>
                         <TouchableOpacity onPress={onClose} style={styles.closeButton}>
@@ -102,7 +186,6 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect 
                     {/* Tools Grid with ScrollView */}
                     <ScrollView
                         style={styles.toolsScrollView}
-                        contentContainerStyle={styles.toolsScrollContent}
                         showsVerticalScrollIndicator={false}
                         bounces={true}
                         scrollEnabled={true}
@@ -111,19 +194,27 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect 
                             {tools.map((tool, index) => {
                                 const isTopFour = index < 4;
                                 const IconComponent = tool.iconLibrary === 'Ionicons' ? Ionicons : MaterialIcons;
+                                // Check if this tool is active (match tool.id for most, but sketch-to-image maps to sketch_to_image)
+                                const toolActiveId = tool.id === 'sketch-to-image' ? 'sketch_to_image' : tool.id;
+                                const isActive = activeTool === toolActiveId || selectedToolId === toolActiveId;
 
                                 return (
                                     <TouchableOpacity
                                         key={tool.id}
                                         style={[
                                             styles.toolButton,
-                                            isTopFour && styles.toolButtonPurple
+                                            isTopFour && styles.toolButtonPurple,
+                                            isActive && styles.toolButtonActive
                                         ]}
                                         onPress={tool.onPress}
                                         disabled={disabled}
                                     >
-                                        <IconComponent name={tool.icon as any} size={32} color="#ffffff" />
-                                        <Text style={styles.toolLabel}>{tool.label}</Text>
+                                        <IconComponent
+                                            name={tool.icon as any}
+                                            size={32}
+                                            color={isActive ? "#31a8ff" : "#ffffff"}
+                                        />
+                                        <Text style={[styles.toolLabel, isActive && styles.toolLabelActive]}>{tool.label}</Text>
                                     </TouchableOpacity>
                                 );
                             })}
@@ -190,24 +281,22 @@ const styles = StyleSheet.create({
     toolsScrollView: {
         flex: 1,
     },
-    toolsScrollContent: {
-        paddingBottom: 20,
-    },
     toolsGrid: {
         paddingTop: 16,
         paddingHorizontal: 16,
-        paddingBottom: 40,
+        paddingBottom: 16,
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 12,
     },
     toolButton: {
         width: '22%',
-        aspectRatio: 1,
+        height: 90,
         alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        paddingVertical: 10,
+        justifyContent: 'flex-start',
+        gap: 6,
+        paddingTop: 12,
+        paddingBottom: 8,
         paddingHorizontal: 6,
         backgroundColor: 'rgba(255, 255, 255, 0.08)',
         borderRadius: 18,
@@ -218,11 +307,20 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(138, 43, 226, 0.18)',
         borderColor: 'rgba(138, 43, 226, 0.35)',
     },
+    toolButtonActive: {
+        backgroundColor: 'rgba(49, 168, 255, 0.15)',
+        borderColor: 'rgba(49, 168, 255, 0.35)',
+    },
     toolLabel: {
         color: '#ffffff',
         fontSize: 10,
         fontWeight: '600',
         textAlign: 'center',
         marginTop: 4,
+        lineHeight: 13,
+        maxHeight: 26,
+    },
+    toolLabelActive: {
+        color: '#31a8ff',
     },
 });

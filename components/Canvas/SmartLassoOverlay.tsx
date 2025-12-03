@@ -1,8 +1,8 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { readAsStringAsync } from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Dimensions,
   Image,
   Modal,
@@ -13,13 +13,14 @@ import {
   useColorScheme,
   View,
 } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from "react-native-svg";
 
 interface SmartLassoOverlayProps {
   visible: boolean;
   onClose: () => void;
   onSelectionCapture: (
-    base64Image: string,
+    imageUri: string,
     path: { x: number; y: number }[]
   ) => void;
   canvasWidth: number;
@@ -32,7 +33,7 @@ interface Point {
   y: number;
 }
 
-const { width: SCREENWIDTH } = Dimensions.get("window");
+const { width: SCREENWIDTH, height: SCREENHEIGHT } = Dimensions.get("window");
 
 export default function SmartLassoOverlay({
   visible,
@@ -49,6 +50,7 @@ export default function SmartLassoOverlay({
   const [isComplete, setIsComplete] = useState(false);
   const isDrawingRef = useRef(false);
   const currentPathRef = useRef<Point[]>([]);
+  const canvasOffsetRef = useRef({ top: 0, left: 0 });
 
   useEffect(() => {
     if (visible) {
@@ -92,13 +94,8 @@ export default function SmartLassoOverlay({
         { compress: 1, format: SaveFormat.PNG }
       );
 
-      // Read the cropped image as base64
-      const base64Image = await readAsStringAsync(croppedImage.uri, {
-        encoding: 'base64',
-      });
-
-      // Pass the base64 image back
-      onSelectionCapture(base64Image, pathPoints);
+      // Pass the cropped image URI (ready for multipart/form-data)
+      onSelectionCapture(croppedImage.uri, pathPoints);
 
     } catch (error) {
       console.error("Error capturing region:", error);
@@ -110,16 +107,21 @@ export default function SmartLassoOverlay({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (evt) => {
-        const { locationX, locationY } = evt.nativeEvent;
-        console.log('🎨 Smart Lasso touch started at:', locationX, locationY);
+        const { pageX, pageY } = evt.nativeEvent;
+
+        // Calculate position relative to canvas
+        const canvasX = pageX - canvasOffsetRef.current.left;
+        const canvasY = pageY - canvasOffsetRef.current.top;
+
+        console.log('🎨 Smart Lasso touch started at:', canvasX, canvasY, 'Canvas offset:', canvasOffsetRef.current);
 
         if (
-          locationX >= 0 &&
-          locationX <= canvasWidth &&
-          locationY >= 0 &&
-          locationY <= canvasHeight
+          canvasX >= 0 &&
+          canvasX <= canvasWidth &&
+          canvasY >= 0 &&
+          canvasY <= canvasHeight
         ) {
-          const startPoint = { x: locationX, y: locationY };
+          const startPoint = { x: canvasX, y: canvasY };
           isDrawingRef.current = true;
           currentPathRef.current = [startPoint];
           setPath([startPoint]);
@@ -131,15 +133,65 @@ export default function SmartLassoOverlay({
       onPanResponderMove: (evt) => {
         if (!isDrawingRef.current) return;
 
-        const { locationX, locationY } = evt.nativeEvent;
+        const { pageX, pageY } = evt.nativeEvent;
 
-        const clampedX = Math.max(0, Math.min(canvasWidth, locationX));
-        const clampedY = Math.max(0, Math.min(canvasHeight, locationY));
+        // Calculate position relative to canvas using absolute screen coordinates
+        const canvasX = pageX - canvasOffsetRef.current.left;
+        const canvasY = pageY - canvasOffsetRef.current.top;
 
-        const newPoint: Point = { x: clampedX, y: clampedY };
+        let newX = canvasX;
+        let newY = canvasY;
 
-        currentPathRef.current = [...currentPathRef.current, newPoint];
-        setPath(currentPathRef.current);
+        // Determine which boundary (if any) to track along
+        const isOutsideLeft = canvasX < 0;
+        const isOutsideRight = canvasX > canvasWidth;
+        const isOutsideTop = canvasY < 0;
+        const isOutsideBottom = canvasY > canvasHeight;
+
+        // Calculate distances to each edge to determine which edge is closest
+        const distToLeft = Math.abs(canvasX);
+        const distToRight = Math.abs(canvasX - canvasWidth);
+        const distToTop = Math.abs(canvasY);
+        const distToBottom = Math.abs(canvasY - canvasHeight);
+
+        // If outside, determine the primary edge to track along
+        if (isOutsideLeft || isOutsideRight || isOutsideTop || isOutsideBottom) {
+          // Find which edge is closest
+          const minDist = Math.min(
+            isOutsideLeft ? distToLeft : Infinity,
+            isOutsideRight ? distToRight : Infinity,
+            isOutsideTop ? distToTop : Infinity,
+            isOutsideBottom ? distToBottom : Infinity
+          );
+
+          // Track along the closest edge
+          if (isOutsideLeft && distToLeft === minDist) {
+            // Track along left edge
+            newX = 0;
+            newY = Math.max(0, Math.min(canvasHeight, canvasY));
+          } else if (isOutsideRight && distToRight === minDist) {
+            // Track along right edge
+            newX = canvasWidth;
+            newY = Math.max(0, Math.min(canvasHeight, canvasY));
+          } else if (isOutsideTop && distToTop === minDist) {
+            // Track along top edge
+            newX = Math.max(0, Math.min(canvasWidth, canvasX));
+            newY = 0;
+          } else if (isOutsideBottom && distToBottom === minDist) {
+            // Track along bottom edge
+            newX = Math.max(0, Math.min(canvasWidth, canvasX));
+            newY = canvasHeight;
+          }
+        }
+
+        const newPoint: Point = { x: newX, y: newY };
+
+        // Only add point if it's different from the last point (avoid duplicates)
+        const lastPoint = currentPathRef.current[currentPathRef.current.length - 1];
+        if (!lastPoint || Math.abs(lastPoint.x - newX) > 0.5 || Math.abs(lastPoint.y - newY) > 0.5) {
+          currentPathRef.current = [...currentPathRef.current, newPoint];
+          setPath(currentPathRef.current);
+        }
       },
       onPanResponderRelease: () => {
         console.log('🎨 Smart Lasso touch released');
@@ -189,6 +241,13 @@ export default function SmartLassoOverlay({
     }
 
     await captureEnclosedRegion(path);
+
+    // Show success message
+    Alert.alert(
+      "Success",
+      "Selection captured successfully!",
+      [{ text: "OK" }]
+    );
   };
 
   const pathString = path.length > 0
@@ -209,7 +268,7 @@ export default function SmartLassoOverlay({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <SafeAreaView style={styles.overlay} edges={['top']}>
         <View
           style={[
             styles.headerBar,
@@ -265,6 +324,13 @@ export default function SmartLassoOverlay({
               width: canvasWidth,
               height: canvasHeight,
             }}
+            onLayout={(event) => {
+              // Capture the canvas position on screen for coordinate mapping
+              event.target.measure((x, y, width, height, pageX, pageY) => {
+                canvasOffsetRef.current = { left: pageX, top: pageY };
+                console.log('📍 Canvas position captured:', pageX, pageY);
+              });
+            }}
           >
             <Image
               source={{ uri: imageUri }}
@@ -276,13 +342,14 @@ export default function SmartLassoOverlay({
             />
           </View>
 
+          {/* Full-screen touch responder to track touches even outside canvas */}
           <View
             style={{
               position: "absolute",
-              left: (SCREENWIDTH - canvasWidth) / 2,
+              left: 0,
               top: 0,
-              width: canvasWidth,
-              height: canvasHeight,
+              width: SCREENWIDTH,
+              height: SCREENHEIGHT,
               backgroundColor: "transparent",
             }}
             {...panResponder.panHandlers}
@@ -292,7 +359,12 @@ export default function SmartLassoOverlay({
                 width={canvasWidth}
                 height={canvasHeight}
                 viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
-                style={{ position: "absolute", zIndex: 1 }}
+                style={{
+                  position: "absolute",
+                  left: (SCREENWIDTH - canvasWidth) / 2,
+                  top: 0,
+                  zIndex: 1
+                }}
                 pointerEvents="none"
               >
                 <Path
@@ -338,7 +410,7 @@ export default function SmartLassoOverlay({
                 : "Tap ✓ to confirm or Retry to redraw"}
           </Text>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
