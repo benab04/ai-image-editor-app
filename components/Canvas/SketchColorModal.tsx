@@ -96,8 +96,8 @@ export default function SketchColorModal({
                 <Text style={styles.brushSizeLabel}>Brush Size: {brushSize}px</Text>
                 <Slider
                   style={styles.slider}
-                  minimumValue={5}
-                  maximumValue={20}
+                  minimumValue={1}
+                  maximumValue={10}
                   step={1}
                   value={brushSize}
                   onValueChange={setBrushSize}
@@ -106,8 +106,8 @@ export default function SketchColorModal({
                   thumbTintColor="#31a8ff"
                 />
                 <View style={styles.brushSizeRange}>
-                  <Text style={styles.brushSizeRangeText}>5px</Text>
-                  <Text style={styles.brushSizeRangeText}>20px</Text>
+                  <Text style={styles.brushSizeRangeText}>1px</Text>
+                  <Text style={styles.brushSizeRangeText}>10px</Text>
                 </View>
               </View>
 

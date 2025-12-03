@@ -4,10 +4,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 
 interface ZoomableCanvasViewProps {
-  children: React.ReactNode;
+  children: React.ReactNode | ((transform: { scale: number; translateX: number; translateY: number }) => React.ReactNode);
   width: number;
   height: number;
   onZoomChange?: (zoom: number) => void;
+  onTransformChange?: (transform: { scale: number; translateX: number; translateY: number }) => void;
   isDrawingEnabled?: boolean;
   hideZoomIndicator?: boolean;
 }
@@ -28,10 +29,12 @@ export default function ZoomableCanvasView({
   width,
   height,
   onZoomChange,
+  onTransformChange,
   isDrawingEnabled = false,
   hideZoomIndicator = false,
 }: ZoomableCanvasViewProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
+  const [currentTransform, setCurrentTransform] = useState({ scale: 1, translateX: 0, translateY: 0 });
 
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -48,6 +51,17 @@ export default function ZoomableCanvasView({
       runOnJS(setZoomLevel)(zoomPercent);
       if (onZoomChange) {
         runOnJS(onZoomChange)(zoomPercent);
+      }
+    }
+  );
+
+  // Track transform changes for drawing coordinate adjustment
+  useAnimatedReaction(
+    () => ({ scale: scale.value, translateX: translateX.value, translateY: translateY.value }),
+    (transform) => {
+      runOnJS(setCurrentTransform)(transform);
+      if (onTransformChange) {
+        runOnJS(onTransformChange)(transform);
       }
     }
   );
@@ -77,30 +91,25 @@ export default function ZoomableCanvasView({
       }
     });
 
-  // Pan gesture - requires 2 fingers
-  // Always enabled; minPointers(2) ensures single-finger drawing isn't affected
+  // Pan gesture - 1 finger when NOT drawing, 2 fingers when drawing
+  // This allows intuitive panning based on context
   const panGesture = Gesture.Pan()
-    .minPointers(2)
+    .minPointers(isDrawingEnabled ? 2 : 1)
+    .maxPointers(isDrawingEnabled ? 2 : 1)
     .onUpdate((e) => {
       // Only allow panning if zoomed in
       if (scale.value > 1.01) {
         translateX.value = savedTranslateX.value + e.translationX;
         translateY.value = savedTranslateY.value + e.translationY;
       } else {
-        // Reset to center if not zoomed
-        translateX.value = 0;
-        translateY.value = 0;
+        // Allow panning even when not zoomed (for repositioning)
+        translateX.value = savedTranslateX.value + e.translationX;
+        translateY.value = savedTranslateY.value + e.translationY;
       }
     })
     .onEnd(() => {
-      if (scale.value > 1.01) {
-        savedTranslateX.value = translateX.value;
-        savedTranslateY.value = translateY.value;
-      } else {
-        // Ensure saved values are also reset
-        savedTranslateX.value = 0;
-        savedTranslateY.value = 0;
-      }
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
     });
 
   // Double tap gesture for quick zoom - disabled when drawing to avoid conflicts
@@ -152,7 +161,7 @@ export default function ZoomableCanvasView({
             },
           ]}
         >
-          {children}
+          {typeof children === 'function' ? children(currentTransform) : children}
         </Animated.View>
       </GestureDetector>
     </View>

@@ -1,4 +1,3 @@
-import { Asset } from 'expo-asset';
 import {
   cacheDirectory,
   copyAsync,
@@ -129,10 +128,10 @@ export async function saveImageLocally(
     const safeBase =
       fileNameBase && fileNameBase.trim().length > 0
         ? fileNameBase
-            .trim()
-            .toLowerCase()
-            .replace(/\s+/g, '_')
-            .replace(/[^a-z0-9_\-]/g, '')
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, '_')
+          .replace(/[^a-z0-9_\-]/g, '')
         : 'image';
 
     // If it's a remote URL, download it first
@@ -177,7 +176,7 @@ export async function saveImageLocally(
 
 /**
  * Generate a blank white canvas image with the specified dimensions
- * Returns a file URI of the blank canvas PNG
+ * Returns a data URI of the blank canvas PNG optimized for instant rendering
  */
 export async function generateBlankCanvas(dimensions: string): Promise<string> {
   try {
@@ -192,26 +191,26 @@ export async function generateBlankCanvas(dimensions: string): Promise<string> {
       throw new Error(`Invalid dimensions: ${dimensions}`);
     }
 
-    // Use the white image asset
-    const whiteImageAsset = Asset.fromModule(require('./white image.jpeg'));
-    await whiteImageAsset.downloadAsync();
-    const whiteImageUri = whiteImageAsset.localUri || whiteImageAsset.uri;
+    // For smaller dimensions (common screen sizes), create optimal white canvas
+    // Use a solid white 1x1 pixel and scale it - this ensures instant rendering
+    const whitePixelBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+    const whitePixelUri = `data:image/png;base64,${whitePixelBase64}`;
 
-    console.log('📄 Using white image asset:', whiteImageUri);
+    console.log('📄 Creating optimized white canvas');
 
-    // Resize to desired dimensions
+    // Use compress: 0 for instant generation, format PNG for quality
     const result = await manipulateAsync(
-      whiteImageUri,
+      whitePixelUri,
       [{ resize: { width, height } }],
-      { format: SaveFormat.PNG, compress: 1, base64: true }
+      { format: SaveFormat.PNG, compress: 0, base64: true }
     );
 
-    // Return as data URI
+    // Return as data URI - always use base64 for immediate availability
     const dataUri = result.base64
       ? `data:image/png;base64,${result.base64}`
       : result.uri;
 
-    console.log('✅ Blank white canvas generated from asset:', width, 'x', height);
+    console.log('✅ Blank white canvas generated instantly:', width, 'x', height);
     return dataUri;
   } catch (error) {
     console.error('❌ Error generating blank canvas:', error);

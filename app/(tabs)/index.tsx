@@ -2,13 +2,14 @@ import PreviousFiles from '@/components/HomePage/PreviousFiles';
 import { useUser } from '@clerk/clerk-expo';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import NetInfo from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import AdobePhotoshootModal from '../../components/HomePage/AdobePhotoshootModal';
 import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
@@ -18,6 +19,7 @@ import CatalogueSourceModal from '../../components/HomePage/CatalogueSourceModal
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
 import MultiImagePicker from '../../components/HomePage/MultiImagePicker';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
+import LoadingScreen from '../../components/LoadingScreen';
 import PermissionModal from '../../components/PermissionModal';
 import SignInPage from '../../components/authentication/sign-in';
 import { SignOutButton } from '../../components/authentication/sign-out-button';
@@ -77,6 +79,8 @@ export default function HomeScreen() {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [localFileCount, setLocalFileCount] = useState(0);
   const [showSignInModal, setShowSignInModal] = useState(false);
+  const [isConnected, setIsConnected] = useState<boolean | null>(null);
+  const [showConnectivityStatus, setShowConnectivityStatus] = useState(false);
   const scaleAnim = React.useRef(new Animated.Value(0.9)).current;
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -95,6 +99,15 @@ export default function HomeScreen() {
       ]).start();
     }
   }, [showSignInModal, scaleAnim, opacityAnim]);
+
+  // Check internet connectivity
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener(state => {
+      setIsConnected(state.isConnected);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   // Load projects when screen comes into focus
   useFocusEffect(
@@ -216,9 +229,9 @@ export default function HomeScreen() {
         console.error('Failed to get image size:', error);
         // Fallback to default size if we can't get dimensions
         setCanvasData('Imported Photo', '1080 x 1080', 'ai', [0, 1, 3]);
-    setEditorMode('ai');
+        setEditorMode('ai');
         setCameraImage(uri);
-    router.push('/canvas-editor');
+        router.push('/canvas-editor');
       });
     }
   }
@@ -287,7 +300,17 @@ export default function HomeScreen() {
           />
         </View>
         <View style={styles.topRightIcons}>
-          <Ionicons name="cloud-outline" size={24} color="#ffffff" style={styles.iconSpacing} />
+          <TouchableOpacity
+            style={styles.cloudSection}
+            onPress={() => setShowConnectivityStatus(!showConnectivityStatus)}
+          >
+            {isConnected !== null && showConnectivityStatus && (
+              <Text style={styles.cloudStatusText}>
+                {isConnected ? 'Connected to Internet' : 'No Internet Connection'}
+              </Text>
+            )}
+            <Ionicons name="cloud-outline" size={24} color="#ffffff" />
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
               if (isSignedIn) {
@@ -468,9 +491,7 @@ export default function HomeScreen() {
         <View style={styles.projectsSection}>
           <Text style={styles.sectionTitle}>Previous Projects</Text>
           {isLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color="#31a8ff" />
-            </View>
+            <LoadingScreen />
           ) : (
             <PreviousProjects
               projects={projects}
@@ -609,9 +630,17 @@ const styles = StyleSheet.create({
   topRightIcons: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 15,
   },
-  iconSpacing: {
-    marginRight: 15,
+  cloudSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cloudStatusText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '400',
   },
   profileIcon: {
     width: 36,
@@ -686,11 +715,6 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     paddingHorizontal: 20,
     paddingBottom: 15,
-  },
-  loadingContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   modalOverlay: {
     flex: 1,

@@ -1,14 +1,24 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Modal, TouchableWithoutFeedback, Image, useColorScheme, TextInput
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  useColorScheme,
+  View
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as ImagePicker from 'expo-image-picker';
 
 interface Layer {
   id: string;
   uri: string;
+  maskUri?: string;  // Base64 mask image for this layer
   name: string;
   visible: boolean;
   opacity: number;
@@ -19,6 +29,8 @@ interface LayersModalProps {
   onClose: () => void;
   layers: Layer[];
   onLayersChange: (layers: Layer[]) => void;
+  onLayerSelect?: (layer: Layer) => void;  // Callback when layer is selected for editing
+  selectedLayerId?: string | null;          // Currently selected layer
 }
 
 export default function LayersModal({
@@ -26,10 +38,12 @@ export default function LayersModal({
   onClose,
   layers,
   onLayersChange,
+  onLayerSelect,
+  selectedLayerId: externalSelectedLayerId,
 }: LayersModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(externalSelectedLayerId || null);
 
   const handleAddLayer = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -56,13 +70,6 @@ export default function LayersModal({
     }
   };
 
-  const handleToggleVisibility = (layerId: string) => {
-    const updatedLayers = layers.map((layer) =>
-      layer.id === layerId ? { ...layer, visible: !layer.visible } : layer
-    );
-    onLayersChange(updatedLayers);
-  };
-
   const handleDeleteLayer = (layerId: string) => {
     const updatedLayers = layers.filter((layer) => layer.id !== layerId);
     onLayersChange(updatedLayers);
@@ -73,6 +80,17 @@ export default function LayersModal({
       layer.id === layerId ? { ...layer, opacity } : layer
     );
     onLayersChange(updatedLayers);
+  };
+
+  const handleCopyLayer = async (layer: Layer) => {
+    try {
+      // Copy the layer URI to clipboard
+      await Clipboard.setStringAsync(layer.uri);
+      Alert.alert('Layer Copied', `"${layer.name}" has been copied to clipboard`);
+    } catch (error) {
+      console.error('Failed to copy layer:', error);
+      Alert.alert('Error', 'Failed to copy layer to clipboard');
+    }
   };
 
   return (
@@ -126,7 +144,13 @@ export default function LayersModal({
                     >
                       <TouchableOpacity
                         style={styles.layerContent}
-                        onPress={() => setSelectedLayerId(layer.id)}
+                        onPress={() => {
+                          setSelectedLayerId(layer.id);
+                          if (onLayerSelect) {
+                            onLayerSelect(layer);
+                            onClose();  // Close modal after selection
+                          }
+                        }}
                       >
                         <Image source={{ uri: layer.uri }} style={styles.layerThumbnail} />
                         <View style={styles.layerInfo}>
@@ -140,12 +164,10 @@ export default function LayersModal({
                       </TouchableOpacity>
 
                       <View style={styles.layerActions}>
-                        <TouchableOpacity onPress={() => handleToggleVisibility(layer.id)}>
-                          <MaterialIcons
-                            name={layer.visible ? 'visibility' : 'visibility-off'}
-                            size={24}
-                            color={layer.visible ? (isDarkMode ? '#ffffff' : '#000000') : '#666'}
-                          />
+                        <TouchableOpacity
+                          onPress={() => handleCopyLayer(layer)}
+                        >
+                          <MaterialIcons name="content-copy" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
                         </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => handleDeleteLayer(layer.id)}
@@ -164,10 +186,6 @@ export default function LayersModal({
                 <TouchableOpacity style={styles.addButton} onPress={handleAddLayer}>
                   <MaterialIcons name="add" size={20} color="#ffffff" />
                   <Text style={styles.addButtonText}>New Layer</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.iconAction}>
-                  <MaterialIcons name="content-copy" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.iconAction}>

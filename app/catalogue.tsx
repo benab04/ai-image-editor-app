@@ -170,7 +170,7 @@ export default function CatalogueScreen() {
                         <Ionicons name="sparkles-outline" size={20} color="#666" />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.toolIcon} disabled>
-                        <MaterialIcons name="folder-arrow-right" size={20} color="#666" />
+                        <MaterialIcons name="drive-file-move" size={20} color="#666" />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.toolIcon} disabled>
                         <MaterialIcons name="build" size={20} color="#666" />

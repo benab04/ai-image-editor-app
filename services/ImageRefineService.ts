@@ -2,9 +2,9 @@ import axios from 'axios';
 import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const BASE_URL = 'https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run';
-const GENERATE_ENDPOINT = `${BASE_URL}/generate`;
-const GENERATE_ENDPOINT2 = `${BASE_URL}/generate`;
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
+const GENERATE_ENDPOINT = `${API_BASE}/generate`;
+const GENERATE_ENDPOINT2 = `${API_BASE}/generate`;
 
 interface RefineImageResponse {
     success: boolean;

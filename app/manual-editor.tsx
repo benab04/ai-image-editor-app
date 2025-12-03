@@ -36,7 +36,6 @@ import { useCanvas } from '../contexts/CanvasContext';
 import { useDoodle } from '../contexts/DoodleContext';
 import { useEditor } from '../contexts/EditorContext';
 import { Project, ProjectService } from '../services/ProjectService';
-import { convertImageToBase64 } from '../utils/imageUtils';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -211,8 +210,13 @@ export default function ManualEditorScreen() {
   }, [canvasImage]);
 
   // Initialize blank canvas when entering manual mode without an image
+  const [isInitializingCanvas, setIsInitializingCanvas] = useState(false);
+
   useEffect(() => {
     const initializeBlankCanvas = async () => {
+      // Skip if already initializing
+      if (isInitializingCanvas) return;
+
       // Check if we need to initialize a blank canvas
       const needsBlankCanvas =
         !currentImageUri &&
@@ -224,27 +228,27 @@ export default function ManualEditorScreen() {
 
       if (needsBlankCanvas) {
         try {
+          setIsInitializingCanvas(true);
           console.log('📄 [Manual] Initializing blank canvas with dimensions:', dimensions);
           const { generateBlankCanvas } = await import('../utils/imageUtils');
           const blankCanvasUri = await generateBlankCanvas(dimensions);
 
           console.log('✅ [Manual] Blank canvas initialized:', blankCanvasUri.substring(0, 50));
+
+          // Set all states at once to prevent multiple re-renders
           setCurrentImageUri(blankCanvasUri);
           setCanvasImage(blankCanvasUri);
           addToHistory(blankCanvasUri);
+          setIsInitializingCanvas(false);
         } catch (error) {
           console.error('❌ [Manual] Failed to initialize blank canvas:', error);
+          setIsInitializingCanvas(false);
         }
       }
     };
 
-    // Small delay to ensure all context values are settled
-    const timer = setTimeout(() => {
-      initializeBlankCanvas();
-    }, 100);
-
-    return () => clearTimeout(timer);
-  }, [dimensions, currentImageUri, capturedCompositeImage, canvasImage, referenceImage, paramImageUri]);
+    initializeBlankCanvas();
+  }, [dimensions, currentImageUri, capturedCompositeImage, canvasImage, referenceImage, paramImageUri, isInitializingCanvas]);
 
   const hasImage = !!currentImageUri;
   const imageUri = currentImageUri || '';

@@ -17,17 +17,6 @@ export default function LayersContent() {
   return (
     <View>
       {/* Blend Mode */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, isDarkMode ? styles.textDark : styles.textLight]}>
-          Blend Mode
-        </Text>
-        <TouchableOpacity style={[styles.dropdown, isDarkMode ? styles.dropdownDark : styles.dropdownLight]}>
-          <Text style={[styles.dropdownText, isDarkMode ? styles.textDark : styles.textLight]}>
-            Normal
-          </Text>
-          <MaterialIcons name="keyboard-arrow-down" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
-        </TouchableOpacity>
-      </View>
 
       {/* Opacity Slider */}
       <View style={styles.section}>

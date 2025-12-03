@@ -243,7 +243,6 @@ export default function LayerManager({
                     [{ crop: cropRegion }],
                     { format: SaveFormat.PNG, compress: 1 }
                 );
-                // Add new layer on top of current layer
                 const newLayerName = `Layer ${layers.length + 1}`;
                 onAddLayer(croppedImage.uri, newLayerName);
                 setShowCropView(false);
@@ -316,12 +315,6 @@ export default function LayerManager({
                 { text: 'Delete', style: 'destructive', onPress: confirmDelete }
             ]
         });
-    };
-
-    const handleToggleVisibility = (index: number) => {
-        const newLayers = [...layers];
-        newLayers[index].visible = !newLayers[index].visible;
-        onLayersChange(newLayers);
     };
 
     const handleMoveUp = (index: number) => {
@@ -525,9 +518,6 @@ export default function LayerManager({
                                 />
                                 <View style={styles.layerInfo}>
                                     <Text style={styles.layerName} numberOfLines={1}>{layer.name}</Text>
-                                    {!layer.visible && (
-                                        <MaterialIcons name="visibility-off" size={14} color="#888" />
-                                    )}
                                 </View>
                             </TouchableOpacity>
                         </Animated.View>
@@ -658,25 +648,6 @@ export default function LayerManager({
                     <View style={styles.actionsContainer}>
                         {hasMultipleLayers && (
                             <>
-                                <TouchableOpacity
-                                    style={styles.actionButton}
-                                    onPress={() => {
-                                        if (selectedLayerForActions !== null) {
-                                            handleToggleVisibility(selectedLayerForActions);
-                                            setShowLayerActions(false);
-                                        }
-                                    }}
-                                >
-                                    <MaterialIcons
-                                        name={selectedLayerForActions !== null && !layers[selectedLayerForActions]?.visible ? "visibility" : "visibility-off"}
-                                        size={20}
-                                        color="#fff"
-                                    />
-                                    <Text style={styles.actionText}>
-                                        {selectedLayerForActions !== null && !layers[selectedLayerForActions]?.visible ? 'Show' : 'Hide'}
-                                    </Text>
-                                </TouchableOpacity>
-                                <View style={styles.actionDivider} />
                                 <TouchableOpacity
                                     style={[
                                         styles.actionButton,

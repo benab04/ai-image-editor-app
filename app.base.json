@@ -44,8 +44,9 @@
       "package": "com.anonymous.photoshop"
     },
     "web": {
-      "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/icon.png",
+      "bundler": "metro",
+      "output": "single"
     },
     "plugins": [
       "./withLargeHeap",

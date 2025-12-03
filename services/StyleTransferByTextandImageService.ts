@@ -2,14 +2,11 @@ import axios from 'axios';
 import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
-const API_BASE = "https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run";
-// const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
 
 
-// const BASE_URL2 = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
-const BASE_URL2 = "https://benabijucomposit-create--kontinuouskontext-test-fastapi-app.modal.run";
-const GENERATE_ENDPOINT2 = `${BASE_URL2}/generate`;
+const GENERATE_ENDPOINT2 = `${API_BASE}/generate`;
 
 const Generate_Endpoint = `${API_BASE}/api/style-transfer-by-image`;
 

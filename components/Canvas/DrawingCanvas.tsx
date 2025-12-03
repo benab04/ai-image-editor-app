@@ -14,6 +14,9 @@ interface DrawingCanvasProps {
   onDrawingComplete?: (paths: PathData[]) => void;
   strokeWidth?: number;
   strokeOpacity?: number;
+  zoomScale?: number;
+  zoomTranslateX?: number;
+  zoomTranslateY?: number;
 }
 
 export interface PathData {
@@ -37,6 +40,9 @@ export default function DrawingCanvas({
   onDrawingComplete,
   strokeWidth = 5,
   strokeOpacity = 1,
+  zoomScale = 1,
+  zoomTranslateX = 0,
+  zoomTranslateY = 0,
 }: DrawingCanvasProps) {
   const [paths, setPaths] = useState<PathData[]>(existingPaths);
   const [currentPath, setCurrentPath] = useState<string>('');
@@ -171,6 +177,10 @@ export default function DrawingCanvas({
       canvasY = pageY - viewLayoutRef.current.y;
     }
 
+    // Apply inverse zoom transform to get actual canvas coordinates
+    canvasX = (canvasX - zoomTranslateX) / zoomScale;
+    canvasY = (canvasY - zoomTranslateY) / zoomScale;
+
     // Validate coordinates exist
     if (canvasX === undefined || canvasY === undefined) {
       console.log('⚠️ Touch coordinates undefined');
@@ -228,6 +238,10 @@ export default function DrawingCanvas({
       canvasX = pageX - viewLayoutRef.current.x;
       canvasY = pageY - viewLayoutRef.current.y;
     }
+
+    // Apply inverse zoom transform to get actual canvas coordinates
+    canvasX = (canvasX - zoomTranslateX) / zoomScale;
+    canvasY = (canvasY - zoomTranslateY) / zoomScale;
 
     // Validate coordinates exist
     if (canvasX === undefined || canvasY === undefined) {

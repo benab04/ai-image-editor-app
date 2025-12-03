@@ -7,7 +7,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Animated,
   BackHandler,
@@ -34,13 +33,16 @@ import { useImage } from '../../contexts/ImageContext';
 import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
+import LoadingScreen from '../LoadingScreen';
 
 import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
+import LayerSegmentationService from '../../services/LayerSegmentationService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
-import { saveImageLocally } from '../../utils/imageUtils';
+import { convertImageToBase64, saveImageLocally } from '../../utils/imageUtils';
+import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
 import AIToolsModal from './AIToolsModal';
 import AspectRatioModal from './AspectRatioModal';
 import BlurPenImage, { BlurPathData } from './BlurPenImage';
@@ -54,12 +56,13 @@ import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
 import IdeationModal from './IdeationModal';
 import ImageRefineModal from './ImageRefineModal';
-import LayerManager, { Layer } from './LayerManager';
+import LayerThumbnail from './LayerThumbnail';
 import CropModal from './Manual Editor Tools/CropModal';
+import LayersModal from './Manual Editor Tools/LayersModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
 import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
-import ProcessingOverlay from './ProcessingOverlay';
+import PromptInputModal from './PromptInputModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
@@ -116,12 +119,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [aspectRatioIndex, setAspectRatioIndex] = useState(0);
 
   // Layer management
-  const [layers, setLayers] = useState<Layer[]>([]);
-  const [currentLayerIndex, setCurrentLayerIndex] = useState(0);
-  const [layerHistory, setLayerHistory] = useState<Layer[][]>([[]]);
-  const [layerHistoryIndex, setLayerHistoryIndex] = useState(0);
-
-  // Track if current image is a blank canvas (needs white background)
+  const [layers, setLayers] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }[]>([]);
+  const [selectedLayer, setSelectedLayer] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null>(null);
+  const [showPromptInputModal, setShowPromptInputModal] = useState(false);
+  const [segmentationLoading, setSegmentationLoading] = useState(false);
+  const [editingLoading, setEditingLoading] = useState(false);
   const [isBlankCanvas, setIsBlankCanvas] = useState(false);
 
   // Drawing states
@@ -130,6 +132,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [sketchBrushSize, setSketchBrushSize] = useState<number>(4);
   const [currentDrawingPaths, setCurrentDrawingPaths] = useState<PathData[]>([]);
   const [pendingDoodle, setPendingDoodle] = useState<PathData[] | null>(null);
+  const [transform, setTransform] = useState({ scale: 1, translateX: 0, translateY: 0 });
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const chatAppearAnim = useRef(new Animated.Value(0)).current;
@@ -169,7 +172,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const { clearCameraFlow } = useCameraFlow();
   const { clearCanvasData } = useCanvas();
   const { clearAllDoodle } = useDoodle();
-  const [isDragDropActive, setIsDragDropActive] = useState(false);
   // Doodle context
   const {
     originalImage,
@@ -260,6 +262,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
   const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
+
+
 
   // Animated messages hook
   const animatedMessages = useAnimatedMessages({
@@ -1130,7 +1134,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setCapturedCompositeImage(cameraImage);
       setSharedImage(cameraImage);
 
-      // console.log('✅ Imported photo set, isBlankCanvas:', false);
+      // 🔍 AUTO-SEGMENT IMAGE INTO LAYERS
+      handleSegmentImage(cameraImage);
     }
   }, [cameraImage]);
 
@@ -1180,10 +1185,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   // Initialize blank canvas ONLY on first load without any image
   const [hasInitialized, setHasInitialized] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(false);
 
   useEffect(() => {
-    // Skip if already initialized
-    if (hasInitialized) return;
+    // Skip if already initialized or currently initializing
+    if (hasInitialized || isInitializing) return;
 
     const initializeBlankCanvas = async () => {
       // Only create blank canvas if we have absolutely no images at all
@@ -1203,28 +1209,33 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
 
       try {
+        setIsInitializing(true);
         console.log('📄 Initializing blank canvas with dimensions:', dimensions);
         const { generateBlankCanvas } = await import('../../utils/imageUtils');
         const blankCanvasUri = await generateBlankCanvas(dimensions);
 
         console.log('✅ Blank canvas initialized:', blankCanvasUri.substring(0, 50));
+
+        // Set all states at once to prevent multiple re-renders
         setCurrentImage(blankCanvasUri);
         setOriginalImage(blankCanvasUri);
         setReferenceImage(blankCanvasUri);
         setCapturedCompositeImage(blankCanvasUri);
         setSharedImage(blankCanvasUri);
         setIsBlankCanvas(true);
-
         addToHistory(blankCanvasUri);
+
         setHasInitialized(true);
+        setIsInitializing(false);
       } catch (error) {
         console.error('❌ Failed to initialize blank canvas:', error);
         setHasInitialized(true);
+        setIsInitializing(false);
       }
     };
 
     initializeBlankCanvas();
-  }, [dimensions, currentImage, cameraImage, paramImageUri, sharedImage, originalImage, hasInitialized]);
+  }, [dimensions, currentImage, cameraImage, paramImageUri, sharedImage, originalImage, hasInitialized, isInitializing]);
 
   useEffect(() => {
     const backAction = () => {
@@ -1914,6 +1925,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     setCapturedCompositeImage(imageUri);
     setSharedImage(imageUri);
+
+    // 🔍 AUTO-SEGMENT IMAGE INTO LAYERS
+    await handleSegmentImage(imageUri);
   };
 
   const handlePickImage = async () => {
@@ -1949,6 +1963,96 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const removeReferenceImage = () => {
     // Prevent removal if processing has started
+    if (!loading) {
+      setReferenceImageForStyle(null);
+    }
+  };
+
+  const handleSegmentImage = async (imageUri: string) => {
+    try {
+      setSegmentationLoading(true);
+      console.log('🔍 Starting image segmentation...');
+
+      // Call segmentation API with file URI (send as multipart/form-data)
+      const segmentedLayers = await LayerSegmentationService.segmentImage(imageUri);
+
+      // Convert API response to Layer format
+      const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
+
+      setLayers(newLayers);
+      console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
+
+      setSegmentationLoading(false);
+    } catch (error) {
+      console.error('❌ Error segmenting image:', error);
+      setSegmentationLoading(false);
+      alert('Failed to segment image. Please try again.');
+    }
+  };
+
+  /**
+   * Handle layer selection from LayersModal
+   */
+  const handleLayerSelect = (layer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }) => {
+    console.log('📋 Layer selected:', layer.name);
+    setSelectedLayer(layer);
+    setShowPromptInputModal(true);
+  };
+
+  const handlePromptSubmit = async (prompt: string) => {
+    if (!selectedLayer || !selectedLayer.maskUri || !currentImage) {
+      console.warn('⚠️ Missing required data for editing');
+      return;
+    }
+
+    try {
+      setEditingLoading(true);
+      console.log('✏️ Starting layer edit with prompt:', prompt);
+
+      // Convert the current image and mask to plain base64 (strip data URI if present)
+      const originalBase64 = await convertImageToBase64(currentImage!);
+      const editResult = await LayerSegmentationService.editLayer(
+        originalBase64,
+        selectedLayer.maskUri,
+        prompt
+      );
+
+      // Update canvas image with edited result
+      const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.edited_image);
+
+      setPreviousImage(currentImage);
+      setCurrentImage(editedImageUri);
+      setHasRedoAvailable(false);
+
+      setCanvasImage(editedImageUri);
+      addToHistory(editedImageUri);
+      setOriginalImage(editedImageUri);
+      setCapturedCompositeImage(editedImageUri);
+      setSharedImage(editedImageUri);
+
+      // Replace layers with new segmented layers from edit result
+      const newLayers = convertSegmentedLayersToLayers(editResult.new_layers);
+      setLayers(newLayers);
+
+      console.log(`✅ Edit complete: Image updated with ${newLayers.length} new layers`);
+
+      setShowPromptInputModal(false);
+      setSelectedLayer(null);
+      setEditingLoading(false);
+
+      // User can now select another layer and repeat the process
+    } catch (error) {
+      console.error('❌ Error editing layer:', error);
+      setEditingLoading(false);
+      alert('Failed to edit layer. Please try again.');
+    }
+  };
+
+  // ========================================
+  // END LAYER SEGMENTATION & EDITING
+  // ========================================
+
+  const removeReferenceImage_OLD = () => {
     if (loading) {
       return;
     }
@@ -2234,104 +2338,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     await handleAspectRatioChange(label, size);
   };
 
-  // Layer handlers for LayerManager
-  const addToLayerHistory = (newLayers: Layer[]) => {
-    const newHistory = layerHistory.slice(0, layerHistoryIndex + 1);
-    newHistory.push(newLayers);
-    setLayerHistory(newHistory);
-    setLayerHistoryIndex(newHistory.length - 1);
-  };
 
-  const handleLayersChange = (newLayers: Layer[]) => {
-    setLayers(newLayers);
-    addToLayerHistory(newLayers);
-    updateCanvasFromLayers(newLayers);
-  };
 
-  const handleLayerSelect = (index: number) => {
-    setCurrentLayerIndex(index);
-    // Update canvas to show the selected layer (this becomes the main image for API calls)
-    if (index >= 0 && index < layers.length) {
-      const selectedLayer = layers[index];
-      if (selectedLayer.visible) {
-        setCanvasImage(selectedLayer.uri);
-        setCurrentImage(selectedLayer.uri);
-      }
-    }
-  };
 
-  const handleAddNewLayer = (uri: string, name: string) => {
-    // Add new layer on top (highest order)
-    const maxOrder = layers.length > 0 ? Math.max(...layers.map(l => l.order)) : -1;
-    const newLayer: Layer = {
-      id: Date.now().toString(),
-      uri: uri,
-      name: name,
-      visible: true,
-      opacity: 1.0,
-      order: maxOrder + 1,
-    };
-    const newLayers = [...layers, newLayer];
-    setLayers(newLayers);
-    addToLayerHistory(newLayers);
-    // Make the new layer the current layer (it's on top)
-    setCurrentLayerIndex(newLayers.length - 1);
-    updateCanvasFromLayers(newLayers);
-  };
-
-  const updateCanvasFromLayers = (layerList: Layer[]) => {
-    // Use the current layer index to determine which layer to show (main image for API calls)
-    if (layerList.length > 0 && currentLayerIndex >= 0 && currentLayerIndex < layerList.length) {
-      const currentLayer = layerList[currentLayerIndex];
-      if (currentLayer.visible) {
-        setCanvasImage(currentLayer.uri);
-        setCurrentImage(currentLayer.uri);
-      } else {
-        // If current layer is hidden, find the topmost visible layer
-        const sortedLayers = [...layerList].sort((a, b) => b.order - a.order);
-        const topVisibleLayer = sortedLayers.find(layer => layer.visible);
-        if (topVisibleLayer) {
-          setCanvasImage(topVisibleLayer.uri);
-          setCurrentImage(topVisibleLayer.uri);
-        } else {
-          setCanvasImage(null);
-          setCurrentImage(null);
-          setIsBlankCanvas(true);
-        }
-      }
-    } else {
-      // No layers - show white canvas
-      setCanvasImage(null);
-      setCurrentImage(null);
-      setIsBlankCanvas(true);
-    }
-  };
-
-  const handleLayerUndo = () => {
-    if (layerHistoryIndex > 0) {
-      const newIndex = layerHistoryIndex - 1;
-      setLayerHistoryIndex(newIndex);
-      const previousLayers = layerHistory[newIndex];
-      setLayers(previousLayers);
-      updateCanvasFromLayers(previousLayers);
-      if (currentLayerIndex >= previousLayers.length) {
-        setCurrentLayerIndex(Math.max(0, previousLayers.length - 1));
-      }
-    }
-  };
-
-  const handleLayerRedo = () => {
-    if (layerHistoryIndex < layerHistory.length - 1) {
-      const newIndex = layerHistoryIndex + 1;
-      setLayerHistoryIndex(newIndex);
-      const nextLayers = layerHistory[newIndex];
-      setLayers(nextLayers);
-      updateCanvasFromLayers(nextLayers);
-    }
-  };
-
-  const canUndoLayer = layerHistoryIndex > 0;
-  const canRedoLayer = layerHistoryIndex < layerHistory.length - 1;
 
   const [actualWidth, setActualWidth] = useState<number | null>(null);
   const [actualHeight, setActualHeight] = useState<number | null>(null);
@@ -2343,7 +2352,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const width = parseInt(widthStr);
     const height = parseInt(heightStr);
     const maxWidth = screenWidth * 0.9;
-    const maxHeight = screenHeight * 0.5;
+    // Use more screen height when in drawing/sketching mode
+    const maxHeight = (isDrawingEnabled || selectedTool === 'sketch_to_image')
+      ? screenHeight * 0.7
+      : screenHeight * 0.5;
     const scale = Math.min(maxWidth / width, maxHeight / height, 1);
     return { width: width * scale, height: height * scale };
   };
@@ -2610,105 +2622,95 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   height={canvasDimensions.height}
                   isDrawingEnabled={isDrawingEnabled || isTextToolActive || isBlurEnabled}
                   hideZoomIndicator={isTextEditorOpen}
+                  onTransformChange={setTransform}
                 >
-                  <ViewShot
-                    ref={canvasRef}
-                    options={{ format: 'png', quality: 1.0 }}
-                    style={{
-                      width: canvasDimensions.width,
-                      height: canvasDimensions.height,
-                      backgroundColor: 'transparent',
-                    }}
-                  >
-                    {showColorAdjustment ? (
-                      <FilteredImage
-                        uri={shownImage}
-                        adjustments={colorAdjustments}
-                        width={canvasDimensions.width}
-                        height={canvasDimensions.height}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <Image
-                        key={shownImage}
-                        source={{ uri: shownImage }}
-                        style={[styles.referenceImage, {
-                          width: canvasDimensions.width,
-                          height: canvasDimensions.height
-                        }]}
-                        resizeMode="contain"
-                      />
-                    )}
-
-                    {/* Render layers */}
-                    {layers.map((layer, index) =>
-                      layer.visible ? (
+                  {(transform) => (
+                    <ViewShot
+                      ref={canvasRef}
+                      options={{ format: 'png', quality: 1.0 }}
+                      style={{
+                        width: canvasDimensions.width,
+                        height: canvasDimensions.height,
+                        backgroundColor: 'transparent',
+                      }}
+                    >
+                      {showColorAdjustment ? (
+                        <FilteredImage
+                          uri={shownImage}
+                          adjustments={colorAdjustments}
+                          width={canvasDimensions.width}
+                          height={canvasDimensions.height}
+                          resizeMode="contain"
+                        />
+                      ) : (
                         <Image
-                          key={layer.id}
-                          source={{ uri: layer.uri }}
-                          style={[styles.layerImage, {
+                          key={shownImage}
+                          source={{ uri: shownImage }}
+                          style={[styles.referenceImage, {
                             width: canvasDimensions.width,
-                            height: canvasDimensions.height,
-                            zIndex: index + 1
+                            height: canvasDimensions.height
                           }]}
                           resizeMode="contain"
                         />
-                      ) : null
-                    )}
+                      )}
 
-                    {/* DrawingCanvas */}
-                    {shownImage && isDrawingEnabled && (
-                      <View
-                        style={{ position: 'absolute', left: 0, top: 0, width: canvasDimensions.width, height: canvasDimensions.height }}
-                        pointerEvents="auto"
-                      >
-                        <DrawingCanvas
-                          baseImageUri={shownImage}
+                      {/* DrawingCanvas */}
+                      {shownImage && isDrawingEnabled && (
+                        <View
+                          style={{ position: 'absolute', left: 0, top: 0, width: canvasDimensions.width, height: canvasDimensions.height }}
+                          pointerEvents="auto"
+                        >
+                          <DrawingCanvas
+                            baseImageUri={shownImage}
+                            canvasWidth={canvasDimensions.width}
+                            canvasHeight={canvasDimensions.height}
+                            drawingColor={drawingColor || '#000000'}
+                            isEraser={selectedTool === 'erase'}
+                            enabled={isDrawingEnabled && !loading}
+                            onPathsChange={handlePathsChange}
+                            existingPaths={currentDrawingPaths}
+                            onDrawingComplete={wrappedHandleDrawingComplete}
+                            strokeWidth={selectedTool === 'sketch_to_image' ? sketchBrushSize : 5}
+                            strokeOpacity={1}
+                            zoomScale={transform.scale}
+                            zoomTranslateX={transform.translateX}
+                            zoomTranslateY={transform.translateY}
+                          />
+                        </View>
+                      )}
+
+                      {/* TextOverlay */}
+                      {shownImage && isTextToolActive && (
+                        <TextOverlay
+                          enabled={isTextToolActive && !loading}
                           canvasWidth={canvasDimensions.width}
                           canvasHeight={canvasDimensions.height}
-                          drawingColor={drawingColor || '#000000'}
-                          isEraser={selectedTool === 'erase'}
-                          enabled={isDrawingEnabled && !loading}
-                          onPathsChange={handlePathsChange}
-                          existingPaths={currentDrawingPaths}
-                          onDrawingComplete={wrappedHandleDrawingComplete}
-                          strokeWidth={selectedTool === 'sketch_to_image' ? sketchBrushSize : 5}
-                          strokeOpacity={1}
+                          onTextsChange={handleTextsChange}
+                          existingTexts={textElements}
+                          onTextEditorStateChange={setIsTextEditorOpen}
                         />
-                      </View>
-                    )}
+                      )}
 
-                    {/* TextOverlay */}
-                    {shownImage && isTextToolActive && (
-                      <TextOverlay
-                        enabled={isTextToolActive && !loading}
-                        canvasWidth={canvasDimensions.width}
-                        canvasHeight={canvasDimensions.height}
-                        onTextsChange={handleTextsChange}
-                        existingTexts={textElements}
-                        onTextEditorStateChange={setIsTextEditorOpen}
-                      />
-                    )}
-
-                    {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
-                    {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
-                      <View
-                        style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
-                        pointerEvents={isBlurEnabled ? 'auto' : 'none'}
-                      >
-                        <BlurPenImage
-                          imageUri={shownImage}
-                          width={canvasDimensions.width}
-                          height={canvasDimensions.height}
-                          penSize={blurSize}
-                          blurAmount={6}
-                          isActive={isBlurEnabled}
-                          existingPaths={blurPaths}
-                          onPathsChange={handleBlurPathsChange}
-                        />
-                      </View>
-                    )}
-                  </ViewShot>
+                      {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
+                      {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
+                        <View
+                          style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
+                          pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                        >
+                          <BlurPenImage
+                            imageUri={shownImage}
+                            width={canvasDimensions.width}
+                            height={canvasDimensions.height}
+                            penSize={blurSize}
+                            blurAmount={6}
+                            isActive={isBlurEnabled}
+                            existingPaths={blurPaths}
+                            onPathsChange={handleBlurPathsChange}
+                          />
+                        </View>
+                      )}
+                    </ViewShot>
+                  )}
                 </ZoomableCanvasView>
               </View>
             ) : (
@@ -2760,22 +2762,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       />
                     )}
 
-                    {/* Render layers */}
-                    {layers.map((layer, index) =>
-                      layer.visible ? (
-                        <Image
-                          key={layer.id}
-                          source={{ uri: layer.uri }}
-                          style={[styles.layerImage, {
-                            width: canvasDimensions.width,
-                            height: canvasDimensions.height,
-                            zIndex: index + 1
-                          }]}
-                          resizeMode="contain"
-                        />
-                      ) : null
-                    )}
-
                     {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
                     {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
                       <View
@@ -2810,20 +2796,20 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )
         }
 
-        {/* New Layer Manager */}
-        <LayerManager
-          layers={layers}
-          currentLayerIndex={currentLayerIndex}
-          onLayersChange={handleLayersChange}
-          onLayerSelect={handleLayerSelect}
-          onAddLayer={handleAddNewLayer}
-          visible={shownImage !== null && !showAISidebar && !showSuggestions && !showReplicationModal && !showPosterResumeBox && !isTextEditorOpen && !showColorAdjustment && !showRefineModal && !showAIStudioModal}
-          canvasImage={canvasImage}
-          onUndo={handleLayerUndo}
-          onRedo={handleLayerRedo}
-          canUndo={canUndoLayer}
-          canRedo={canRedoLayer}
-        />
+        {/* Loading overlay */}
+        {(loading || segmentationLoading || editingLoading) && <LoadingScreen />}
+
+        {/* Floating Layer Thumbnail */}
+        {shownImage && !showPromptModal && !showReplicationModal && !showIdeationModal && !showRefineModal && !isTextEditorOpen && !showColorAdjustment && (
+          <View style={styles.floatingLayerThumbnail}>
+            <LayerThumbnail
+              imageUri={currentImage || shownImage || ''}
+              layerCount={layers.length}
+              onPress={() => setShowLayersModal(true)}
+              disabled={loading}
+            />
+          </View>
+        )}
       </View>
 
       {/* Bottom Bar */}
@@ -3006,6 +2992,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
+
+
       {/* Prompt Modal */}
       <Modal
         visible={showPromptModal}
@@ -3091,7 +3079,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
                     >
                       {loading ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
+                        <Text style={{ color: '#ffffff', fontSize: 12 }}>...</Text>
                       ) : (
                         <MaterialIcons name="send" size={20} color="#ffffff" />
                       )}
@@ -3105,80 +3093,26 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       </Modal>
 
       {/* Layers Modal */}
-      <Modal
+      <LayersModal
         visible={showLayersModal}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setShowLayersModal(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setShowLayersModal(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.layersModal}>
-                <View style={styles.layersHeader}>
-                  <Text style={styles.layersTitle}>Layers ({layers.length})</Text>
-                  <TouchableOpacity onPress={() => setShowLayersModal(false)}>
-                    <MaterialIcons name="close" size={24} color="#ffffff" />
-                  </TouchableOpacity>
-                </View>
+        onClose={() => setShowLayersModal(false)}
+        layers={layers}
+        onLayersChange={setLayers}
+        onLayerSelect={handleLayerSelect}
+        selectedLayerId={selectedLayer?.id}
+      />
 
-                {layers.length === 0 ? (
-                  <View style={styles.emptyLayersContainer}>
-                    <MaterialIcons name="layers-clear" size={64} color="#666" />
-                    <Text style={styles.emptyLayersText}>No layers yet</Text>
-                    <Text style={styles.emptyLayersSubtext}>Tap the + button to add a layer</Text>
-                  </View>
-                ) : (
-                  <ScrollView keyboardShouldPersistTaps="handled" style={styles.layersList}>
-                    {layers.map((layer, index) => (
-                      <TouchableOpacity
-                        key={layer.id}
-                        style={styles.layerItem}
-                        onPress={() => {
-                          const newLayers = [...layers];
-                          newLayers[index].visible = !newLayers[index].visible;
-                          setLayers(newLayers);
-                        }}
-                      >
-                        <Image source={{ uri: layer.uri }} style={styles.layerThumbnail} />
-                        <View style={styles.layerInfo}>
-                          <Text style={styles.layerName}>{layer.name}</Text>
-                          <Text style={styles.layerStatus}>
-                            {layer.visible ? 'Visible' : 'Hidden'}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            const newLayers = [...layers];
-                            newLayers[index].visible = !newLayers[index].visible;
-                            setLayers(newLayers);
-                          }}
-                        >
-                          <MaterialIcons
-                            name={layer.visible ? "visibility" : "visibility-off"}
-                            size={24}
-                            color={layer.visible ? "rgba(255, 255, 255, 0.9)" : "#666"}
-                          />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            setLayers(layers.filter(l => l.id !== layer.id));
-                          }}
-                          style={{ marginLeft: 12 }}
-                        >
-                          <MaterialIcons name="delete" size={24} color="#e84545" />
-                        </TouchableOpacity>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+      {/* Prompt Input Modal for Layer Editing */}
+      <PromptInputModal
+        visible={showPromptInputModal}
+        onClose={() => {
+          setShowPromptInputModal(false);
+          setSelectedLayer(null);
+        }}
+        onSubmit={handlePromptSubmit}
+        layerName={selectedLayer?.name}
+        isLoading={editingLoading}
+      />
 
 
 
@@ -3200,7 +3134,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <Slider
               style={styles.slider}
               minimumValue={10}
-              maximumValue={50}
+              maximumValue={25}
               step={1}
               value={blurSize}
               onValueChange={(val) => setBlurSize(Math.round(val))}
@@ -3211,7 +3145,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
 
           <View style={styles.blurModalFooter}>
-            <Text style={styles.blurModalHint}>Draw on the image to blur</Text>
+            <Text style={styles.blurModalHint}>Draw on the image to blur areas</Text>
           </View>
         </View>
       )}
@@ -3653,7 +3587,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       )}
 
       {/* Processing Overlay - Shows "Processing" on canvas */}
-      <ProcessingOverlay visible={loading || posterLoading || dndComposing} />
+      {(loading || posterLoading || dndComposing) && <LoadingScreen />}
     </SafeAreaView>
   );
 }
@@ -3745,6 +3679,12 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: 12,
     zIndex: 5,
+  },
+  floatingLayerThumbnail: {
+    position: 'absolute',
+    bottom: 180,
+    right: 16,
+    zIndex: 10,
   },
   addLayerFloatingButton: {
     width: 56,
