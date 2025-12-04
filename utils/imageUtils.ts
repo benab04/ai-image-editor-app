@@ -1,14 +1,3 @@
-import {
-  cacheDirectory,
-  copyAsync,
-  deleteAsync,
-  documentDirectory,
-  downloadAsync,
-  EncodingType,
-  readAsStringAsync,
-  readDirectoryAsync,
-  writeAsStringAsync,
-} from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 
 /**

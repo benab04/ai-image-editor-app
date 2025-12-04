@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { cacheDirectory, deleteAsync, EncodingType, writeAsStringAsync } from 'expo-file-system/legacy';
 import { openSettings } from 'expo-linking';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
@@ -76,10 +75,6 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
       if (canvasImage.startsWith('data:')) {
         const base64Data = canvasImage.split(',')[1];
         const filename = `Photos2030_${Date.now()}.png`;
-        fileUri = `${cacheDirectory}${filename}`;
-        await writeAsStringAsync(fileUri, base64Data, {
-          encoding: EncodingType.Base64,
-        });
       }
 
       // Save to gallery
@@ -88,7 +83,6 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
 
       // Clean up temp file if we created one
       if (canvasImage.startsWith('data:')) {
-        await deleteAsync(fileUri, { idempotent: true });
       }
 
       setShowShareModal(false);
@@ -112,10 +106,6 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
       if (canvasImage.startsWith('data:')) {
         const base64Data = canvasImage.split(',')[1];
         const filename = `Photos2030_share_${Date.now()}.png`;
-        fileUri = `${cacheDirectory}${filename}`;
-        await writeAsStringAsync(fileUri, base64Data, {
-          encoding: EncodingType.Base64,
-        });
       }
 
       await Sharing.shareAsync(fileUri, {
@@ -126,7 +116,6 @@ export default function ShareButton({ canvasRef, isDarkMode = false }: ShareButt
 
       // Clean up temp file if we created one
       if (canvasImage.startsWith('data:')) {
-        await deleteAsync(fileUri, { idempotent: true });
       }
 
       setShowShareModal(false);

@@ -1,4 +1,4 @@
-import { deleteAsync, documentDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
+
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 
 // Check whether a point (x,y) in image-space is inside a colored mask from SAM API

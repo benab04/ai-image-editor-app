@@ -1,7 +1,6 @@
 // PreviousFiles.tsx
 
 import { Ionicons } from '@expo/vector-icons';
-import { getInfoAsync } from 'expo-file-system/legacy';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -64,9 +63,7 @@ export default function PreviousFiles({ onSelectFile, onLoaded }: PreviousFilesP
             const nameWithoutExt = rawName.replace(/\.\w+$/, '');
             const fileName = nameWithoutExt.replace(/_\d+$/, '');
 
-            const stats = await getInfoAsync(uri);
-
-            const modTime = stats.modificationTime ?? null;
+            const modTime = null;
 
             return {
               uri,
@@ -74,10 +71,10 @@ export default function PreviousFiles({ onSelectFile, onLoaded }: PreviousFilesP
               modTime,
               lastModified: modTime
                 ? new Date(modTime * 1000).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: true,
-                  })
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true,
+                })
                 : 'Unknown',
             };
           })
@@ -183,16 +180,16 @@ export default function PreviousFiles({ onSelectFile, onLoaded }: PreviousFilesP
         .map((f) =>
           f.uri === selectedFile.uri
             ? {
-                ...f,
-                uri: newUri,
-                fileName: trimmed,
-                modTime: newModTime,
-                lastModified: new Date(now).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: true,
-                }),
-              }
+              ...f,
+              uri: newUri,
+              fileName: trimmed,
+              modTime: newModTime,
+              lastModified: new Date(now).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              }),
+            }
             : f
         )
         .sort((a, b) => (b.modTime ?? 0) - (a.modTime ?? 0));

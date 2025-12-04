@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
-import { cacheDirectory, deleteAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -36,9 +34,8 @@ import { DoodleService } from '../../services/DoodleService';
 import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
 import LayerSegmentationService from '../../services/LayerSegmentationService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
-import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
-import { convertImageToBase64, saveImageLocally } from '../../utils/imageUtils';
+import { convertImageToBase64 } from '../../utils/imageUtils';
 import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
 import DoodleLoading from '../Loading Screens/DoodleLoading';
 import LayerSegmentationLoading from '../Loading Screens/LayerSegmentationLoading';
@@ -51,7 +48,6 @@ import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './Co
 import ControlAIModal from './ControlAIModal';
 import DoodleOnlyCanvas from './DoodleOnlyCanvas';
 import DrawingCanvas, { PathData } from './DrawingCanvas';
-import FileNameModal from './FileNameModal';
 import FilteredImage from './FilteredImage';
 import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
@@ -82,20 +78,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [promptText, setPromptText] = useState<string>('');
   const [showReplicationModal, setShowReplicationModal] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
-  const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showAdvancedModeModal, setShowAdvancedModeModal] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showAspectRatioModal, setShowAspectRatioModal] = useState(false);
-  const [showProjectSelectModal, setShowProjectSelectModal] = useState(false);
-  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
-  const [showSaveNameModal, setShowSaveNameModal] = useState(false);
-  const [showFileNameModal, setShowFileNameModal] = useState(false);
-  const [pendingSaveAction, setPendingSaveAction] = useState<((fileName: string) => void) | null>(null);
-  const [newProjectName, setNewProjectName] = useState('');
-  const [newItemName, setNewItemName] = useState('');
-  const [availableProjects, setAvailableProjects] = useState<any[]>([]);
-  const [selectedSaveProjectId, setSelectedSaveProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [doodleProcessing, setDoodleProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -111,9 +97,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [referenceImageForStyle, setReferenceImageForStyle] = useState<string | null>(null);
   const [isReferenceFromPlusButton, setIsReferenceFromPlusButton] = useState(false);
   const [sliderPosition, setSliderPosition] = useState(0.1);
-  const [projectsSelected, setProjectsSelected] = useState(false);
-  const [savedProjectId, setSavedProjectId] = useState<string | null>(null);
-  const [savedItemId, setSavedItemId] = useState<string | null>(null);
 
   // Aspect ratio history for undo/redo
   const [aspectRatioHistory, setAspectRatioHistory] = useState<string[]>([dimensions]);
@@ -143,7 +126,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const router = useRouter();
   const { cameraImage, setCameraImage } = useCameraFlow();
-  const { clear, projectId, itemId, projectName, itemName, imageUri: paramImageUri } = useLocalSearchParams<{
+  const { clear, projectId, itemId, itemName, imageUri: paramImageUri } = useLocalSearchParams<{
     clear?: string;
     projectId?: string;
     itemId?: string;
@@ -152,14 +135,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     imageUri?: string;
   }>();
   const { sharedImage, setSharedImage } = useImage();
-  const { savedPrompt, generatedImage, setSavedPrompt, setGeneratedImage } = usePromptSaving();
+  const { setSavedPrompt, setGeneratedImage } = usePromptSaving();
 
   const {
-    editorMode,
     setEditorMode,
     canvasImage,
     setCanvasImage,
-    referenceImage,
     setReferenceImage,
     addToHistory,
     textElements,
@@ -272,13 +253,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     enabled: currentApiType !== null && (loading || posterLoading || doodleProcessing),
   });
 
-
-  // Clear "saved to project" flags when image changes
-  useEffect(() => {
-    setSavedProjectId(null);
-    setSavedItemId(null);
-  }, [currentImage]);
-
   // Handler for applying Smart Suggestions processed images
   const handleApplySuggestionImage = (imageBase64: string) => {
     console.log('🎨 Applying Smart Suggestion result to canvas');
@@ -298,16 +272,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     console.log('✅ Smart Suggestion image applied to canvas');
   };
 
-  const handleLassoCapture = (
-    imageUri: string,
-    path: { x: number; y: number }[]
-  ) => {
-    console.log("Lasso selection captured", path.length, "points");
-    console.log("Image URI:", imageUri);
-    // Image URI is ready for multipart/form-data upload
-    setShowSmartLasso(false);
-  };
-
   const handleTextToolPress = () => {
     // Toggle text tool if already active
     if (selectedTool === 'add-text') {
@@ -321,12 +285,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     console.log('📝 Text tool activated');
     setIsTextToolActive(true);
     setSelectedTool('add-text');
-    setShowAISidebar(false);
-  };
-
-  const handleSelectToolPress = () => {
-    console.log('🔲 Select tool activated');
-    setShowSelectOverlay(true);
     setShowAISidebar(false);
   };
 
@@ -1127,14 +1085,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         try {
           let imageData = paramImageUri;
 
-          // If it's a file path, load it as data URI
-          if (!paramImageUri.startsWith('data:') && (paramImageUri.startsWith('file://') || paramImageUri.includes('cache'))) {
-            console.log('📂 Loading image from file path...');
-            const ProjectService = (await import('../../services/ProjectService')).ProjectService;
-            imageData = await ProjectService.loadImageData(paramImageUri);
-            console.log('✅ Image loaded from file path');
-          }
-
           console.log('🖼️ Setting image data, length:', imageData.length);
           setOriginalImage(imageData);
           setCurrentImage(imageData);
@@ -1215,12 +1165,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   useEffect(() => {
     const backAction = () => {
-      // If the current image was already saved to a project, leave without prompting
-      if (savedProjectId || savedItemId) {
-        handleLeave();
-        return true;
-      }
-      setShowLeaveModal(true);
       return true;
     };
 
@@ -2123,258 +2067,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     clearCameraFlow();
     clearCanvasData();
     clearAllDoodle();
-    setShowLeaveModal(false);
     router.replace('/');
   };
 
-  const handleCancelAndLeave = () => {
-    // Cancel all pending operations and flush states
-    setLoading(false);
-    setPosterLoading(false);
-    setCurrentApiType(null);
-    animatedMessages.reset();
-
-    // Then leave
-    handleLeave();
-  };
-
-  // Save current image to local storage - show file name modal first
-  const handleSave = async () => {
-    if (!currentImage) {
-      Alert.alert('Error', 'No image to save');
-      return;
-    }
-
-    // Show file name modal
-    setPendingSaveAction(() => async (fileName: string) => {
-      try {
-        console.log('💾 Saving image locally from CanvasEditor with name:', fileName);
-        const localUri = await saveImageLocally(currentImage!, fileName);
-
-        if (!localUri) {
-          Alert.alert('Error', 'Failed to save image locally');
-          return;
-        }
-
-        Alert.alert('Success', `"${fileName}" saved to device files.`);
-
-        // Cancel all pending operations after successful save
-        setLoading(false);
-        setPosterLoading(false);
-        setCurrentApiType(null);
-        animatedMessages.reset();
-
-        handleLeave();
-      } catch (error) {
-        console.error('❌ Error saving image locally from CanvasEditor:', error);
-        Alert.alert('Error', 'Failed to save image locally');
-      }
-    });
-    setShowFileNameModal(true);
-  };
-
-  const handleFileNameConfirm = (fileName: string) => {
-    setShowFileNameModal(false);
-    if (pendingSaveAction) {
-      pendingSaveAction(fileName);
-      setPendingSaveAction(null);
-    }
-  };
-
-  const handleAddToProjects = async () => {
+  const handleAspectRatioSelect = async (label: string, size: string) => {
     if (!currentImage) {
       console.log('⚠️ No image to save');
       clearAllState();
       clearCameraFlow();
       clearCanvasData();
       clearAllDoodle();
-      setShowLeaveModal(false);
       router.replace('/');
       return;
     }
 
-    // If editing an existing item, show name input modal
-    if (projectId && itemId) {
-      setShowLeaveModal(false);
-      setNewItemName(itemName || 'AI Edit');
-      setShowSaveNameModal(true);
-      return;
-    }
-
-    // For new items, show project selection
-    setShowLeaveModal(false);
-    const projects = await ProjectService.getProjects();
-    setAvailableProjects(projects);
-    setSelectedSaveProjectId(null);
-    setNewProjectName('');
-    setNewItemName('');
-    setShowProjectSelectModal(true);
   };
-
-  const handleSelectProject = async (selectedProjectId: string) => {
-    setSelectedSaveProjectId(selectedProjectId);
-    setShowProjectSelectModal(false);
-
-    if (!currentImage) {
-      Alert.alert('No Image', 'Please add an image first before saving to a project');
-      return;
-    }
-
-    // Show file name modal before saving
-    setPendingSaveAction(() => async (fileName: string) => {
-      try {
-        setLoading(true);
-
-        // Save to selected project with user-provided name
-        const savedItem = await ProjectService.saveItem(selectedProjectId, currentImage!, fileName);
-        if (!savedItem) {
-          throw new Error('Failed to save image to project');
-        }
-
-        // Remember that this image was saved so we don't show the project modal again
-        setSavedProjectId(selectedProjectId);
-        setSavedItemId(savedItem.id);
-
-        // Attempt to delete the original file if it's a local file
-        try {
-          if (currentImage!.startsWith('file://') || currentImage!.startsWith(cacheDirectory || '')) {
-            await deleteAsync(currentImage!, { idempotent: true });
-            console.log('🗑️ Deleted original file:', currentImage);
-          }
-        } catch (delErr) {
-          console.warn('Could not delete original file:', delErr);
-        }
-
-        // Refresh project list and update UI state
-        const projects = await ProjectService.getProjects();
-        setAvailableProjects(projects);
-        setProjectsSelected(true);
-
-        const targetProject = projects.find(p => p.id === selectedProjectId);
-        Alert.alert('Saved', `"${fileName}" saved to project "${targetProject?.name || 'Project'}"`);
-      } catch (error) {
-        console.error('❌ Error saving to selected project:', error);
-        Alert.alert('Error', 'Failed to save image to project');
-      } finally {
-        setLoading(false);
-      }
-    });
-    setShowFileNameModal(true);
-  };
-
-  const handleCreateNewProject = () => {
-    setShowProjectSelectModal(false);
-    setNewProjectName('');
-    setShowNewProjectModal(true);
-  };
-
-  const handleConfirmNewProject = async () => {
-    if (!newProjectName.trim()) {
-      Alert.alert('Error', 'Please enter a project name');
-      return;
-    }
-
-    const newProject = await ProjectService.createProject(newProjectName.trim());
-    if (newProject) {
-      setSelectedSaveProjectId(newProject.id);
-      setShowNewProjectModal(false);
-      setNewItemName('');
-      setShowSaveNameModal(true);
-    } else {
-      Alert.alert('Error', 'Failed to create project');
-    }
-  };
-
-  const handleCancelSave = () => {
-    setShowProjectSelectModal(false);
-    setShowNewProjectModal(false);
-    setShowSaveNameModal(false);
-    setSelectedSaveProjectId(null);
-    setNewProjectName('');
-    setNewItemName('');
-    // After cancelling the Add to Projects flow, return to the Leave Editor menu
-    if (!projectsSelected) {
-      // If the image was already saved, leave immediately
-      if (savedProjectId || savedItemId) {
-        handleLeave();
-      } else {
-        setShowLeaveModal(true);
-      }
-    }
-  };
-
-  const handleConfirmSaveName = () => {
-    if (!newItemName.trim()) {
-      Alert.alert('Error', 'Please enter a name for your edit');
-      return;
-    }
-    const targetProjectId = selectedSaveProjectId || projectId;
-    if (!targetProjectId) {
-      Alert.alert('Error', 'Please select a project');
-      return;
-    }
-    performSaveAndExit(targetProjectId, itemId, newItemName.trim());
-  };
-
-  const performSaveAndExit = async (saveProjectId?: string, saveItemId?: string, itemNameOverride?: string) => {
-    try {
-      console.log('💾 Saving project from AI mode...');
-      console.log('Project ID:', saveProjectId, 'Item ID:', saveItemId);
-
-      const name = itemNameOverride || itemName || 'AI Edit';
-      if (!currentImage) {
-        throw new Error('No image to save');
-      }
-      const result = await ProjectService.saveProject(
-        currentImage,
-        name,
-        saveProjectId,
-        saveItemId
-      );
-
-      if (result) {
-        console.log('✅ Project saved:', result.item.name, 'in project:', result.project.name);
-        // Remember saved ids to prevent reopening save modal for same image
-        try {
-          setSavedProjectId(result.project.id);
-          setSavedItemId(result.item.id);
-        } catch (e) {
-          console.warn('Could not set saved project flags:', e);
-        }
-        Alert.alert(
-          'Success',
-          saveItemId ? 'Saved successfully' : `"${result.item.name}" saved to ${result.project.name}!`
-        );
-      } else {
-        console.error('❌ Failed to save project');
-        Alert.alert('Error', 'Failed to save project');
-        return;
-      }
-    } catch (error) {
-      console.error('❌ Error saving project:', error);
-      Alert.alert('Error', 'Failed to save project');
-      return;
-    } finally {
-      // Cancel all pending operations after saving to project
-      setLoading(false);
-      setPosterLoading(false);
-      setCurrentApiType(null);
-      animatedMessages.reset();
-
-      handleCancelSave();
-      clearAllState();
-      clearCameraFlow();
-      clearCanvasData();
-      clearAllDoodle();
-      router.replace('/');
-    }
-  }; const handleAspectRatioSelect = async (label: string, size: string) => {
-    await handleAspectRatioChange(label, size);
-  };
-
-
-
-
 
   const [actualWidth, setActualWidth] = useState<number | null>(null);
   const [actualHeight, setActualHeight] = useState<number | null>(null);
@@ -2498,13 +2205,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         >
           <TouchableOpacity
             style={styles.iconButton}
-            onPress={() => {
-              if (savedProjectId || savedItemId) {
-                handleLeave();
-              } else {
-                setShowLeaveModal(true);
-              }
-            }}
+            onPress={handleLeave}
           >
             <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
           </TouchableOpacity>
@@ -3232,9 +2933,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           disabled={loading}
           onToolSelect={handleToolSelect}
           onTextToolPress={handleTextToolPress}
-          onAspectRatioPress={handleAspectRatioPress}
-          onSmartLassoPress={handleSmartLassoPress}
-          onProjectsPress={handleAddToProjects}
           selectedToolId={selectedTool}
         />
 
@@ -3351,18 +3049,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           onColorSelect={handleSketchColorSelect}
         />
 
-        {/* File Name Modal */}
-        <FileNameModal
-          visible={showFileNameModal}
-          onClose={() => {
-            setShowFileNameModal(false);
-            setPendingSaveAction(null);
-          }}
-          onConfirm={handleFileNameConfirm}
-          title="Name Your File"
-          placeholder="Enter file name..."
-        />
-
         {/* Color Adjustment Panel */}
         {
           currentImage && (
@@ -3409,53 +3095,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           )
         }
 
-        <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
-          <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
-            <View style={styles.modalOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.leaveModal}>
-                  <TouchableOpacity
-                    style={styles.modalCloseButton}
-                    onPress={() => setShowLeaveModal(false)}
-                  >
-                    <MaterialIcons name="close" size={24} color="#ffffff" />
-                  </TouchableOpacity>
-
-                  <Text style={styles.leaveModalTitle}>Leave Editor?</Text>
-                  <TouchableOpacity
-                    onPress={handleAddToProjects}
-                    style={[styles.saveNameInput, styles.addToProjectButton]}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.saveLeaveButtonText}>Add To Project</Text>
-                  </TouchableOpacity>
-                  <TextInput
-                    style={styles.saveNameInput}
-                    value={newItemName}
-                    onChangeText={setNewItemName}
-                    placeholder="Edit name"
-                    placeholderTextColor="#888"
-                  />
-                  <View style={styles.leaveModalButtons}>
-                    <TouchableOpacity
-                      onPress={handleCancelAndLeave}
-                      style={styles.leaveButton}
-                    >
-                      <Text style={styles.leaveButtonText}>Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={handleSave}
-                      style={styles.saveLeaveButton}
-                    >
-                      <Text style={styles.saveLeaveButtonText}>Save</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
-
         {/* Advanced Mode Confirmation Modal */}
         <Modal visible={showAdvancedModeModal} transparent animationType="fade" onRequestClose={() => setShowAdvancedModeModal(false)}>
           <TouchableWithoutFeedback onPress={() => setShowAdvancedModeModal(false)}>
@@ -3478,130 +3117,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       style={styles.saveLeaveButton}
                     >
                       <Text style={styles.saveLeaveButtonText}>Continue</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
-
-        {/* Project Selection Modal */}
-        <Modal visible={showProjectSelectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
-          <TouchableWithoutFeedback onPress={handleCancelSave}>
-            <View style={styles.saveNameModalOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.projectSelectModal}>
-                  <Text style={styles.saveNameTitle}>Save To Project</Text>
-                  <Text style={styles.saveNameSubtitle}>Select a project to save your edit</Text>
-
-                  <ScrollView keyboardShouldPersistTaps="handled" style={styles.projectList} showsVerticalScrollIndicator={false}>
-                    <TouchableOpacity
-                      style={styles.createProjectOption}
-                      onPress={handleCreateNewProject}
-                    >
-                      <View style={styles.createProjectIcon}>
-                        <MaterialIcons name="add" size={24} color="#31a8ff" />
-                      </View>
-                      <Text style={styles.createProjectText}>Create New Project</Text>
-                    </TouchableOpacity>
-
-                    {availableProjects.map((project) => (
-                      <TouchableOpacity
-                        key={project.id}
-                        style={styles.projectOption}
-                        onPress={() => handleSelectProject(project.id)}
-                      >
-                        {project.thumbnailUri ? (
-                          <Image
-                            source={{ uri: project.thumbnailUri }}
-                            style={styles.projectOptionThumbnail}
-                          />
-                        ) : (
-                          <View style={[styles.projectOptionThumbnail, styles.projectOptionPlaceholder]}>
-                            <Ionicons name="folder-outline" size={20} color="#666" />
-                          </View>
-                        )}
-                        <View style={styles.projectOptionInfo}>
-                          <Text style={styles.projectOptionName} numberOfLines={1}>{project.name}</Text>
-                          <Text style={styles.projectOptionCount}>
-                            {project.itemCount} {project.itemCount === 1 ? 'item' : 'items'}
-                          </Text>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#666" />
-                      </TouchableOpacity>
-                    ))}
-
-                    {availableProjects.length === 0 && (
-                      <Text style={styles.noProjectsText}>No projects yet. Create your first one!</Text>
-                    )}
-                  </ScrollView>
-
-                  <TouchableOpacity style={styles.cancelButton} onPress={handleCancelSave}>
-                    <Text style={styles.cancelButtonText}>Cancel</Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
-
-        {/* New Project Name Modal */}
-        <Modal visible={showNewProjectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
-          <TouchableWithoutFeedback onPress={handleCancelSave}>
-            <View style={styles.saveNameModalOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.saveNameModal}>
-                  <Text style={styles.saveNameTitle}>New Project</Text>
-                  <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
-
-                  <TextInput
-                    style={styles.saveNameInput}
-                    value={newProjectName}
-                    onChangeText={setNewProjectName}
-                    placeholder="Project name"
-                    placeholderTextColor="#888"
-                    autoFocus
-                  />
-
-                  <View style={styles.saveNameButtons}>
-                    <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
-                      <Text style={styles.saveNameCancelText}>Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmNewProject}>
-                      <Text style={styles.saveNameConfirmText}>Create</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
-
-        {/* Save Item Name Modal */}
-        <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
-          <TouchableWithoutFeedback onPress={handleCancelSave}>
-            <View style={styles.saveNameModalOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.saveNameModal}>
-                  <Text style={styles.saveNameTitle}>Name Your Edit</Text>
-                  <Text style={styles.saveNameSubtitle}>Enter a name for this edit</Text>
-
-                  <TextInput
-                    style={styles.saveNameInput}
-                    value={newItemName}
-                    onChangeText={setNewItemName}
-                    placeholder="Edit name"
-                    placeholderTextColor="#888"
-                    autoFocus
-                  />
-
-                  <View style={styles.saveNameButtons}>
-                    <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
-                      <Text style={styles.saveNameCancelText}>Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
-                      <Text style={styles.saveNameConfirmText}>Save</Text>
                     </TouchableOpacity>
                   </View>
                 </View>

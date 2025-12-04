@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -255,13 +254,6 @@ export default function GestureCoordinator({
         setIsSegmenting(false);
         return null;
       }
-
-      // Write base64 to temporary file for FormData
-      const tempFilePath = `${cacheDirectory}segment_${Date.now()}.jpg`;
-      await writeAsStringAsync(tempFilePath, image_base64, {
-        encoding: 'base64',
-      });
-
       console.log('📤 Segment API payload - points:', [[originalCoords.x, originalCoords.y]]);
 
       // Retry logic with exponential backoff
@@ -279,7 +271,7 @@ export default function GestureCoordinator({
           // Create fresh FormData for each attempt (FormData can only be used once)
           const formData = new FormData();
           const imageBlob = {
-            uri: tempFilePath,
+            uri: currentImageUri.current,
             type: 'image/jpeg',
             name: 'image.jpg',
           } as any;
@@ -316,13 +308,6 @@ export default function GestureCoordinator({
             throw err;
           }
         }
-      }
-
-      // Clean up temporary file
-      try {
-        await deleteAsync(tempFilePath, { idempotent: true });
-      } catch (cleanupError) {
-        console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
       }
 
       if (!response) {
@@ -407,12 +392,6 @@ export default function GestureCoordinator({
       // Use currentImageUri.current to get the latest image (including previous composition results)
       const image_base64 = await uriToBase64(currentImageUri.current);
 
-      // Write base64 to temporary file for FormData
-      const tempFilePath = `${cacheDirectory}compose_${Date.now()}.jpg`;
-      await writeAsStringAsync(tempFilePath, image_base64, {
-        encoding: 'base64',
-      });
-
       // console.log('📤 Compose API payload - old_coordinates:', [sourceOriginal.x, sourceOriginal.y], 'new_coordinates:', [targetOriginal.x, targetOriginal.y]);
 
       // Retry logic with exponential backoff
@@ -430,7 +409,7 @@ export default function GestureCoordinator({
           // Create fresh FormData for each attempt (FormData can only be used once)
           const formData = new FormData();
           const imageBlob = {
-            uri: tempFilePath,
+            uri: currentImageUri.current,
             type: 'image/jpeg',
             name: 'image.jpg',
           } as any;
@@ -468,14 +447,6 @@ export default function GestureCoordinator({
           }
         }
       }
-
-      // Clean up temporary file
-      try {
-        await deleteAsync(tempFilePath, { idempotent: true });
-      } catch (cleanupError) {
-        console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-      }
-
       if (!response) {
         throw lastError || new Error('Failed to get response after retries');
       }

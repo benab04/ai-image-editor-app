@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { cacheDirectory, deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;

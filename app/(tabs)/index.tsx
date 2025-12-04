@@ -1,4 +1,3 @@
-import PreviousFiles from '@/components/HomePage/PreviousFiles';
 import { useUser } from '@clerk/clerk-expo';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -16,7 +15,6 @@ import CameraModal from '../../components/HomePage/CameraModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import CatalogueSourceModal from '../../components/HomePage/CatalogueSourceModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
-import MultiImagePicker from '../../components/HomePage/MultiImagePicker';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import PermissionModal from '../../components/PermissionModal';
 import SignInPage from '../../components/authentication/sign-in';
@@ -24,7 +22,6 @@ import { SignOutButton } from '../../components/authentication/sign-out-button';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
-import { Project, ProjectService } from '../../services/ProjectService';
 
 // Detect whether Clerk publishable key is present at module load time.
 const _publishableKey =
@@ -37,9 +34,6 @@ const clerkEnabled = Boolean(_publishableKey);
 export default function HomeScreen() {
   console.log("Here first");
 
-
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const colorScheme = useColorScheme();
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
@@ -102,25 +96,9 @@ export default function HomeScreen() {
   // Load projects when screen comes into focus
   useFocusEffect(
     useCallback(() => {
-      loadProjects();
     }, [])
   );
 
-  async function loadProjects() {
-    try {
-      const savedProjects = await ProjectService.getProjects();
-      setProjects(savedProjects);
-    } catch (error: any) {
-      console.log('Error', 'Failed to load projects: ' + error.message);
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  const handleDeleteProject = async (projectId: string) => {
-    await ProjectService.deleteProject(projectId);
-    loadProjects();
-  };
 
   const handleGenerateImage = () => {
     // Clear any previous state
@@ -270,7 +248,7 @@ export default function HomeScreen() {
       <View style={styles.topBar}>
         <View style={styles.logoContainer}>
           <Image
-            source={require('../../assets/images/photoshop2030logo.png')}
+            source={require('../../assets/images/icon.png')}
             style={styles.psLogo}
             resizeMode="contain"
           />
@@ -383,17 +361,6 @@ export default function HomeScreen() {
           {localFileCount > 0 && (
             <Text style={styles.sectionTitle}>Previous Files</Text>
           )}
-          <PreviousFiles onLoaded={setLocalFileCount} onSelectFile={handleOpenLocalFile} />
-        </View>
-
-        {/* Previous Projects Section */}
-        <View style={styles.projectsSection}>
-          <Text style={styles.sectionTitle}>Previous Projects</Text>
-          <PreviousProjects
-            projects={projects}
-            onDelete={handleDeleteProject}
-            onRefresh={loadProjects}
-          />
         </View>
 
       </ScrollView>
