@@ -114,8 +114,8 @@ export default function FloatingPlusButton() {
 
   const handleOptionSelect = (option: string) => {
     if (option === 'canvas') {
-      // New blank canvas → Manual mode
-      setCanvasModalMode('manual');
+      // New canvas → AI mode
+      setCanvasModalMode('ai');
       setShowCanvasSizeModal(true);
     } else if (option === 'generate') {
       // Generate image → AI mode
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
   floatingButton: {
     position: 'absolute',
     bottom: 30,
-    right: 10,
+    right: 20,
     width: 50,
     height: 50,
     borderRadius: 25,

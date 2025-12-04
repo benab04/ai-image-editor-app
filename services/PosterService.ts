@@ -308,7 +308,6 @@ export class PosterService {
             console.log('📤 Payload:', payload);
 
             const response = await axios.post(
-                // `${API_BASE}/generate/text`,
                 `${API_BASE}/api/v1/poster/generate/text`,
                 payload,
                 {
@@ -373,13 +372,16 @@ export class PosterService {
             checkRateLimit('textOverlay');
 
             console.log('📤 Applying text overlay...');
+            console.log('📋 Raw answers:', answers);
+            console.log('📋 Questions:', questions);
 
-            // Format answers as "1-A, 2-B, 3-C..."
+            // Format answers as "1-A, 2-B, 3-C..." or "1-Custom Text, 2-Another Text..."
             let formattedAnswers: string;
             if (questions && questions.length > 0) {
                 formattedAnswers = questions
                     .map((q, index) => {
                         const answer = answers[q.id];
+                        console.log(`  Q${index + 1} (${q.id}): answer = "${answer}"`);
                         return answer ? `${index + 1}-${answer}` : null;
                     })
                     .filter(Boolean)
@@ -390,6 +392,8 @@ export class PosterService {
                     .map(([questionId, answer], index) => `${index + 1}-${answer}`)
                     .join(', ');
             }
+
+            console.log('📤 Formatted answers for API:', formattedAnswers);
 
             const payload = {
                 answer: formattedAnswers,

@@ -12,7 +12,6 @@ import {
   BackHandler,
   Dimensions, Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -42,6 +41,7 @@ import { StyleTransferByTextandImageService } from '../../services/StyleTransfer
 import { convertImageToBase64, saveImageLocally } from '../../utils/imageUtils';
 import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
 import DoodleLoading from '../Loading Screens/DoodleLoading';
+import LayerSegmentationLoading from '../Loading Screens/LayerSegmentationLoading';
 import PosterLoading from '../Loading Screens/PosterLoading';
 import StyleTransferByTextLoading from '../Loading Screens/StyleTransferByTextLoading';
 import AIToolsModal from './AIToolsModal';
@@ -55,7 +55,6 @@ import FileNameModal from './FileNameModal';
 import FilteredImage from './FilteredImage';
 import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
-import IdeationModal from './IdeationModal';
 import ImageRefineModal from './ImageRefineModal';
 import LayerThumbnail from './LayerThumbnail';
 import CropModal from './Manual Editor Tools/CropModal';
@@ -69,7 +68,6 @@ import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
 import SharpenModal from './SharpenModal';
 import SketchColorModal from './SketchColorModal';
-import SmartLassoOverlay from './SmartLassoOverlay';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
 import ZoomableCanvasView from './ZoomableCanvasView';
@@ -85,6 +83,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showReplicationModal, setShowReplicationModal] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [showAdvancedModeModal, setShowAdvancedModeModal] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showAspectRatioModal, setShowAspectRatioModal] = useState(false);
@@ -103,6 +102,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [canSendButton, setCanSendButton] = useState(false);
   const [showComparisonSlider, setShowComparisonSlider] = useState(false);
   const [showLayersModal, setShowLayersModal] = useState(false);
+  const [currentMode, setCurrentMode] = useState<'ai' | 'manual'>('ai'); // 'ai' = Basic, 'manual' = Advanced
 
   const [previousImage, setPreviousImage] = useState<string | null>(null);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
@@ -123,7 +123,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [layers, setLayers] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }[]>([]);
   const [selectedLayer, setSelectedLayer] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null>(null);
   const [showPromptInputModal, setShowPromptInputModal] = useState(false);
-  const [segmentationLoading, setSegmentationLoading] = useState(false);
   const [editingLoading, setEditingLoading] = useState(false);
   const [isBlankCanvas, setIsBlankCanvas] = useState(false);
 
@@ -226,7 +225,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [dndComposing, setDndComposing] = useState(false);
 
   // Animated messages state
-  const [currentApiType, setCurrentApiType] = useState<'replication' | 'doodle' | 'styleTransfer' | 'poster' | null>(null);
+  const [currentApiType, setCurrentApiType] = useState<'replication' | 'doodle' | 'styleTransfer' | 'poster' | 'layerSegmentation' | null>(null);
 
   // Blur states (similar to manual mode)
   const [blurPaths, setBlurPaths] = useState<BlurPathData[]>([]);
@@ -1471,6 +1470,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     // Check if this is text overlay stage
     if (isTextOverlayStage) {
+      console.log('📝 Text Overlay Stage - Answers:', answers);
+      console.log('📝 Text Overlay Stage - Session ID:', posterSessionId || posterMCQData.session_id);
+      console.log('📝 Text Overlay Stage - Questions:', posterMCQData.questions);
+
       const result = await PosterService.applyTextOverlay(
         answers,
         posterSessionId || posterMCQData.session_id,
@@ -1725,13 +1728,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       console.log('📝 Transformed questions:', JSON.stringify(transformedQuestions, null, 2));
 
-      // Update modal with text overlay questions
+      // Update modal with text overlay questions - keep isTextOverlayStage as true
       setPosterMCQData({
         session_id: posterSessionId,
         questions: transformedQuestions,
         message: result.message || 'Customize text overlay',
         hint: 'Answer these questions to customize the text on your poster',
       });
+
+      // Ensure modal stays open and isTextOverlayStage remains true
+      setShowPosterMCQModal(true);
+      setPosterLoading(false);
     } else {
       const errMessage = result.errorMessage || 'Failed to get text questions';
       setErrorMsg(errMessage);
@@ -1946,25 +1953,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleSegmentImage = async (imageUri: string) => {
-    try {
-      setSegmentationLoading(true);
-      console.log('🔍 Starting image segmentation...');
+    console.log('🔍 Starting image segmentation...');
 
-      // Call segmentation API with file URI (send as multipart/form-data)
-      const segmentedLayers = await LayerSegmentationService.segmentImage(imageUri);
+    // Call segmentation API with file URI (send as multipart/form-data)
+    const segmentedLayers = await LayerSegmentationService.segmentImage(imageUri);
 
-      // Convert API response to Layer format
-      const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
+    // Convert API response to Layer format
+    const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
 
-      setLayers(newLayers);
-      console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
-
-      setSegmentationLoading(false);
-    } catch (error) {
-      console.error('❌ Error segmenting image:', error);
-      setSegmentationLoading(false);
-      alert('Failed to segment image. Please try again.');
-    }
+    setLayers(newLayers);
+    console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
   };
 
   /**
@@ -2047,7 +2045,44 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const switchToManualMode = async () => {
-    console.log('🔄 Switching to Manual mode');
+    // Show confirmation modal first
+    setShowAdvancedModeModal(true);
+  };
+
+  const handleAdvancedModeContinue = async () => {
+    console.log('🔄 Switching to Advanced mode');
+    setShowAdvancedModeModal(false);
+
+    // Show loading
+    setLoading(true);
+    setCurrentApiType('layerSegmentation');
+
+    try {
+      // Update mode state to Advanced
+      setCurrentMode('manual');
+
+      // Segment image into layers when switching to Advanced mode
+      if (currentImage) {
+        await handleSegmentImage(currentImage);
+      } else {
+        throw new Error('No image available to segment');
+      }
+
+      setLoading(false);
+      setCurrentApiType(null);
+    } catch (error: any) {
+      console.error('❌ Error switching to Advanced mode:', error);
+      setLoading(false);
+      setCurrentApiType(null);
+
+      // Revert mode back to Basic
+      setCurrentMode('ai');
+
+      // Show error to user
+      const errorMessage = error.message || 'Failed to load layers. Please try again.';
+      Alert.alert('Advanced Mode Error', errorMessage);
+      return;
+    }
 
     // If there are drawings, text, or blur paths, capture the composite
     if ((currentDrawingPaths.length > 0 || textElements.length > 0 || blurPaths.length > 0) && canvasRef.current) {
@@ -2079,8 +2114,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setSharedImage(currentImage);
     }
 
-    setEditorMode('manual');
-    router.push('/manual-editor');
+    // Stay in canvas editor - don't navigate to manual editor
+    console.log('✅ Advanced mode activated with layers');
   };
 
   const handleLeave = () => {
@@ -2476,10 +2511,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
           <View style={styles.topBarActions}>
             <ModeToggleSlider
-              currentMode="ai"
+              currentMode={currentMode}
               onModeChange={(mode) => {
                 if (mode === 'manual') {
                   switchToManualMode();
+                } else {
+                  // Switching to Basic mode - just update state, clear layers
+                  setCurrentMode('ai');
+                  setLayers([]);
                 }
               }}
               disabled={loading}
@@ -2800,8 +2839,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         )
         }
 
-        {/* Floating Layer Thumbnail */}
-        {shownImage && !showPromptModal && !showReplicationModal && !showIdeationModal && !showRefineModal && !isTextEditorOpen && !showColorAdjustment && (
+        {/* Floating Layer Thumbnail - Show in Advanced mode OR when layers are loaded */}
+        {(currentMode === 'manual' || layers.length > 0) && shownImage && !showPromptModal && !showReplicationModal && !showIdeationModal && !showRefineModal && !isTextEditorOpen && !showColorAdjustment && (
           <View style={styles.floatingLayerThumbnail}>
             <LayerThumbnail
               imageUri={currentImage || shownImage || ''}
@@ -2914,21 +2953,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             <View style={styles.inputBarWrapperInnerDivider}>
 
               <TouchableOpacity
-                style={[
-                  styles.uploadButton,
-                  referenceImageForStyle && { backgroundColor: '#31a8ff', borderRadius: 12, padding: 6 }
-                ]}
-                onPress={handlePickReferenceImage}
-                disabled={loading}
-              >
-                <MaterialIcons
-                  name="add"
-                  size={24}
-                  color={referenceImageForStyle ? '#ffffff' : '#ffffff'}
-                />
-              </TouchableOpacity>
-
-              <TouchableOpacity
                 style={styles.micButton}
                 onPress={handleMicPress}
                 disabled={loading}
@@ -2982,20 +3006,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </View>
       )}
 
-
-
-      {/* Prompt Modal */}
-      <Modal
+      {/* Modals and Overlays */}
+      <>
+        {/* Prompt Modal */}
+        <Modal
         visible={showPromptModal}
         animationType="none"
         transparent={true}
         onRequestClose={closePromptModal}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1 }}
-          keyboardVerticalOffset={0}
-        >
+        <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
           <TouchableWithoutFeedback onPress={closePromptModal}>
             <View style={styles.promptOverlay}>
               <TouchableWithoutFeedback>
@@ -3079,8 +3099,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </TouchableWithoutFeedback>
             </View>
           </TouchableWithoutFeedback>
-        </KeyboardAvoidingView>
       </Modal>
+        </SafeAreaView>
 
       {/* Layers Modal */}
       <LayersModal
@@ -3104,41 +3124,41 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         isLoading={editingLoading}
       />
 
-
-
       {/* Blur Modal */}
-      {isBlurEnabled && (
-        <View style={styles.blurModalContent}>
-          <View style={styles.blurModalHeader}>
-            <Text style={styles.blurModalTitle}>Blur Tool</Text>
-            <TouchableOpacity onPress={() => setIsBlurEnabled(false)}>
-              <MaterialIcons name="close" size={24} color="#ffffff" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.sliderContainer}>
-            <View style={styles.sliderHeader}>
-              <Text style={styles.sliderLabel}>Size</Text>
-              <Text style={styles.sliderValue}>{blurSize}px</Text>
+      {
+        isBlurEnabled && (
+          <View style={styles.blurModalContent}>
+            <View style={styles.blurModalHeader}>
+              <Text style={styles.blurModalTitle}>Blur Tool</Text>
+              <TouchableOpacity onPress={() => setIsBlurEnabled(false)}>
+                <MaterialIcons name="close" size={24} color="#ffffff" />
+              </TouchableOpacity>
             </View>
-            <Slider
-              style={styles.slider}
-              minimumValue={10}
-              maximumValue={25}
-              step={1}
-              value={blurSize}
-              onValueChange={(val) => setBlurSize(Math.round(val))}
-              minimumTrackTintColor="#31a8ff"
-              maximumTrackTintColor="#404040"
-              thumbTintColor="#31a8ff"
-            />
-          </View>
 
-          <View style={styles.blurModalFooter}>
-            <Text style={styles.blurModalHint}>Draw on the image to blur areas</Text>
+            <View style={styles.sliderContainer}>
+              <View style={styles.sliderHeader}>
+                <Text style={styles.sliderLabel}>Size</Text>
+                <Text style={styles.sliderValue}>{blurSize}px</Text>
+              </View>
+              <Slider
+                style={styles.slider}
+                minimumValue={10}
+                maximumValue={25}
+                step={1}
+                value={blurSize}
+                onValueChange={(val) => setBlurSize(Math.round(val))}
+                minimumTrackTintColor="#31a8ff"
+                maximumTrackTintColor="#404040"
+                thumbTintColor="#31a8ff"
+              />
+            </View>
+
+            <View style={styles.blurModalFooter}>
+              <Text style={styles.blurModalHint}>Draw on the image to blur areas</Text>
+            </View>
           </View>
-        </View>
-      )}
+        )
+      }
 
       <ReplicationModal
         visible={showReplicationModal}
@@ -3193,10 +3213,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         onAspectRatioSelect={handleAspectRatioSelect}
       />
 
+      {/* IdeationModal - Component not found, commented out
       <IdeationModal
         visible={showIdeationModal}
         onClose={() => { setShowIdeationModal(false); setSelectedTool(null); }}
       />
+      */}
 
       <ControlAIModal
         visible={showControlAIModal}
@@ -3217,26 +3239,28 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       />
 
       {/* Filters Modal */}
-      {currentImage && (
-        <FiltersModal
-          visible={showFiltersModal}
-          onClose={() => { setShowFiltersModal(false); setSelectedTool(null); }}
-          imageUri={currentImage}
-          onFilterSelect={(filterId) => {
-            console.log('🎨 Filter selected:', filterId);
-          }}
-          onFilterApply={(filteredImageUri) => {
-            console.log('✅ Applying filtered image to canvas');
-            setPreviousImage(currentImage);
-            setCurrentImage(filteredImageUri);
-            setCanvasImage(filteredImageUri);
-            addToHistory(filteredImageUri);
-            setHasRedoAvailable(false);
-            setShowFiltersModal(false);
-            setSelectedTool(null);
-          }}
-        />
-      )}
+      {
+        currentImage && (
+          <FiltersModal
+            visible={showFiltersModal}
+            onClose={() => { setShowFiltersModal(false); setSelectedTool(null); }}
+            imageUri={currentImage}
+            onFilterSelect={(filterId) => {
+              console.log('🎨 Filter selected:', filterId);
+            }}
+            onFilterApply={(filteredImageUri) => {
+              console.log('✅ Applying filtered image to canvas');
+              setPreviousImage(currentImage);
+              setCurrentImage(filteredImageUri);
+              setCanvasImage(filteredImageUri);
+              addToHistory(filteredImageUri);
+              setHasRedoAvailable(false);
+              setShowFiltersModal(false);
+              setSelectedTool(null);
+            }}
+          />
+        )
+      }
 
       {/* Image Refine Modal */}
       <ImageRefineModal
@@ -3257,73 +3281,68 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       />
 
       {/* Poster MCQ Modal */}
-      {posterMCQData && (
-        <PosterMCQModal
-          visible={showPosterMCQModal}
-          onClose={() => {
-            setShowPosterMCQModal(false);
-            setShowPosterResumeBox(true);
-          }}
-          questions={posterMCQData.questions}
-          onSubmit={handlePosterMCQSubmit}
-          loading={posterLoading}
-          generatedImageBase64={posterGeneratedImage}
-          isTextOverlayStage={isTextOverlayStage}
-          textQuestion={posterTextQuestion}
-          onTextDecision={handleTextDecision}
-        />
-      )}
+      {
+        posterMCQData && (
+          <PosterMCQModal
+            visible={showPosterMCQModal}
+            onClose={() => {
+              setShowPosterMCQModal(false);
+              setShowPosterResumeBox(true);
+            }}
+            questions={posterMCQData.questions}
+            onSubmit={handlePosterMCQSubmit}
+            loading={posterLoading}
+            generatedImageBase64={posterGeneratedImage}
+            isTextOverlayStage={isTextOverlayStage}
+            textQuestion={posterTextQuestion}
+            onTextDecision={handleTextDecision}
+          />
+        )
+      }
 
       {/* Poster Resume Box */}
-      {showPosterResumeBox && posterMCQData && (
-        <View style={styles.posterResumeBox}>
-          <TouchableOpacity
-            style={styles.posterResumeContent}
-            onPress={() => {
-              setShowPosterResumeBox(false);
-              setShowPosterMCQModal(true);
-            }}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="rate-review" size={20} color="#31a8ff" />
-            <Text style={styles.posterResumeText}>
-              Resume Poster Customization ({posterMCQData.questions.length} questions)
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.posterResumeClose}
-            onPress={() => {
-              setShowPosterResumeBox(false);
-              setPosterMCQData(null);
-            }}
-          >
-            <MaterialIcons name="close" size={18} color="#8b949e" />
-          </TouchableOpacity>
-        </View>
-      )}
+      {
+        showPosterResumeBox && posterMCQData && (
+          <View style={styles.posterResumeBox}>
+            <TouchableOpacity
+              style={styles.posterResumeContent}
+              onPress={() => {
+                setShowPosterResumeBox(false);
+                setShowPosterMCQModal(true);
+              }}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="rate-review" size={20} color="#31a8ff" />
+              <Text style={styles.posterResumeText}>
+                Resume Poster Customization ({posterMCQData.questions.length} questions)
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.posterResumeClose}
+              onPress={() => {
+                setShowPosterResumeBox(false);
+                setPosterMCQData(null);
+              }}
+            >
+              <MaterialIcons name="close" size={18} color="#8b949e" />
+            </TouchableOpacity>
+          </View>
+        )
+      }
 
       {/* Select Tool Overlay */}
-      {shownImage && showSelectOverlay && (
-        <SelectToolOverlay
-          visible={showSelectOverlay}
-          canvasWidth={canvasDimensions.width}
-          canvasHeight={canvasDimensions.height}
-          onSelectionCapture={handleSelectionCapture}
-          onClose={() => setShowSelectOverlay(false)}
-          imageUri={shownImage}
-        />
-      )}
-
-      {shownImage && (
-        <SmartLassoOverlay
-          visible={showSmartLasso}
-          onClose={() => setShowSmartLasso(false)}
-          onSelectionCapture={handleLassoCapture}
-          canvasWidth={canvasDimensions.width}
-          canvasHeight={canvasDimensions.height}
-          imageUri={shownImage}
-        />
-      )}
+      {
+        shownImage && showSelectOverlay && (
+          <SelectToolOverlay
+            visible={showSelectOverlay}
+            canvasWidth={canvasDimensions.width}
+            canvasHeight={canvasDimensions.height}
+            onSelectionCapture={handleSelectionCapture}
+            onClose={() => setShowSelectOverlay(false)}
+            imageUri={shownImage}
+          />
+        )
+      }
 
       {/* Sketch Color Selection Modal */}
       <SketchColorModal
@@ -3345,44 +3364,50 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       />
 
       {/* Color Adjustment Panel */}
-      {currentImage && (
-        <ColorAdjustmentPanel
-          visible={showColorAdjustment}
-          onClose={() => {
-            setShowColorAdjustment(false);
-            setColorAdjustments({ ...defaultAdjustments });
-            setSelectedTool(null);
-          }}
-          onApply={handleColorAdjustmentApply}
-          onPreview={handleColorPreview}
-          imageUri={currentImage}
-        />
-      )}
+      {
+        currentImage && (
+          <ColorAdjustmentPanel
+            visible={showColorAdjustment}
+            onClose={() => {
+              setShowColorAdjustment(false);
+              setColorAdjustments({ ...defaultAdjustments });
+              setSelectedTool(null);
+            }}
+            onApply={handleColorAdjustmentApply}
+            onPreview={handleColorPreview}
+            imageUri={currentImage}
+          />
+        )
+      }
 
       {/* Sharpen Modal */}
-      {currentImage && (
-        <SharpenModal
-          visible={showSharpenModal}
-          onClose={() => setShowSharpenModal(false)}
-          imageUri={currentImage}
-          onApply={handleApplySharpen}
-        />
-      )}
+      {
+        currentImage && (
+          <SharpenModal
+            visible={showSharpenModal}
+            onClose={() => setShowSharpenModal(false)}
+            imageUri={currentImage}
+            onApply={handleApplySharpen}
+          />
+        )
+      }
 
       {/* Crop Modal */}
-      {currentImage && (
-        <CropModal
-          visible={showCropModal}
-          onClose={() => {
-            setShowCropModal(false);
-            setSelectedTool(null);
-          }}
-          onApplyCrop={handleCropApply}
-          canvasWidth={canvasDimensions.width}
-          canvasHeight={canvasDimensions.height}
-          imageUri={currentImage}
-        />
-      )}
+      {
+        currentImage && (
+          <CropModal
+            visible={showCropModal}
+            onClose={() => {
+              setShowCropModal(false);
+              setSelectedTool(null);
+            }}
+            onApplyCrop={handleCropApply}
+            canvasWidth={canvasDimensions.width}
+            canvasHeight={canvasDimensions.height}
+            imageUri={currentImage}
+          />
+        )
+      }
 
       <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
         <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
@@ -3423,6 +3448,36 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     style={styles.saveLeaveButton}
                   >
                     <Text style={styles.saveLeaveButtonText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Advanced Mode Confirmation Modal */}
+      <Modal visible={showAdvancedModeModal} transparent animationType="fade" onRequestClose={() => setShowAdvancedModeModal(false)}>
+        <TouchableWithoutFeedback onPress={() => setShowAdvancedModeModal(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.leaveModal}>
+                <Text style={styles.leaveModalTitle}>Advanced Mode</Text>
+                <Text style={styles.leaveModalText}>
+                  Advanced mode will break your image into separate elements and turn them into individual editable layers.
+                </Text>
+                <View style={styles.leaveModalButtons}>
+                  <TouchableOpacity
+                    onPress={() => setShowAdvancedModeModal(false)}
+                    style={styles.leaveButton}
+                  >
+                    <Text style={styles.leaveButtonText}>No</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleAdvancedModeContinue}
+                    style={styles.saveLeaveButton}
+                  >
+                    <Text style={styles.saveLeaveButtonText}>Continue</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -3555,26 +3610,28 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </TouchableWithoutFeedback>
       </Modal>
 
-      {currentDrawingPaths.length > 0 && (
-        <ViewShot
-          ref={doodleOnlyRef}
-          options={{ format: 'png', quality: 1.0 }}
-          style={{
-            position: 'absolute',
-            left: -10000,
-            top: -10000,
-            width: canvasDimensions.width,
-            height: canvasDimensions.height,
-            backgroundColor: '#ffffff',
-          }}
-        >
-          <DoodleOnlyCanvas
-            canvasWidth={canvasDimensions.width}
-            canvasHeight={canvasDimensions.height}
-            paths={currentDrawingPaths}
-          />
-        </ViewShot>
-      )}
+      {
+        currentDrawingPaths.length > 0 && (
+          <ViewShot
+            ref={doodleOnlyRef}
+            options={{ format: 'png', quality: 1.0 }}
+            style={{
+              position: 'absolute',
+              left: -10000,
+              top: -10000,
+              width: canvasDimensions.width,
+              height: canvasDimensions.height,
+              backgroundColor: '#ffffff',
+            }}
+          >
+            <DoodleOnlyCanvas
+              canvasWidth={canvasDimensions.width}
+              canvasHeight={canvasDimensions.height}
+              paths={currentDrawingPaths}
+            />
+          </ViewShot>
+        )
+      }
 
       {/* Doodle Processing Overlay */}
       <DoodleLoading visible={loading && currentApiType === 'doodle'} />
@@ -3582,9 +3639,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       {/* Style Transfer Processing Overlay */}
       <StyleTransferByTextLoading visible={loading && currentApiType === 'styleTransfer'} />
 
-      {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
+      {/* Layer Segmentation Processing Overlay */}
+        {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
+        <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
+      </>
+    </SafeAreaView >
       <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
-    </SafeAreaView>
+    </SafeAreaView >
   );
 }
 
@@ -3597,7 +3658,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    paddingHorizontal: 1,
     marginRight: 2,
     marginLeft: 2,
     // paddingVertical: 2,
@@ -3621,7 +3682,7 @@ const styles = StyleSheet.create({
   topBarActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 0,
   },
   modeButton: {
     flexDirection: 'row',

@@ -2,12 +2,13 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import axios from 'axios';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
   GestureResponderEvent,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   PanResponder,
@@ -21,7 +22,8 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import ReplicationLoading from '../Loading Screens/ReplicationLoading';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import PosterLoading from '../Loading Screens/PosterLoading';
 import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -65,6 +67,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const [showLoadingAnimation, setShowLoadingAnimation] = useState(false);
   const [animationComplete, setAnimationComplete] = useState(false);
   const [apiResponseReceived, setApiResponseReceived] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   // SAM mask statespercentage_of_image: number }[]>([]);
   const [selectedMaskId, setSelectedMaskId] = useState<number | null>(null);
@@ -79,6 +82,23 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   });
 
   const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
+
+  // Listen to keyboard events
+  useEffect(() => {
+    const keyboardDidShowListener = Keyboard.addListener(
+      'keyboardDidShow',
+      () => setKeyboardVisible(true)
+    );
+    const keyboardDidHideListener = Keyboard.addListener(
+      'keyboardDidHide',
+      () => setKeyboardVisible(false)
+    );
+
+    return () => {
+      keyboardDidShowListener.remove();
+      keyboardDidHideListener.remove();
+    };
+  }, []);
 
   const handleSelectImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -478,7 +498,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
             enabled={false}
           >
             <TouchableWithoutFeedback>
-              <View style={styles.modalContainer}>
+              <View style={[styles.modalContainer, keyboardVisible && styles.modalContainerKeyboardOpen]}>
                 {/* Header */}
                 <View style={styles.header}>
                   <Text style={styles.headerTitle}>Replication</Text>
@@ -572,7 +592,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         transparent={false}
         onRequestClose={handleCropCancel}
       >
-        <View style={styles.cropContainer}>
+        <SafeAreaView style={styles.cropContainer} edges={['top', 'bottom']}>
           {/* Crop Header */}
           <View style={styles.cropHeader}>
             <TouchableOpacity onPress={handleCropCancel} style={styles.cropHeaderButton}>
@@ -774,7 +794,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
               Drag corners or edges to adjust the crop area
             </Text>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Mask Selection Modal */}
@@ -811,7 +831,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       />
 
       {/* Replication Processing Overlay with Sequential Messages */}
-      <ReplicationLoading visible={loading} />
+      <PosterLoading visible={loading} />
     </>
   );
 }
@@ -828,6 +848,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     paddingBottom: 20,
     maxHeight: '70%',
+  },
+  modalContainerKeyboardOpen: {
+    maxHeight: '80%',
   },
   header: {
     flexDirection: 'row',

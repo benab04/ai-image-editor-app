@@ -35,6 +35,9 @@ const _publishableKey =
 const clerkEnabled = Boolean(_publishableKey);
 
 export default function HomeScreen() {
+  console.log("Here first");
+
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const colorScheme = useColorScheme();
@@ -124,14 +127,6 @@ export default function HomeScreen() {
     clearAllState();
     setCanvasModalMode('ai');
     setEditorMode('ai');
-    setShowCanvasSizeModal(true);
-  };
-
-  const handleNewBlankCanvas = () => {
-    // Clear any previous state
-    clearAllState();
-    setCanvasModalMode('manual');
-    setEditorMode('manual');
     setShowCanvasSizeModal(true);
   };
 
@@ -258,12 +253,6 @@ export default function HomeScreen() {
     setShowAdobeStockModal(true);
   }
 
-  function handleMultiImagesSelected(images: string[]) {
-    // Navigate to catalogue screen with selected images
-    const imagesParam = images.join(',');
-    router.push(`/catalogue?images=${encodeURIComponent(imagesParam)}`);
-  }
-
   // When a previously saved local file is tapped, open it in the editor
   const handleOpenLocalFile = (uri: string) => {
     Image.getSize(uri, (width, height) => {
@@ -340,10 +329,11 @@ export default function HomeScreen() {
             <Text style={styles.actionText}>From your{'\n'}photos</Text>
           </TouchableOpacity>
 
-          {/* New blank canvas – outlined doc */}
+
+          {/* Adobe Camera */}
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={handleNewBlankCanvas}
+            onPress={handleAdobeCamera}
           >
             <LinearGradient
               colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
@@ -351,11 +341,10 @@ export default function HomeScreen() {
               end={{ x: 0.7, y: 1 }}
               style={styles.iconCircle}
             >
-              <Ionicons name="document-text-outline" size={28} color="#ffffff" />
+              <Ionicons name="camera" size={32} color="#ffffff" />
             </LinearGradient>
-            <Text style={styles.actionText}>New blank{'\n'}canvas</Text>
+            <Text style={styles.actionText}>Adobe{'\n'}Camera</Text>
           </TouchableOpacity>
-
           {/* Generate an image – outlined sparkles */}
           <TouchableOpacity
             style={styles.actionButton}
@@ -386,72 +375,6 @@ export default function HomeScreen() {
               <Ionicons name="aperture-outline" size={28} color="#ffffff" />
             </LinearGradient>
             <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.actionButtons}>
-          {/* Smart Creation */}
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleSmartCreation}
-          >
-            <LinearGradient
-              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']}  // tweak to taste
-              start={{ x: 0.3, y: 0.0 }}
-              end={{ x: 0.7, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <MaterialIcons name="auto-awesome" size={32} color="#ffffff" />
-            </LinearGradient>
-            <Text style={styles.actionText}>Smart{'\n'}Creation</Text>
-          </TouchableOpacity>
-
-          {/* Adobe Camera */}
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleAdobeCamera}
-          >
-            <LinearGradient
-              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']} // tweak to taste
-              start={{ x: 0.3, y: 0.0 }}
-              end={{ x: 0.7, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <Ionicons name="camera" size={32} color="#ffffff" />
-            </LinearGradient>
-            <Text style={styles.actionText}>Adobe{'\n'}Camera</Text>
-          </TouchableOpacity>
-
-          {/* Adobe Photoshoot */}
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleAdobePhotoshoot}
-          >
-            <LinearGradient
-              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']}  // tweak to taste
-              start={{ x: 0.3, y: 0.0 }}
-              end={{ x: 0.7, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <MaterialIcons name="videocam" size={32} color="#ffffff" />
-            </LinearGradient>
-            <Text style={styles.actionText}>Adobe{'\n'}Photoshoot</Text>
-          </TouchableOpacity>
-
-          {/* Catalogue */}
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleCatalogue}
-          >
-            <LinearGradient
-              colors={['rgba(40, 144, 224, 1)', 'rgba(100, 100, 100, 0.5)']} // tweak to taste
-              start={{ x: 0.3, y: 0.0 }}
-              end={{ x: 0.7, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <Ionicons name="book" size={32} color="#ffffff" />
-            </LinearGradient>
-            <Text style={styles.actionText}>Catalogue</Text>
           </TouchableOpacity>
         </View>
 
@@ -543,14 +466,6 @@ export default function HomeScreen() {
         onClose={() => setShowCatalogueSourceModal(false)}
         onSelectGallery={handleCatalogueGallery}
         onSelectAdobeStock={handleCatalogueAdobeStock}
-      />
-
-      {/* Multi Image Picker */}
-      <MultiImagePicker
-        visible={showMultiImagePicker}
-        onClose={() => setShowMultiImagePicker(false)}
-        onImagesSelected={handleMultiImagesSelected}
-        maxImages={5}
       />
 
       {/* AdobeStockModalermission Modal */}

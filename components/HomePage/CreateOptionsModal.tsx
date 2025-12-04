@@ -13,13 +13,6 @@ const { height: screenHeight } = Dimensions.get('window');
 
 const options = [
   {
-    id: 'canvas',
-    icon: <MaterialIcons name="add" size={24} color="#ffffff" />,
-    title: 'Create a new canvas',
-    subtitle: 'Start with a blank canvas',
-    mode: 'manual',
-  },
-  {
     id: 'photos',
     icon: <MaterialIcons name="photo-library" size={24} color="#ffffff" />,
     title: 'Add from Photos',

@@ -1,5 +1,5 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React from 'react';
 import {
   StyleSheet,
@@ -33,14 +33,14 @@ export default function ModeToggleSlider({
       >
         <MaterialIcons
           name="edit"
-          size={16}
+          size={14}
           color={currentMode === 'manual' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'}
         />
         <Text style={[
           styles.modeText,
           currentMode === 'manual' && styles.modeTextActive
         ]}>
-          Manual
+          Advanced
         </Text>
       </TouchableOpacity>
 
@@ -55,14 +55,14 @@ export default function ModeToggleSlider({
       >
         <Ionicons
           name="sparkles-outline"
-          size={16}
+          size={14}
           color={currentMode === 'ai' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'}
         />
         <Text style={[
           styles.modeText,
           currentMode === 'ai' && styles.modeTextActive
         ]}>
-          AI
+          Basic
         </Text>
       </TouchableOpacity>
     </View>
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   modeText: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.5)',
     letterSpacing: 0.2,

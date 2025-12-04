@@ -51,7 +51,7 @@ export default function CatalogueSourceModal({
                                     onPress={onSelectAdobeStock}
                                     activeOpacity={0.7}
                                 >
-                                    <MaterialIcons name="images" size={32} color="#ffffff" />
+                                    <MaterialIcons name="article" size={32} color="#ffffff" />
                                     <Text style={styles.optionText}>From Adobe Stock</Text>
                                 </TouchableOpacity>
                             </View>

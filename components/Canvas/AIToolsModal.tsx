@@ -70,18 +70,6 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
             }
         },
         {
-            id: 'change-aspect',
-            icon: 'aspect-ratio',
-            iconLibrary: 'MaterialIcons',
-            label: 'Change Aspect',
-            onPress: () => {
-                if (onAspectRatioPress) {
-                    onAspectRatioPress();
-                }
-                onClose();
-            }
-        },
-        {
             id: 'ai-style', icon: 'flash', iconLibrary: 'Ionicons', label: 'AI Style', onPress: () => {
                 setActiveTool('filters');
                 if (onToolSelect) {
@@ -103,28 +91,6 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
         },
         { id: 'color', icon: 'color-palette-outline', iconLibrary: 'Ionicons', label: 'Color', onPress: () => handleToolPress('color') },
         { id: 'sharpen', icon: 'image-outline', iconLibrary: 'Ionicons', label: 'Sharpen', onPress: () => handleToolPress('sharpen') },
-        {
-            id: 'smart-lasso',
-            icon: 'gesture',
-            iconLibrary: 'MaterialIcons',
-            label: 'Smart Lasso',
-            onPress: () => {
-                if (onSmartLassoPress) {
-                    onSmartLassoPress();
-                }
-                onClose();
-            }
-        },
-        // Row 3 - Plain tools
-        { id: 'crop', icon: 'wallpaper', iconLibrary: 'MaterialIcons', label: 'Crop', onPress: () => handleToolPress('crop') },
-        { id: 'de-reflect', icon: 'diamond-outline', iconLibrary: 'Ionicons', label: 'De-Reflect', onPress: () => { } },
-        { id: 'ai-unblur', icon: 'apps-outline', iconLibrary: 'Ionicons', label: 'AI unblur', onPress: () => handleToolPress('blur') },
-        { id: 'ai-enhance', icon: 'sparkles-outline', iconLibrary: 'Ionicons', label: 'AI Enhance', onPress: () => { } },
-        // Row 4 - Plain tools
-        { id: 'pen-tool', icon: 'create-outline', iconLibrary: 'Ionicons', label: 'Pen tool', onPress: () => { } },
-        { id: 'blend', icon: 'layers-outline', iconLibrary: 'Ionicons', label: 'Blend', onPress: () => handleToolPress('blend') },
-        { id: 'contrast', icon: 'contrast-outline', iconLibrary: 'Ionicons', label: 'Contrast', onPress: () => { } },
-        { id: 'saturation', icon: 'water-outline', iconLibrary: 'Ionicons', label: 'Saturation', onPress: () => { } },
     ];
 
     const handleToolPress = (toolId: string) => {

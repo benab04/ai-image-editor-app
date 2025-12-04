@@ -7,6 +7,7 @@ export type MessageSet = {
     doodle: string[];
     styleTransfer: string[];
     poster: string[];
+    layerSegmentation: string[];
 };
 
 export const MESSAGE_SETS: MessageSet = {
@@ -33,6 +34,12 @@ export const MESSAGE_SETS: MessageSet = {
         'Re-prioritizing critical parameters for better focus...',
         'Finalizing the prompt for perfect execution...',
         'Generating the final output...',
+    ],
+    layerSegmentation: [
+        'Analyzing your image structure...',
+        'Identifying distinct elements and objects...',
+        'Creating separate editable layers...',
+        'Finalizing layer segmentation...',
     ],
 };
 
