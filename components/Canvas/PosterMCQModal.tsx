@@ -288,7 +288,7 @@ export default function PosterMCQModal({
                                                             styles.optionEffect,
                                                             isSelected && styles.optionEffectSelected
                                                         ]}>
-                                                            {option.effect}
+                                                            {Array.isArray(option.effect) ? option.effect.join(', ') : option.effect}
                                                         </Text>
                                                     )}
                                                 </TouchableOpacity>

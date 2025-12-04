@@ -5,18 +5,12 @@ import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TouchableO
 
 // API Base URLs
 const ADOBE_API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
-const MIN_REQUEST_INTERVAL = 2000;
 const API_TIMEOUT = 420000;
 
 let lastRequestTimes = { suggestions: 0, process: 0 };
 
 function checkRateLimit(endpoint: 'suggestions' | 'process'): void {
   const now = Date.now();
-  const lastTime = lastRequestTimes[endpoint];
-  const timeSinceLastRequest = now - lastTime;
-  if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
-    const waitTime = Math.ceil((MIN_REQUEST_INTERVAL - timeSinceLastRequest) / 1000);
-  }
   lastRequestTimes[endpoint] = now;
 }
 
@@ -48,7 +42,9 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
     if (visible && canvasImageUri) {
       // Only fetch if we haven't fetched for this image yet AND not currently loading
       if (!loading && (!hasFetched || lastFetchedUri !== canvasImageUri)) {
-        console.log('🆕 New image detected, fetching suggestions');
+        console.log('🆕 New image detected, clearing old suggestions and fetching new ones');
+        setSuggestions([]); // Clear old suggestions
+        setHasFetched(false); // Reset fetch state
         fetchSuggestions();
       } else if (hasFetched && lastFetchedUri === canvasImageUri) {
         console.log('✅ Already have suggestions for this image');
@@ -112,7 +108,6 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
 
       if (resp.data && resp.data.success && resp.data.data && resp.data.data.processed_image_base64) {
         const imageBase64 = resp.data.data.processed_image_base64;
-        // Ensure it's a data URI
         const finalImageUri = imageBase64.startsWith('data:')
           ? imageBase64
           : `data:image/png;base64,${imageBase64}`;
