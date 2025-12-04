@@ -57,15 +57,22 @@ function AppContent() {
 
 export default function RootLayout() {
   const publishableKey =
+    (process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY as string | undefined) ||
     (process.env.CLERK_PUBLISHABLE_KEY as string | undefined) ||
+    (Constants.expoConfig?.extra as any)?.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ||
     (Constants.expoConfig?.extra as any)?.CLERK_PUBLISHABLE_KEY ||
+    (Constants.manifest as any)?.extra?.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ||
     (Constants.manifest as any)?.extra?.CLERK_PUBLISHABLE_KEY ||
     '';
 
   if (!publishableKey) {
     console.warn(
-      'Clerk publishable key not found in environment. Set CLERK_PUBLISHABLE_KEY in .env, app.json extra, or EAS secrets.'
+      'Clerk publishable key not found in environment. Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in .env, app.json extra, or EAS secrets.'
     );
+    console.warn('Checked:', {
+      'process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY': !!process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+      'process.env.CLERK_PUBLISHABLE_KEY': !!process.env.CLERK_PUBLISHABLE_KEY,
+    });
 
     // Fall back to rendering the app without ClerkProvider so the dev server
     // doesn't crash. Authentication features will be unavailable until a key

@@ -62,7 +62,7 @@ import PromptInputModal from './PromptInputModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareButton from './ShareButton';
-import SharpenModal from './SharpenModal';
+// import SharpenModal from './SharpenModal';
 import SketchColorModal from './SketchColorModal';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
@@ -2087,7 +2087,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [actualHeight, setActualHeight] = useState<number | null>(null);
 
   const [topBarHeight, setTopBarHeight] = useState(0);
-  const [bottomBarHeight, setBottomBarHeight] = useState(0); const getCanvasDimensions = () => {
+  const [bottomBarHeight, setBottomBarHeight] = useState(0);
+
+  // Define isDrawingEnabled before getCanvasDimensions to avoid initialization error
+  const isDrawingEnabled = (
+    selectedTool === 'draw' ||
+    selectedTool === 'erase' ||
+    selectedTool === 'sketch_to_image'
+  ) && (drawingColor !== null || selectedTool === 'erase');
+
+  const getCanvasDimensions = () => {
     const currentDimensions = aspectRatioHistory[aspectRatioIndex] || dimensions;
     const [widthStr, heightStr] = currentDimensions.split(' x ');
     const width = parseInt(widthStr);
@@ -2171,13 +2180,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
 
   const canShowSlider = previousImage && currentImage && previousImage !== currentImage;
-
-  const isDrawingEnabled = (
-    selectedTool === 'draw' ||
-    selectedTool === 'erase' ||
-    selectedTool === 'sketch_to_image'
-  ) && (drawingColor !== null || selectedTool === 'erase');
-
 
   // Drag-drop is ALWAYS enabled when an image exists
   // Drag-drop should be DISABLED when drawing/sketching/blurring
@@ -3067,7 +3069,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         }
 
         {/* Sharpen Modal */}
-        {
+        {/* {
           currentImage && (
             <SharpenModal
               visible={showSharpenModal}
@@ -3076,7 +3078,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               onApply={handleApplySharpen}
             />
           )
-        }
+        } */}
 
         {/* Crop Modal */}
         {

@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
 
 // API Base URLs
 const ADOBE_API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
@@ -65,24 +66,94 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
     try {
       checkRateLimit('suggestions');
       const form = new FormData();
-      form.append('image', { uri: canvasImageUri, name: 'image.jpg', type: 'image/jpeg' } as any);
+      // Use utility function that handles web (File/Blob) vs native (URI object)
+      await appendImageToFormData(form, 'image', canvasImageUri, {
+        name: 'image.jpg',
+        type: 'image/jpeg',
+      });
       const resp = await axios.post(`${ADOBE_API_BASE}/api/v1/ai/suggestions`, form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
         timeout: API_TIMEOUT,
+        ...getFormDataAxiosConfig(),
       });
 
-      if (resp.data && resp.data.success && resp.data.data && Array.isArray(resp.data.data.suggestions)) {
-        const fetchedSuggestions: SuggestionItem[] = resp.data.data.suggestions;
-        setSuggestions(fetchedSuggestions);
-        setHasFetched(true);
-        setLastFetchedUri(canvasImageUri);
-        console.log(`✅ Fetched ${fetchedSuggestions.length} suggestions`);
+      // Handle backend validation errors and response parsing
+      if (resp.data) {
+        // Check if backend returned a validation error
+        if (resp.data.success === false) {
+          let errorMsg = 'Backend validation error';
+
+          if (resp.data.error) {
+            // Parse Pydantic validation errors from backend
+            const errorText = typeof resp.data.error === 'string'
+              ? resp.data.error
+              : JSON.stringify(resp.data.error);
+
+            // Extract meaningful error message
+            if (errorText.includes('validation error')) {
+              errorMsg = 'Backend validation failed. The server response format is incorrect.';
+            } else if (errorText.includes('Field required')) {
+              errorMsg = 'Backend validation failed. Missing required fields in response.';
+            } else {
+              errorMsg = `Backend error: ${errorText.substring(0, 100)}...`;
+            }
+
+            console.error('❌ Backend validation error:', errorText);
+          }
+
+          throw new Error(errorMsg);
+        }
+
+        // Check for successful response with data
+        if (resp.data.success && resp.data.data && Array.isArray(resp.data.data.suggestions)) {
+          const fetchedSuggestions: SuggestionItem[] = resp.data.data.suggestions.map((s: any) => ({
+            rank: s.rank,
+            issue: s.issue || '',
+            description: s.description || '',
+            enhancement_prompt: s.enhancement_prompt || '',
+            confidence: s.confidence || 0, // Provide default if missing
+          }));
+
+          setSuggestions(fetchedSuggestions);
+          setHasFetched(true);
+          setLastFetchedUri(canvasImageUri);
+          console.log(`✅ Fetched ${fetchedSuggestions.length} suggestions`);
+        } else {
+          console.error('❌ Invalid response structure:', resp.data);
+          throw new Error('Invalid response format - missing suggestions data');
+        }
       } else {
-        throw new Error('Invalid response format');
+        throw new Error('Empty response from server');
       }
     } catch (err: any) {
-      console.error('❌ Failed to fetch suggestions:', err?.message || err);
-      setError(err?.message || 'Failed to fetch suggestions');
+      console.error('❌ Failed to fetch suggestions:', err);
+
+      // Extract error message from various error formats
+      let errorMessage = 'Failed to fetch suggestions';
+
+      if (err.response?.data) {
+        // Axios error with response
+        if (err.response.data.error) {
+          const errorText = typeof err.response.data.error === 'string'
+            ? err.response.data.error
+            : JSON.stringify(err.response.data.error);
+
+          if (errorText.includes('validation error')) {
+            errorMessage = 'Backend validation error. The server response format is incorrect.';
+          } else {
+            errorMessage = `Server error: ${errorText.substring(0, 150)}`;
+          }
+        } else if (err.response.data.message) {
+          errorMessage = err.response.data.message;
+        } else if (err.response.status === 422) {
+          errorMessage = 'Validation error: The request format was incorrect.';
+        } else if (err.response.status === 500) {
+          errorMessage = 'Server error. Please try again later.';
+        }
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -96,14 +167,18 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
     try {
       checkRateLimit('process');
       const form = new FormData();
-      form.append('image', { uri: canvasImageUri, name: 'image.jpg', type: 'image/jpeg' } as any);
+      // Use utility function that handles web (File/Blob) vs native (URI object)
+      await appendImageToFormData(form, 'image', canvasImageUri, {
+        name: 'image.jpg',
+        type: 'image/jpeg',
+      });
       form.append('enhancement_prompt', suggestion.enhancement_prompt);
       form.append('rank', suggestion.rank.toString());
 
       console.log(`🎨 Applying suggestion #${suggestion.rank}`);
       const resp = await axios.post(`${ADOBE_API_BASE}/api/v1/ai/process`, form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
         timeout: API_TIMEOUT,
+        ...getFormDataAxiosConfig(),
       });
 
       if (resp.data && resp.data.success && resp.data.data && resp.data.data.processed_image_base64) {
@@ -166,7 +241,12 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
             <View style={styles.errorContainer}>
               <MaterialIcons name="error-outline" size={48} color="#ff4444" />
               <Text style={styles.errorText}>Failed to load suggestions</Text>
-              <Text style={styles.errorSubtext}>{error}</Text>
+              <Text style={styles.errorSubtext} numberOfLines={5}>
+                {error.length > 200 ? `${error.substring(0, 200)}...` : error}
+              </Text>
+              <Text style={styles.errorNote}>
+                This may be a backend validation issue. Please try again or contact support.
+              </Text>
               <TouchableOpacity onPress={fetchSuggestions} style={styles.retryButton}>
                 <MaterialIcons name="refresh" size={20} color="#fff" />
                 <Text style={styles.retryButtonText}>Try Again</Text>
@@ -250,6 +330,7 @@ const styles = StyleSheet.create({
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20 },
   errorText: { color: '#fff', fontSize: 16, fontWeight: '600', marginTop: 16 },
   errorSubtext: { color: '#888', fontSize: 14, marginTop: 4, textAlign: 'center' },
+  errorNote: { color: '#666', fontSize: 12, marginTop: 8, textAlign: 'center', fontStyle: 'italic' },
   retryButton: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#31a8ff', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, marginTop: 20 },
   retryButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 40 },

@@ -1,15 +1,23 @@
-import {
-    Blur,
-    Canvas,
-    Image,
-    Mask,
-    Path,
-    Skia,
-    SkPath,
-    useImage,
-} from "@shopify/react-native-skia";
 import React, { useEffect, useRef, useState } from 'react';
-import { PanResponder, View } from 'react-native';
+import { Platform, PanResponder, View, Text } from 'react-native';
+
+// Only import Skia on native platforms (it doesn't work on web)
+let Blur: any, Canvas: any, Image: any, Mask: any, Path: any, Skia: any, SkPath: any, useImage: any;
+if (Platform.OS !== 'web') {
+    try {
+        const skia = require("@shopify/react-native-skia");
+        Blur = skia.Blur;
+        Canvas = skia.Canvas;
+        Image = skia.Image;
+        Mask = skia.Mask;
+        Path = skia.Path;
+        Skia = skia.Skia;
+        SkPath = skia.SkPath;
+        useImage = skia.useImage;
+    } catch (e) {
+        console.warn('Skia not available:', e);
+    }
+}
 
 export interface BlurPathData {
     pathString: string;
@@ -37,6 +45,20 @@ const BlurPenImageComponent = function BlurPenImage({
     onPathsChange,
     existingPaths = []
 }: BlurPenImageProps) {
+    // On web, return a placeholder since Skia doesn't work
+    if (Platform.OS === 'web') {
+        return (
+            <View style={{ width, height, justifyContent: 'center', alignItems: 'center', backgroundColor: 'transparent' }}>
+                <Text style={{ color: '#fff', fontSize: 12 }}>Blur tool not available on web</Text>
+            </View>
+        );
+    }
+
+    // Check if Skia is available
+    if (!useImage || !Skia || !Canvas || !Image || !Mask || !Path || !Blur) {
+        return null;
+    }
+
     const image = useImage(imageUri);
 
     // Store all completed blur paths

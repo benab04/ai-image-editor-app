@@ -1,14 +1,25 @@
-import { Canvas, ColorMatrix, Image, useCanvasRef, useImage } from '@shopify/react-native-skia';
 import React, { useState } from 'react';
 import {
     Dimensions,
     Modal,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from 'react-native';
+
+// Only import Skia on native platforms (it doesn't work on web)
+let Canvas: any, ColorMatrix: any, Image: any, useCanvasRef: any, useImage: any;
+if (Platform.OS !== 'web') {
+    const skia = require('@shopify/react-native-skia');
+    Canvas = skia.Canvas;
+    ColorMatrix = skia.ColorMatrix;
+    Image = skia.Image;
+    useCanvasRef = skia.useCanvasRef;
+    useImage = skia.useImage;
+}
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -157,8 +168,10 @@ export default function FiltersModal({
     onFilterApply,
 }: FiltersModalProps) {
     const [selectedFilter, setSelectedFilter] = useState<string>('original');
-    const image = useImage(imageUri);
-    const canvasRef = useCanvasRef();
+
+    // Only use Skia hooks on native platforms
+    const image = Platform.OS !== 'web' && useImage ? useImage(imageUri) : null;
+    const canvasRef = Platform.OS !== 'web' && useCanvasRef ? useCanvasRef() : { current: null };
 
     const handleSave = async () => {
         // Only apply filter if a filter other than original is selected
@@ -196,7 +209,16 @@ export default function FiltersModal({
     };
 
     const renderFilteredImage = (filterId: string, width: number, height: number) => {
-        if (!image) {
+        // On web, show a placeholder message since Skia doesn't work
+        if (Platform.OS === 'web') {
+            return (
+                <View style={{ width, height, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }}>
+                    <Text style={{ color: '#fff' }}>Filters not available on web</Text>
+                </View>
+            );
+        }
+
+        if (!image || !Canvas || !Image || !ColorMatrix) {
             return <View style={{ width, height, backgroundColor: '#000' }} />;
         }
 

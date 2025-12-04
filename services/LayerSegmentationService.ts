@@ -6,6 +6,7 @@
 // API Response Types
 
 import axios from 'axios';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 
 export interface SegmentedLayer {
   layer_image: string; // base64
@@ -52,20 +53,17 @@ class LayerSegmentationService {
 
       const formData = new FormData();
 
-      // ✅ FIX: Append an object, NOT just the string URI
-      formData.append('file', {
-        uri: fileUri,             // The path "file:///..."
-        name: 'upload.jpg',       // Required: Filename
-        type: 'image/jpeg',       // Required: Mime type
-      } as any); // 'as any' is often needed in TS/React Native for FormData
+      // Use utility function that handles web (File/Blob) vs native (URI object) automatically
+      await appendImageToFormData(formData, 'file', fileUri, {
+        name: 'upload.jpg',
+        type: 'image/jpeg',
+      });
 
       const response = await axios.post(
         this.segmentApiUrl,
         formData,
         {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          }
+          ...getFormDataAxiosConfig(),
         }
       );
 

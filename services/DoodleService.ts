@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
@@ -9,78 +10,38 @@ export type DoodleServiceResponse = {
 };
 
 export class DoodleService {
-  static async toBase64(uri: string): Promise<string> {
-    try {
-      if (uri.startsWith('data:')) {
-        const parts = uri.split(',');
-        if (parts.length > 1) {
-          return parts[1];
-        }
-      }
-
-      const base64String = await readAsStringAsync(uri, {
-        encoding: 'base64'
-      });
-
-      return base64String;
-    } catch (error) {
-      console.error('Error reading file:', error);
-      throw new Error('Failed to read image file');
-    }
-  }
-
   static async processDoodle(
     originalImageUri: string,
     compositeImageUri: string,
     doodleOnlyImageUri: string,
     imageContext?: string
   ): Promise<DoodleServiceResponse> {
-    let tempFiles: string[] = [];
-
     try {
       console.log('📤 Preparing images for process_sketch API...');
 
-      // Helper function to get file URI for FormData
-      // If it's a data URI, convert to temp file. If it's a file URI, use directly.
-      const getFileUri = async (uri: string, prefix: string): Promise<string> => {
-        if (uri.startsWith('file://')) {
-          return uri;
-        } else if (uri.startsWith('data:')) {
-          // Convert data URI to temp file
-          const base64 = await this.toBase64(uri);
-          const tempPath = `${cacheDirectory}doodle_${prefix}_${Date.now()}.jpg`;
-          await writeAsStringAsync(tempPath, base64, {
-            encoding: 'base64',
-          });
-          tempFiles.push(tempPath);
-          return tempPath;
-        } else {
-          // Assume it's a file path or URI that can be used directly
-          return uri;
-        }
-      };
+      // Use file URIs directly from gallery/media picker - no file system operations needed
+      // file:// URIs from gallery/media picker can be used directly in FormData
+      const doodleFileUri = doodleOnlyImageUri;
+      const sketchedFileUri = compositeImageUri;
 
-      // Get file URIs for the two required images
-      const doodleFileUri = await getFileUri(doodleOnlyImageUri, 'doodle');
-      const sketchedFileUri = await getFileUri(compositeImageUri, 'sketched');
+      console.log(`✅ Using file URIs directly from gallery/media picker`);
+      console.log(`   Doodle URI: ${doodleFileUri.substring(0, 50)}...`);
+      console.log(`   Sketched URI: ${sketchedFileUri.substring(0, 50)}...`);
 
       // Create FormData for multipart/form-data request
       const formData = new FormData();
 
-      // Add the two required image files
-      // doodle_image: Doodle/sketch image (black strokes on white background)
-      formData.append('doodle_image', {
-        uri: doodleFileUri,
+      // Add the two required image files directly from gallery/media picker
+      // Use utility function that handles web (File/Blob) vs native (URI object) automatically
+      await appendImageToFormData(formData, 'doodle_image', doodleFileUri, {
         type: 'image/jpeg',
         name: 'doodle_image.jpg',
-      } as any);
+      });
 
-      // sketched_image: Combined sketched image (original + sketch)
-      formData.append('sketched_image', {
-        uri: sketchedFileUri,
+      await appendImageToFormData(formData, 'sketched_image', sketchedFileUri, {
         type: 'image/jpeg',
         name: 'sketched_image.jpg',
-      } as any);
+      });
 
       console.log('📤 Sending doodle_image and sketched_image to /api/v1/doodle endpoint...');
 
@@ -91,27 +52,17 @@ export class DoodleService {
       }
 
       // Send to /process_sketch endpoint with multipart/form-data
+      // Use utility function to get proper axios config (no manual Content-Type header)
       const response = await axios.post(
         apiUrl,
         formData,
         {
           timeout: 420000, // 7 minutes timeout (consistent with other APIs)
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
+          ...getFormDataAxiosConfig(),
         }
       );
 
       console.log('📥 Received response from API');
-
-      // Clean up temporary files
-      for (const tempFile of tempFiles) {
-        try {
-          await deleteAsync(tempFile, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-        }
-      }
 
       // API can return either:
       // 1. Direct string (base64)
@@ -161,15 +112,6 @@ export class DoodleService {
         };
       }
     } catch (err: any) {
-      // Clean up temporary files on error
-      for (const tempFile of tempFiles) {
-        try {
-          await deleteAsync(tempFile, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-        }
-      }
-
       let errMessage = "Doodle processing failed. Please try again.";
       console.error('❌ Error during doodle processing:', err);
 

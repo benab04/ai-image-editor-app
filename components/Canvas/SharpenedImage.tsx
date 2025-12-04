@@ -1,7 +1,20 @@
-import { Canvas, RuntimeShader, Image as SkiaImage, useImage } from '@shopify/react-native-skia';
 import React, { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SharpenService } from '../../services/SharpenService';
+
+// Only import Skia on native platforms (it doesn't work on web)
+let Canvas: any, RuntimeShader: any, SkiaImage: any, useImage: any;
+if (Platform.OS !== 'web') {
+    try {
+        const skia = require('@shopify/react-native-skia');
+        Canvas = skia.Canvas;
+        RuntimeShader = skia.RuntimeShader;
+        SkiaImage = skia.Image;
+        useImage = skia.useImage;
+    } catch (e) {
+        console.warn('Skia not available:', e);
+    }
+}
 
 interface SharpenedImageProps {
     imageUri: string;
@@ -11,6 +24,20 @@ interface SharpenedImageProps {
 }
 
 export default function SharpenedImage({ imageUri, width, height, amount }: SharpenedImageProps) {
+    // On web, return a placeholder since Skia doesn't work
+    if (Platform.OS === 'web') {
+        return (
+            <View style={[styles.container, { width, height, justifyContent: 'center', alignItems: 'center' }]}>
+                <Text style={{ color: '#fff', fontSize: 12 }}>Sharpen not available on web</Text>
+            </View>
+        );
+    }
+
+    // Check if Skia is available
+    if (!useImage || !Canvas || !RuntimeShader || !SkiaImage) {
+        return null;
+    }
+
     const image = useImage(imageUri);
 
     const sharpenShader = useMemo(() => {

@@ -9,6 +9,7 @@ import {
   Vibration,
   View
 } from 'react-native';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
 // Animated dots component for DND processing
@@ -270,21 +271,19 @@ export default function GestureCoordinator({
 
           // Create fresh FormData for each attempt (FormData can only be used once)
           const formData = new FormData();
-          const imageBlob = {
-            uri: currentImageUri.current,
+          await appendImageToFormData(formData, 'file', currentImageUri.current, {
             type: 'image/jpeg',
             name: 'image.jpg',
-          } as any;
-          formData.append('file', imageBlob);
+          });
           formData.append('points', JSON.stringify([[originalCoords.x, originalCoords.y]]));
 
           response = await axios.post<SegmentResponse>(
             SEGMENT_API,
             formData,
             {
-              headers: { 'Content-Type': 'multipart/form-data' },
               timeout: 420000, // 7 minute timeout
-              validateStatus: (status) => status < 500 // Don't throw on 4xx errors
+              validateStatus: (status) => status < 500, // Don't throw on 4xx errors
+              ...getFormDataAxiosConfig(),
             }
           );
 
@@ -408,12 +407,10 @@ export default function GestureCoordinator({
 
           // Create fresh FormData for each attempt (FormData can only be used once)
           const formData = new FormData();
-          const imageBlob = {
-            uri: currentImageUri.current,
+          await appendImageToFormData(formData, 'file', currentImageUri.current, {
             type: 'image/jpeg',
             name: 'image.jpg',
-          } as any;
-          formData.append('file', imageBlob);
+          });
           formData.append('old_coordinates', JSON.stringify([sourceOriginal.x, sourceOriginal.y]));
           formData.append('new_coordinates', JSON.stringify([targetOriginal.x, targetOriginal.y]));
 
@@ -421,8 +418,8 @@ export default function GestureCoordinator({
             COMPOSE_API,
             formData,
             {
-              headers: { 'Content-Type': 'multipart/form-data' },
-              timeout: 420000 // 7 minute timeout
+              timeout: 420000, // 7 minute timeout
+              ...getFormDataAxiosConfig(),
             }
           );
 

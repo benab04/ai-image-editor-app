@@ -3,6 +3,7 @@ import axios from 'axios';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
 import {
   ActivityIndicator,
   Dimensions,
@@ -369,19 +370,17 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         formData.append('user_prompt', parameters.trim());
       }
 
-      // Add original_image (file field)
-      formData.append('original_image', {
-        uri: targetImage,
+      // Add original_image (file field) - use utility for web/native compatibility
+      await appendImageToFormData(formData, 'original_image', targetImage, {
         type: 'image/jpeg',
         name: 'original_image.jpg',
-      } as any);
+      });
 
-      // Add reference_image (file field)
-      formData.append('reference_image', {
-        uri: referenceImage,
+      // Add reference_image (file field) - use utility for web/native compatibility
+      await appendImageToFormData(formData, 'reference_image', referenceImage, {
         type: 'image/jpeg',
         name: 'reference_image.jpg',
-      } as any);
+      });
 
       console.log('📤 Sending multipart form with:', {
         user_prompt: parameters.trim() || 'none',
@@ -390,15 +389,14 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       });
 
       // Call the replication API with multipart/form-data
+      // Use utility config to avoid manual Content-Type header (causes 422 errors)
       const response = await axios.post(
         // `${API_BASE}/replicate`,
         `${API_BASE}/api/v1/replicate`,
         formData,
         {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
           timeout: API_TIMEOUT,
+          ...getFormDataAxiosConfig(),
         }
       );
 

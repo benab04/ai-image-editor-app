@@ -24,8 +24,11 @@ import { useEditor } from '../../contexts/EditorContext';
 
 // Detect whether Clerk publishable key is present at module load time.
 const _publishableKey =
+  (process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY as string | undefined) ||
   (process.env.CLERK_PUBLISHABLE_KEY as string | undefined) ||
+  (Constants.expoConfig?.extra as any)?.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ||
   (Constants.expoConfig?.extra as any)?.CLERK_PUBLISHABLE_KEY ||
+  (Constants.manifest as any)?.extra?.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ||
   (Constants.manifest as any)?.extra?.CLERK_PUBLISHABLE_KEY ||
   '';
 const clerkEnabled = Boolean(_publishableKey);
@@ -40,14 +43,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
-  // Always call the `useUser` hook unconditionally to comply with React rules.
+  // Always call useUser hook - React requires hooks to be called unconditionally
+  // This hook requires ClerkProvider to be in the component tree
+  // Once EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is read correctly in _layout.tsx, 
+  // ClerkProvider will wrap this component and this hook will work
   const userHook = useUser();
-  let isSignedIn = false;
-  let user: any = null;
-  if (clerkEnabled) {
-    isSignedIn = !!userHook.isSignedIn;
-    user = userHook.user;
-  }
+  const isSignedIn = clerkEnabled ? !!userHook.isSignedIn : false;
+  const user = clerkEnabled ? userHook.user : null;
 
   // Close sign-in modal automatically when user signs in
   React.useEffect(() => {
