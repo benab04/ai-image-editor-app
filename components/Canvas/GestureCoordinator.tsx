@@ -12,6 +12,50 @@ import {
 } from 'react-native';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 
+// Animated dots component for DND processing
+const AnimatedDots = () => {
+  const [dot1Scale] = useState(new Animated.Value(1));
+  const [dot2Scale] = useState(new Animated.Value(1));
+  const [dot3Scale] = useState(new Animated.Value(1));
+
+  useEffect(() => {
+    const animateDots = () => {
+      Animated.loop(
+        Animated.sequence([
+          // Dot 1 grows
+          Animated.parallel([
+            Animated.timing(dot1Scale, { toValue: 1.2, duration: 500, useNativeDriver: true }),
+            Animated.timing(dot2Scale, { toValue: 1, duration: 500, useNativeDriver: true }),
+            Animated.timing(dot3Scale, { toValue: 1, duration: 500, useNativeDriver: true }),
+          ]),
+          // Dot 2 grows
+          Animated.parallel([
+            Animated.timing(dot1Scale, { toValue: 1, duration: 500, useNativeDriver: true }),
+            Animated.timing(dot2Scale, { toValue: 1.2, duration: 500, useNativeDriver: true }),
+            Animated.timing(dot3Scale, { toValue: 1, duration: 500, useNativeDriver: true }),
+          ]),
+          // Dot 3 grows
+          Animated.parallel([
+            Animated.timing(dot1Scale, { toValue: 1, duration: 500, useNativeDriver: true }),
+            Animated.timing(dot2Scale, { toValue: 1, duration: 500, useNativeDriver: true }),
+            Animated.timing(dot3Scale, { toValue: 1.2, duration: 500, useNativeDriver: true }),
+          ]),
+        ]),
+      ).start();
+    };
+
+    animateDots();
+  }, []);
+
+  return (
+    <View style={styles.dotsContainer}>
+      <Animated.View style={[styles.dot, { transform: [{ scale: dot1Scale }] }]} />
+      <Animated.View style={[styles.dot, { transform: [{ scale: dot2Scale }] }]} />
+      <Animated.View style={[styles.dot, { transform: [{ scale: dot3Scale }] }]} />
+    </View>
+  );
+};
+
 interface SegmentResponse {
   image_base64: string;
 }
@@ -40,6 +84,8 @@ const SEGMENT_API = `${API_BASE}/api/v1/sam3/segment`;
 // const COMPOSE_API = `${API_BASE}/api/dnd/relocate`;
 const COMPOSE_API = `${API_BASE}/api/v1/dnd/relocate`;
 const LONG_PRESS_DURATION = 1000; // 1 second
+const MAX_RETRIES = 3; // Maximum number of retry attempts
+const INITIAL_RETRY_DELAY = 2000; // Initial retry delay: 2 seconds
 
 const toDataUri = (base64: string): string =>
   base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
@@ -47,6 +93,9 @@ const toDataUri = (base64: string): string =>
 const uriToBase64 = async (uri: string): Promise<string> => {
   return convertImageToBase64(uri);
 };
+
+// Helper function to wait for a specified time
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export default function GestureCoordinator({
   imageUri,
@@ -76,15 +125,16 @@ export default function GestureCoordinator({
 
   // Zoom states
   const [, setZoomLevel] = useState(100); // Setter used for zoom tracking
-  const scale = useRef(new Animated.Value(1)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1));
+  const translateX = useRef(new Animated.Value(0));
+  const translateY = useRef(new Animated.Value(0));
 
   // Drag-drop states
   const [composing, setComposing] = useState(false);
   const [segmentedObject, setSegmentedObject] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [, setIsSegmenting] = useState(false); // Setter used for state management
+  const [processingMessage, setProcessingMessage] = useState<string>('Processing');
 
   // Gesture tracking refs
   const initialTouchCount = useRef(0);
@@ -172,6 +222,7 @@ export default function GestureCoordinator({
     try {
       console.log("🎯 Segmentation starting");
       setIsSegmenting(true);
+      setProcessingMessage('Lifting the subject and reconstructing the background context...');
 
       console.log('📍 Screen tap coordinates (x, y):', tapX, tapY);
 
@@ -211,36 +262,71 @@ export default function GestureCoordinator({
         encoding: 'base64',
       });
 
-      // Create FormData for multipart/form-data request
-      const formData = new FormData();
-
-      // Add image file as blob
-      const imageBlob = {
-        uri: tempFilePath,
-        type: 'image/jpeg',
-        name: 'image.jpg',
-      } as any;
-
-      formData.append('file', imageBlob);
-      formData.append('points', JSON.stringify([[originalCoords.x, originalCoords.y]]));
-
       console.log('📤 Segment API payload - points:', [[originalCoords.x, originalCoords.y]]);
 
-      const response = await axios.post<SegmentResponse>(
-        SEGMENT_API,
-        formData,
-        {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          timeout: 420000, // 7 minute timeout
-          validateStatus: (status) => status < 500 // Don't throw on 4xx errors
+      // Retry logic with exponential backoff
+      let lastError: any = null;
+      let response: any = null;
+
+      for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          if (attempt > 0) {
+            const retryDelay = INITIAL_RETRY_DELAY * Math.pow(2, attempt - 1);
+            console.log(`⏳ Retry attempt ${attempt}/${MAX_RETRIES} after ${retryDelay}ms...`);
+            await wait(retryDelay);
+          }
+
+          // Create fresh FormData for each attempt (FormData can only be used once)
+          const formData = new FormData();
+          const imageBlob = {
+            uri: tempFilePath,
+            type: 'image/jpeg',
+            name: 'image.jpg',
+          } as any;
+          formData.append('file', imageBlob);
+          formData.append('points', JSON.stringify([[originalCoords.x, originalCoords.y]]));
+
+          response = await axios.post<SegmentResponse>(
+            SEGMENT_API,
+            formData,
+            {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              timeout: 420000, // 7 minute timeout
+              validateStatus: (status) => status < 500 // Don't throw on 4xx errors
+            }
+          );
+
+          // Success - break out of retry loop
+          console.log('✅ Segmentation API call succeeded');
+          break;
+        } catch (err: any) {
+          lastError = err;
+
+          // Only retry on network errors
+          if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
+            if (attempt < MAX_RETRIES) {
+              console.log(`⚠️ Network error on attempt ${attempt + 1}/${MAX_RETRIES + 1}, retrying...`);
+              continue; // Retry
+            } else {
+              // Final network error attempt - don't throw, let it fall through
+              console.log(`⚠️ Network error on final attempt ${attempt + 1}/${MAX_RETRIES + 1}`);
+            }
+          } else {
+            // For non-network errors, throw immediately
+            throw err;
+          }
         }
-      );
+      }
 
       // Clean up temporary file
       try {
         await deleteAsync(tempFilePath, { idempotent: true });
       } catch (cleanupError) {
         console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
+      }
+
+      if (!response) {
+        throw lastError || new Error('Failed to get response after retries');
       }
 
       const data = response.data;
@@ -259,12 +345,12 @@ export default function GestureCoordinator({
 
       return toDataUri(data.image_base64);
     } catch (error: any) {
-      // Handle different types of errors
+      // Handle different types of errors (only shown after all retries fail)
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         console.error('❌ Segmentation failed: Request timeout (7 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
       } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
-        console.error('❌ Segmentation failed: Network error');
+        console.error('❌ Segmentation failed: Network error (after 3 retries)');
         console.error('   Please check your internet connection and try again.');
       } else if (error.response) {
         // Server responded with error status
@@ -311,6 +397,12 @@ export default function GestureCoordinator({
 
       setComposing(true);
       onComposingChange?.(true);
+      setProcessingMessage('Analyzing lighting and depth at the new position...');
+
+      // Update to final message after 2 seconds
+      setTimeout(() => {
+        setProcessingMessage('Seamlessly blending the object for a natural fit...');
+      }, 2000);
 
       // Use currentImageUri.current to get the latest image (including previous composition results)
       const image_base64 = await uriToBase64(currentImageUri.current);
@@ -321,30 +413,61 @@ export default function GestureCoordinator({
         encoding: 'base64',
       });
 
-      // Create FormData for multipart/form-data request
-      const formData = new FormData();
-
-      // Add image file as blob
-      const imageBlob = {
-        uri: tempFilePath,
-        type: 'image/jpeg',
-        name: 'image.jpg',
-      } as any;
-
-      formData.append('file', imageBlob);
-      formData.append('old_coordinates', JSON.stringify([sourceOriginal.x, sourceOriginal.y]));
-      formData.append('new_coordinates', JSON.stringify([targetOriginal.x, targetOriginal.y]));
-
       // console.log('📤 Compose API payload - old_coordinates:', [sourceOriginal.x, sourceOriginal.y], 'new_coordinates:', [targetOriginal.x, targetOriginal.y]);
 
-      const response = await axios.post<ComposeResponse>(
-        COMPOSE_API,
-        formData,
-        {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          timeout: 420000 // 7 minute timeout
+      // Retry logic with exponential backoff
+      let lastError: any = null;
+      let response: any = null;
+
+      for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          if (attempt > 0) {
+            const retryDelay = INITIAL_RETRY_DELAY * Math.pow(2, attempt - 1);
+            console.log(`⏳ Retry attempt ${attempt}/${MAX_RETRIES} after ${retryDelay}ms...`);
+            await wait(retryDelay);
+          }
+
+          // Create fresh FormData for each attempt (FormData can only be used once)
+          const formData = new FormData();
+          const imageBlob = {
+            uri: tempFilePath,
+            type: 'image/jpeg',
+            name: 'image.jpg',
+          } as any;
+          formData.append('file', imageBlob);
+          formData.append('old_coordinates', JSON.stringify([sourceOriginal.x, sourceOriginal.y]));
+          formData.append('new_coordinates', JSON.stringify([targetOriginal.x, targetOriginal.y]));
+
+          response = await axios.post<ComposeResponse>(
+            COMPOSE_API,
+            formData,
+            {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              timeout: 420000 // 7 minute timeout
+            }
+          );
+
+          // Success - break out of retry loop
+          console.log('✅ Composition API call succeeded');
+          break;
+        } catch (err: any) {
+          lastError = err;
+
+          // Only retry on network errors
+          if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
+            if (attempt < MAX_RETRIES) {
+              console.log(`⚠️ Network error on attempt ${attempt + 1}/${MAX_RETRIES + 1}, retrying...`);
+              continue; // Retry
+            } else {
+              // Final network error attempt - don't throw, let it fall through
+              console.log(`⚠️ Network error on final attempt ${attempt + 1}/${MAX_RETRIES + 1}`);
+            }
+          } else {
+            // For non-network errors, throw immediately
+            throw err;
+          }
         }
-      );
+      }
 
       // Clean up temporary file
       try {
@@ -353,18 +476,22 @@ export default function GestureCoordinator({
         console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
       }
 
+      if (!response) {
+        throw lastError || new Error('Failed to get response after retries');
+      }
+
       console.log(response.data, '******************')
 
       const composedImageUri = toDataUri(response.data.image_base64);
       // console.log('✅ Composition complete');
       onComposeComplete(composedImageUri);
     } catch (error: any) {
-      // Handle different types of errors
+      // Handle different types of errors (only shown after all retries fail)
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         console.error('❌ Composition failed: Request timeout (7 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
       } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
-        console.error('❌ Composition failed: Network error');
+        console.error('❌ Composition failed: Network error (after 3 retries)');
         console.error('   Please check your internet connection and try again.');
       } else if (error.response) {
         // Server responded with error status
@@ -422,13 +549,13 @@ export default function GestureCoordinator({
           lastPinchDistance.current = distance;
 
           // Get current scale value
-          scale.stopAnimation((value) => {
+          scale.current.stopAnimation((value) => {
             initialScale.current = value;
           });
-          translateX.stopAnimation((value) => {
+          translateX.current.stopAnimation((value) => {
             initialTranslate.current.x = value;
           });
-          translateY.stopAnimation((value) => {
+          translateY.current.stopAnimation((value) => {
             initialTranslate.current.y = value;
           });
         } else if (touchCount === 1) {
@@ -527,13 +654,13 @@ export default function GestureCoordinator({
             initialPinchDistance.current = distance;
             lastPinchDistance.current = distance;
 
-            scale.stopAnimation((value) => {
+            scale.current.stopAnimation((value) => {
               initialScale.current = value;
             });
-            translateX.stopAnimation((value) => {
+            translateX.current.stopAnimation((value) => {
               initialTranslate.current.x = value;
             });
-            translateY.stopAnimation((value) => {
+            translateY.current.stopAnimation((value) => {
               initialTranslate.current.y = value;
             });
           }
@@ -550,16 +677,16 @@ export default function GestureCoordinator({
             // Clamp scale between 1x and 2.5x
             newScale = Math.max(1, Math.min(newScale, 2.5));
 
-            scale.setValue(newScale);
+            scale.current.setValue(newScale);
             setZoomLevel(Math.round(newScale * 100));
 
             // Handle panning when zoomed
             if (newScale > 1.01) {
-              translateX.setValue(initialTranslate.current.x + gestureState.dx);
-              translateY.setValue(initialTranslate.current.y + gestureState.dy);
+              translateX.current.setValue(initialTranslate.current.x + gestureState.dx);
+              translateY.current.setValue(initialTranslate.current.y + gestureState.dy);
             } else {
-              translateX.setValue(0);
-              translateY.setValue(0);
+              translateX.current.setValue(0);
+              translateY.current.setValue(0);
             }
           }
         } else if (touchCount === 1 && isDraggingRef.current) {
@@ -671,9 +798,9 @@ export default function GestureCoordinator({
             width: canvasWidth,
             height: canvasHeight,
             transform: [
-              { translateX },
-              { translateY },
-              { scale },
+              { translateX: translateX.current },
+              { translateY: translateY.current },
+              { scale: scale.current },
             ],
           },
         ]}
@@ -706,6 +833,15 @@ export default function GestureCoordinator({
         <View style={styles.activeOverlay} pointerEvents="none">
           <View style={styles.activeBox}>
             <Text style={styles.activeText}>Dragging - Release to place</Text>
+          </View>
+        </View>
+      )}
+      {/* Processing overlay with animated dots */}
+      {composing && (
+        <View style={styles.processingOverlay} pointerEvents="none">
+          <View style={styles.processingBox}>
+            <Text style={styles.processingText}>{processingMessage}</Text>
+            <AnimatedDots />
           </View>
         </View>
       )}
@@ -805,5 +941,42 @@ const styles = StyleSheet.create({
     color: '#999999',
     fontSize: 14,
     marginTop: 8,
+  },
+  processingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  processingBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: 30,
+    paddingVertical: 20,
+    borderRadius: 16,
+    alignItems: 'center',
+  },
+  processingText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 15,
+    textAlign: 'center',
+    paddingHorizontal: 10,
+  },
+  dotsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#58a6ff',
   },
 });

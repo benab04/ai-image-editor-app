@@ -34,6 +34,11 @@ type AIToolsModalProps = {
 export default function AIToolsModal({ visible, onClose, disabled, onToolSelect, onTextToolPress, onAspectRatioPress, onSmartLassoPress, onProjectsPress, selectedToolId }: AIToolsModalProps) {
     const [activeTool, setActiveTool] = useState<string | null>(selectedToolId || null);
 
+    // Sync activeTool with selectedToolId prop
+    useEffect(() => {
+        setActiveTool(selectedToolId || null);
+    }, [selectedToolId]);
+
     // Clear active tool when modal is closed
     useEffect(() => {
         if (!visible) {
@@ -88,10 +93,11 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
         // Row 2 - Plain tools
         {
             id: 'add-text', icon: 'format-size', iconLibrary: 'MaterialIcons', label: 'Add Text', onPress: () => {
-                setActiveTool('add-text');
+                // Call the parent's toggle handler
                 if (onTextToolPress) {
                     onTextToolPress();
                 }
+                // Close modal after toggling
                 onClose();
             }
         },

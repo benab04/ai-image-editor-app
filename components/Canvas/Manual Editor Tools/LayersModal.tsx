@@ -84,12 +84,13 @@ export default function LayersModal({
 
   const handleCopyLayer = async (layer: Layer) => {
     try {
-      // Copy the layer URI to clipboard
-      await Clipboard.setStringAsync(layer.uri);
-      Alert.alert('Layer Copied', `"${layer.name}" has been copied to clipboard`);
+      // Copy the actual image to clipboard (not just the URI)
+      // This allows users to paste the image in other apps
+      await Clipboard.setImageAsync(layer.uri);
+      Alert.alert('Layer Copied', `"${layer.name}" image has been copied to clipboard`);
     } catch (error) {
       console.error('Failed to copy layer:', error);
-      Alert.alert('Error', 'Failed to copy layer to clipboard');
+      Alert.alert('Error', 'Failed to copy layer image to clipboard');
     }
   };
 

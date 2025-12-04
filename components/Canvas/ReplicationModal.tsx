@@ -21,6 +21,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import ReplicationLoading from '../Loading Screens/ReplicationLoading';
 import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -380,7 +381,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           timeout: API_TIMEOUT,
         }
       );
-      
+
       console.log('✅ Replication response:', response.data);
       setApiResponseReceived(true);
 
@@ -808,6 +809,9 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         visible={showLoadingAnimation}
         onComplete={() => setAnimationComplete(true)}
       />
+
+      {/* Replication Processing Overlay with Sequential Messages */}
+      <ReplicationLoading visible={loading} />
     </>
   );
 }

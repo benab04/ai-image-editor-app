@@ -12,11 +12,18 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CanvasProvider } from '../contexts/CanvasContext';
 import { DoodleProvider } from '../contexts/DoodleContext';
 import { EditorProvider } from '../contexts/EditorContext';
 import { SessionProvider } from '../contexts/SessionContext';
+
+// Configure Reanimated logger to suppress warnings
+configureReanimatedLogger({
+  level: ReanimatedLogLevel.warn,
+  strict: false, // Disable strict mode to hide "Reading from value during render" warnings
+});
 export const unstable_settings = {
   anchor: '(tabs)',
 };
@@ -26,24 +33,24 @@ function AppContent() {
 
   return (
     <SessionProvider>
-        <ToolProvider>
-          <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-            <Stack
-              screenOptions={{
-                animation: 'slide_from_right',
-                animationDuration: 200,
-                contentStyle: { backgroundColor: '#000000' },
-              }}
-            >
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
-              <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
-              <Stack.Screen name="catalogue" options={{ headerShown: false }} />
-              <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-            </Stack>
-            <StatusBar style="light" backgroundColor="#000000" />
-          </ThemeProvider>
-        </ToolProvider>
+      <ToolProvider>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <Stack
+            screenOptions={{
+              animation: 'slide_from_right',
+              animationDuration: 200,
+              contentStyle: { backgroundColor: '#000000' },
+            }}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="canvas-editor" options={{ headerShown: false }} />
+            <Stack.Screen name="manual-editor" options={{ headerShown: false }} />
+            <Stack.Screen name="catalogue" options={{ headerShown: false }} />
+            <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+          </Stack>
+          <StatusBar style="light" backgroundColor="#000000" />
+        </ThemeProvider>
+      </ToolProvider>
     </SessionProvider>
   );
 }

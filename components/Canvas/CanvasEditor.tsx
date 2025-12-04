@@ -5,7 +5,7 @@ import { cacheDirectory, deleteAsync } from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -33,7 +33,6 @@ import { useImage } from '../../contexts/ImageContext';
 import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
-import LoadingScreen from '../LoadingScreen';
 
 import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
 import LayerSegmentationService from '../../services/LayerSegmentationService';
@@ -42,6 +41,9 @@ import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { convertImageToBase64, saveImageLocally } from '../../utils/imageUtils';
 import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
+import DoodleLoading from '../Loading Screens/DoodleLoading';
+import PosterLoading from '../Loading Screens/PosterLoading';
+import StyleTransferByTextLoading from '../Loading Screens/StyleTransferByTextLoading';
 import AIToolsModal from './AIToolsModal';
 import AspectRatioModal from './AspectRatioModal';
 import BlurPenImage, { BlurPathData } from './BlurPenImage';
@@ -308,6 +310,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleTextToolPress = () => {
+    // Toggle text tool if already active
+    if (selectedTool === 'add-text') {
+      console.log('📝 Text tool deactivated');
+      setIsTextToolActive(false);
+      setSelectedTool(null);
+      setShowAISidebar(false);
+      return;
+    }
+
     console.log('📝 Text tool activated');
     setIsTextToolActive(true);
     setSelectedTool('add-text');
@@ -542,15 +553,20 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       console.log('💾 Saved first original image for slider comparison');
     }
 
-    setPreviousImage(currentImage); // Compare with previous iteration, not first original
-    setCurrentImage(newImageUri);
-    setHasRedoAvailable(false);
+    // Only update previousImage if the image actually changed (not a failed operation returning the same image)
+    if (newImageUri !== currentImage) {
+      setPreviousImage(currentImage); // Compare with previous iteration, not first original
+      setCurrentImage(newImageUri);
+      setHasRedoAvailable(false);
 
-    setCanvasImage(newImageUri);
-    addToHistory(newImageUri);
-    setOriginalImage(newImageUri);
-    setCapturedCompositeImage(newImageUri);
-    setSharedImage(newImageUri);
+      setCanvasImage(newImageUri);
+      addToHistory(newImageUri);
+      setOriginalImage(newImageUri);
+      setCapturedCompositeImage(newImageUri);
+      setSharedImage(newImageUri);
+    } else {
+      console.log('⚠️ Operation returned the same image - not updating state');
+    }
   };
 
   useEffect(() => {
@@ -2076,6 +2092,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     router.replace('/');
   };
 
+  const handleCancelAndLeave = () => {
+    // Cancel all pending operations and flush states
+    setLoading(false);
+    setPosterLoading(false);
+    setCurrentApiType(null);
+    animatedMessages.reset();
+
+    // Then leave
+    handleLeave();
+  };
+
   // Save current image to local storage - show file name modal first
   const handleSave = async () => {
     if (!currentImage) {
@@ -2095,6 +2122,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         }
 
         Alert.alert('Success', `"${fileName}" saved to device files.`);
+
+        // Cancel all pending operations after successful save
+        setLoading(false);
+        setPosterLoading(false);
+        setCurrentApiType(null);
+        animatedMessages.reset();
+
         handleLeave();
       } catch (error) {
         console.error('❌ Error saving image locally from CanvasEditor:', error);
@@ -2286,6 +2320,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       Alert.alert('Error', 'Failed to save project');
       return;
     } finally {
+      // Cancel all pending operations after saving to project
+      setLoading(false);
+      setPosterLoading(false);
+      setCurrentApiType(null);
+      animatedMessages.reset();
+
       handleCancelSave();
       clearAllState();
       clearCameraFlow();
@@ -2293,9 +2333,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       clearAllDoodle();
       router.replace('/');
     }
-  };
-
-  const handleAspectRatioSelect = async (label: string, size: string) => {
+  }; const handleAspectRatioSelect = async (label: string, size: string) => {
     await handleAspectRatioChange(label, size);
   };
 
@@ -2349,21 +2387,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     Keyboard.dismiss();
   };
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => { },
-      onPanResponderMove: (evt, gestureState) => {
-        const { pageX } = evt.nativeEvent;
-        const canvasLeft = (screenWidth - canvasDimensions.width) / 2;
-        const relativeX = pageX - canvasLeft;
-        const newPosition = Math.max(0, Math.min(1, relativeX / canvasDimensions.width));
-        setSliderPosition(newPosition);
-      },
-      onPanResponderRelease: () => { },
-    })
-  ).current;
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => { },
+        onPanResponderMove: (evt, gestureState) => {
+          const { pageX } = evt.nativeEvent;
+          const canvasLeft = (screenWidth - canvasDimensions.width) / 2;
+          const relativeX = pageX - canvasLeft;
+          const newPosition = Math.max(0, Math.min(1, relativeX / canvasDimensions.width));
+          setSliderPosition(newPosition);
+        },
+        onPanResponderRelease: () => { },
+      }),
+    [canvasDimensions.width]
+  );
 
   useEffect(() => {
     if (!shownImage) {
@@ -2759,9 +2799,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           </View>
         )
         }
-
-        {/* Loading overlay */}
-        {(loading || segmentationLoading || editingLoading) && <LoadingScreen />}
 
         {/* Floating Layer Thumbnail */}
         {shownImage && !showPromptModal && !showReplicationModal && !showIdeationModal && !showRefineModal && !isTextEditorOpen && !showColorAdjustment && (
@@ -3169,7 +3206,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       <AIToolsModal
         visible={showAIStudioModal}
-        onClose={() => { setShowAIStudioModal(false); setSelectedTool(null); }}
+        onClose={() => setShowAIStudioModal(false)}
         disabled={loading}
         onToolSelect={handleToolSelect}
         onTextToolPress={handleTextToolPress}
@@ -3376,7 +3413,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 />
                 <View style={styles.leaveModalButtons}>
                   <TouchableOpacity
-                    onPress={handleLeave}
+                    onPress={handleCancelAndLeave}
                     style={styles.leaveButton}
                   >
                     <Text style={styles.leaveButtonText}>Cancel</Text>
@@ -3539,8 +3576,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         </ViewShot>
       )}
 
-      {/* Processing Overlay - Shows "Processing" on canvas */}
-      {(loading || posterLoading || dndComposing) && <LoadingScreen />}
+      {/* Doodle Processing Overlay */}
+      <DoodleLoading visible={loading && currentApiType === 'doodle'} />
+
+      {/* Style Transfer Processing Overlay */}
+      <StyleTransferByTextLoading visible={loading && currentApiType === 'styleTransfer'} />
+
+      {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
+      <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
     </SafeAreaView>
   );
 }

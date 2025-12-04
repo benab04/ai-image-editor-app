@@ -62,7 +62,7 @@ export default function PosterMCQModal({
             setCustomTexts({});
             setIsLocked(false);
         }
-    }, [questions.length]);
+    }, [questions]);
 
     // Log options when questions change
     useEffect(() => {
@@ -181,6 +181,11 @@ export default function PosterMCQModal({
         selectedAnswers[q.id] || customTexts[q.id]?.trim()
     );
 
+    // Count total answered questions (both selected and custom text)
+    const answeredCount = questions.filter(q =>
+        selectedAnswers[q.id] || customTexts[q.id]?.trim()
+    ).length;
+
     return (
         <Modal
             visible={visible}
@@ -198,7 +203,7 @@ export default function PosterMCQModal({
                     <View style={styles.headerTitleContainer}>
                         <Text style={styles.headerTitle}>Customize Your Poster</Text>
                         <Text style={styles.headerSubtitle}>
-                            {Object.keys(selectedAnswers).length} of {questions.length} answered
+                            {answeredCount} of {questions.length} answered
                         </Text>
                     </View>
 

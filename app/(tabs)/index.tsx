@@ -2,13 +2,12 @@ import PreviousFiles from '@/components/HomePage/PreviousFiles';
 import { useUser } from '@clerk/clerk-expo';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import NetInfo from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import AdobePhotoshootModal from '../../components/HomePage/AdobePhotoshootModal';
@@ -19,7 +18,6 @@ import CatalogueSourceModal from '../../components/HomePage/CatalogueSourceModal
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
 import MultiImagePicker from '../../components/HomePage/MultiImagePicker';
 import PreviousProjects from '../../components/HomePage/PreviousProjects';
-import LoadingScreen from '../../components/LoadingScreen';
 import PermissionModal from '../../components/PermissionModal';
 import SignInPage from '../../components/authentication/sign-in';
 import { SignOutButton } from '../../components/authentication/sign-out-button';
@@ -79,8 +77,6 @@ export default function HomeScreen() {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [localFileCount, setLocalFileCount] = useState(0);
   const [showSignInModal, setShowSignInModal] = useState(false);
-  const [isConnected, setIsConnected] = useState<boolean | null>(null);
-  const [showConnectivityStatus, setShowConnectivityStatus] = useState(false);
   const scaleAnim = React.useRef(new Animated.Value(0.9)).current;
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -99,15 +95,6 @@ export default function HomeScreen() {
       ]).start();
     }
   }, [showSignInModal, scaleAnim, opacityAnim]);
-
-  // Check internet connectivity
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener(state => {
-      setIsConnected(state.isConnected);
-    });
-
-    return () => unsubscribe();
-  }, []);
 
   // Load projects when screen comes into focus
   useFocusEffect(
@@ -301,17 +288,6 @@ export default function HomeScreen() {
         </View>
         <View style={styles.topRightIcons}>
           <TouchableOpacity
-            style={styles.cloudSection}
-            onPress={() => setShowConnectivityStatus(!showConnectivityStatus)}
-          >
-            {isConnected !== null && showConnectivityStatus && (
-              <Text style={styles.cloudStatusText}>
-                {isConnected ? 'Connected to Internet' : 'No Internet Connection'}
-              </Text>
-            )}
-            <Ionicons name="cloud-outline" size={24} color="#ffffff" />
-          </TouchableOpacity>
-          <TouchableOpacity
             onPress={() => {
               if (isSignedIn) {
                 // Open a small profile menu with sign-out
@@ -490,15 +466,11 @@ export default function HomeScreen() {
         {/* Previous Projects Section */}
         <View style={styles.projectsSection}>
           <Text style={styles.sectionTitle}>Previous Projects</Text>
-          {isLoading ? (
-            <LoadingScreen />
-          ) : (
-            <PreviousProjects
-              projects={projects}
-              onDelete={handleDeleteProject}
-              onRefresh={loadProjects}
-            />
-          )}
+          <PreviousProjects
+            projects={projects}
+            onDelete={handleDeleteProject}
+            onRefresh={loadProjects}
+          />
         </View>
 
       </ScrollView>
@@ -631,16 +603,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 15,
-  },
-  cloudSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cloudStatusText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '400',
   },
   profileIcon: {
     width: 36,
