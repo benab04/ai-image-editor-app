@@ -15,11 +15,6 @@
         "NSCameraUsageDescription": "This app needs access to your camera to take photos."
       }
     },
-    "extra": {
-      "eas": {
-        "projectId": "c3d2b4d1-f786-4a81-9233-d9a99ac9fe0d"
-      }
-    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -43,6 +38,11 @@
       ],
       "package": "com.anonymous.photoshop"
     },
+    "extra": {
+      "eas": {
+        "projectId": "a5ce4502-aad9-4441-a57b-8459a8e679b1"
+      }
+    },
     "web": {
       "favicon": "./assets/images/icon.png",
       "bundler": "metro",
@@ -61,11 +61,6 @@
           "dark": {
             "backgroundColor": "#000000"
           }
-        }
-      ],[
-        "@react-native-voice/voice",
-        {
-          "microphonePermission": "Allow Photoshop to access the microphone"
         }
       ],
       [
@@ -92,11 +87,20 @@
           "cameraPermission": "Allow Photoshop to access your camera"
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableJetifier": true,
+            "useAndroidX": true
+          }
+        }
+      ],
       "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     }
-  }
+  } 
 }

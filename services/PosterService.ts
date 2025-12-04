@@ -1,6 +1,5 @@
 import axios from 'axios';
 
-// const API_BASE = 'http://13.203.222.194';
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
 const API_TIMEOUT = 420000; // 7 minutes

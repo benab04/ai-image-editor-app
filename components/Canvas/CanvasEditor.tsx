@@ -40,7 +40,6 @@ import LayerSegmentationService from '../../services/LayerSegmentationService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { ProjectService } from '../../services/ProjectService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
-import { voiceRecognitionService } from '../../services/VoiceRecognitionService';
 import { convertImageToBase64, saveImageLocally } from '../../utils/imageUtils';
 import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
 import AIToolsModal from './AIToolsModal';
@@ -188,11 +187,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     capturedCompositeImage,
     setCapturedCompositeImage
   } = useDoodle();
-
-
-
-  const [isListening, setIsListening] = useState(false);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const [isTextToolActive, setIsTextToolActive] = useState(false);
   const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
@@ -362,42 +356,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setTextElements(texts);
   };
 
-  useEffect(() => {
-    return () => {
-      // Cleanup voice recognition on unmount
-      voiceRecognitionService.destroy();
-    };
-  }, []);
-
-  const handleMicPress = async () => {
-    if (isListening) {
-      // Stop listening
-      await voiceRecognitionService.stopListening();
-      setIsListening(false);
-    } else {
-      // Start listening
-      setVoiceError(null);
-      setIsListening(true);
-
-      await voiceRecognitionService.startListening(
-        // onResult - called with partial and final results
-        (text: string) => {
-          console.log('🎤 Transcribed text:', text);
-          setPromptText(text); // Update text in real-time
-        },
-        // onError
-        (error: string) => {
-          console.error('🎤 Voice error:', error);
-          setVoiceError(error);
-          setIsListening(false);
-        },
-        // onEnd
-        () => {
-          console.log('🎤 Voice recognition ended');
-          setIsListening(false);
-        }
-      );
-    }
+  const handleMicPress = () => {
+    // Voice recognition functionality removed - icon kept for future implementation
+    console.log('🎤 Mic button pressed - feature not yet implemented');
   };
 
   const handleAdjustmentSelect = (
@@ -2927,28 +2888,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[
-                  styles.micButton,
-                  isListening && {
-                    backgroundColor: '#e84545',
-                    borderRadius: 20,
-                    padding: 8
-                  }
-                ]}
+                style={styles.micButton}
                 onPress={handleMicPress}
                 disabled={loading}
               >
                 <MaterialIcons
-                  name={isListening ? "mic" : "mic-none"}
+                  name="mic-none"
                   size={24}
                   color="#ffffff"
                 />
               </TouchableOpacity>
-              {voiceError && (
-                <Text style={[styles.errorText, { color: '#ff9800' }]}>
-                  🎤 {voiceError}
-                </Text>
-              )}
 
               <TouchableOpacity
                 style={styles.inputBar}

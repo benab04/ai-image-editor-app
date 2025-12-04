@@ -21,8 +21,6 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import { createMasks, CreateMasksResponse } from '../../services/SAMService';
-import { convertImageToBase64 } from '../../utils/imageUtils';
 import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');

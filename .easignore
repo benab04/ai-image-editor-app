@@ -1,0 +1,4 @@
+# .easignore
+*.apk
+*.aab
+build-*
