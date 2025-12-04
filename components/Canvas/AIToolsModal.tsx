@@ -48,18 +48,18 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
 
     const tools: Tool[] = [
         // Row 1 - Top 4 (Purplish glassmorphism)
-        {
-            id: 'projects',
-            icon: 'folder-outline',
-            iconLibrary: 'Ionicons',
-            label: 'Projects',
-            onPress: () => {
-                if (onProjectsPress) {
-                    onProjectsPress();
-                }
-                onClose();
-            }
-        },
+        // {
+        //     id: 'projects',
+        //     icon: 'folder-outline',
+        //     iconLibrary: 'Ionicons',
+        //     label: 'Projects',
+        //     onPress: () => {
+        //         if (onProjectsPress) {
+        //             onProjectsPress();
+        //         }
+        //         onClose();
+        //     }
+        // },
         {
             id: 'sketch-to-image', icon: 'pencil-outline', iconLibrary: 'Ionicons', label: 'Sketch to Image', onPress: () => {
                 setActiveTool('sketch_to_image');
@@ -69,15 +69,15 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
                 onClose();
             }
         },
-        {
-            id: 'ai-style', icon: 'flash', iconLibrary: 'Ionicons', label: 'AI Style', onPress: () => {
-                setActiveTool('filters');
-                if (onToolSelect) {
-                    onToolSelect('filters');
-                }
-                onClose();
-            }
-        },
+        // {
+        //     id: 'ai-style', icon: 'flash', iconLibrary: 'Ionicons', label: 'AI Style', onPress: () => {
+        //         setActiveTool('filters');
+        //         if (onToolSelect) {
+        //             onToolSelect('filters');
+        //         }
+        //         onClose();
+        //     }
+        // },
         // Row 2 - Plain tools
         {
             id: 'add-text', icon: 'format-size', iconLibrary: 'MaterialIcons', label: 'Add Text', onPress: () => {

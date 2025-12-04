@@ -1,8 +1,10 @@
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { Platform } from 'react-native';
 
 /**
  * Convert any image URI (local file, http/https URL, or data URI) to base64
  * This handles images from Adobe Stock, local files, and data URIs
+ * On web, uses fetch instead of expo-file-system
  */
 export async function convertImageToBase64(uri: string): Promise<string> {
   try {
@@ -17,15 +19,55 @@ export async function convertImageToBase64(uri: string): Promise<string> {
       }
     }
 
-    // If it's a remote URL (http/https), download it first
+    // If it's a remote URL (http/https), handle differently for web vs native
     if (uri.startsWith('http://') || uri.startsWith('https://')) {
       console.log('🌐 Remote URL detected, downloading...');
 
+      // On web, use fetch directly without file system
+      if (Platform.OS === 'web') {
+        try {
+          const response = await fetch(uri);
+          if (!response.ok) {
+            throw new Error(`Failed to download image: HTTP ${response.status}`);
+          }
+
+          const blob = await response.blob();
+          
+          // Convert blob to base64 using FileReader
+          const base64String = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const result = reader.result;
+              if (typeof result === 'string') {
+                // Extract base64 part from data URL (remove "data:image/...;base64," prefix)
+                const base64 = result.split(',')[1];
+                resolve(base64);
+              } else {
+                reject(new Error('FileReader did not return a string'));
+              }
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+
+          console.log('✅ Remote image converted to base64 (web)');
+          return base64String;
+        } catch (downloadError) {
+          console.error('❌ Error downloading remote image (web):', downloadError);
+          throw new Error(`Failed to download image: ${downloadError instanceof Error ? downloadError.message : 'Unknown error'}`);
+        }
+      }
+
+      // On native, use expo-file-system (imported conditionally)
       try {
+        const FileSystem = require('expo-file-system');
+        const { cacheDirectory } = FileSystem;
+        const { downloadAsync, readAsStringAsync, deleteAsync } = FileSystem;
+
         // Create a temporary file path
         const tempFilePath = `${cacheDirectory}temp_${Date.now()}.jpg`;
 
-        // Download the file using legacy API
+        // Download the file
         const downloadResult = await downloadAsync(uri, tempFilePath);
 
         if (downloadResult.status !== 200) {
@@ -36,7 +78,7 @@ export async function convertImageToBase64(uri: string): Promise<string> {
 
         // Read the downloaded file as base64
         const base64String = await readAsStringAsync(downloadResult.uri, {
-          encoding: 'base64'
+          encoding: FileSystem.EncodingType.Base64
         });
 
         // Clean up the temporary file
@@ -46,18 +88,27 @@ export async function convertImageToBase64(uri: string): Promise<string> {
           console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
         }
 
-        console.log('✅ Remote image converted to base64');
+        console.log('✅ Remote image converted to base64 (native)');
         return base64String;
       } catch (downloadError) {
-        console.error('❌ Error downloading remote image:', downloadError);
+        console.error('❌ Error downloading remote image (native):', downloadError);
         throw new Error(`Failed to download image: ${downloadError instanceof Error ? downloadError.message : 'Unknown error'}`);
       }
     }
 
     // For local file URIs (file://)
+    // On web, file:// URIs are not accessible - return error
+    if (Platform.OS === 'web' && uri.startsWith('file://')) {
+      throw new Error('file:// URIs are not accessible on web. Please use a data URI or remote URL.');
+    }
+
+    // On native, read from file system
+    const FileSystem = require('expo-file-system');
+    const { readAsStringAsync } = FileSystem;
+    
     // console.log('📁 Local file detected, reading...');
     const base64String = await readAsStringAsync(uri, {
-      encoding: 'base64'
+      encoding: FileSystem.EncodingType.Base64
     });
 
     // console.log('✅ Local image converted to base64');

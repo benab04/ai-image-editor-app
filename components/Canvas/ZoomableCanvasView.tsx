@@ -11,6 +11,8 @@ interface ZoomableCanvasViewProps {
   onTransformChange?: (transform: { scale: number; translateX: number; translateY: number }) => void;
   isDrawingEnabled?: boolean;
   hideZoomIndicator?: boolean;
+  isDragDropEnabled?: boolean; // Disable double-tap zoom when drag-drop is enabled
+  isDragging?: boolean; // Disable pan/zoom when dragging a segmented object
 }
 
 /**
@@ -32,6 +34,8 @@ export default function ZoomableCanvasView({
   onTransformChange,
   isDrawingEnabled = false,
   hideZoomIndicator = false,
+  isDragDropEnabled = false,
+  isDragging = false,
 }: ZoomableCanvasViewProps) {
   const [zoomLevel, setZoomLevel] = useState(100);
   const [currentTransform, setCurrentTransform] = useState({ scale: 1, translateX: 0, translateY: 0 });
@@ -67,8 +71,9 @@ export default function ZoomableCanvasView({
   );
 
   // Pinch gesture for zooming
-  // Always enabled - Pinch only occurs with 2+ pointers so it won't interfere with 1-finger drawing
+  // Disable when dragging to prevent zooming while moving a segmented object
   const pinchGesture = Gesture.Pinch()
+    .enabled(!isDragging) // Disable pinch when dragging
     .onUpdate((e) => {
       const newScale = Math.max(1, Math.min(savedScale.value * e.scale, 2.5));
       scale.value = newScale;
@@ -93,8 +98,9 @@ export default function ZoomableCanvasView({
 
   // Pan gesture - 1 finger when NOT drawing, 2 fingers when drawing
   // When drawing is enabled, completely disable pan to allow single-finger touches to pass through
+  // Also disable pan when dragging a segmented object
   const panGesture = Gesture.Pan()
-    .enabled(!isDrawingEnabled) // Completely disable pan when drawing is enabled
+    .enabled(!isDrawingEnabled && !isDragging) // Disable pan when drawing is enabled or when dragging
     .minPointers(1)
     .maxPointers(1)
     .onUpdate((e) => {
@@ -115,7 +121,7 @@ export default function ZoomableCanvasView({
 
   // Two-finger pan gesture for when drawing is enabled (for panning while zoomed)
   const twoFingerPanGesture = Gesture.Pan()
-    .enabled(isDrawingEnabled) // Only enable when drawing is enabled
+    .enabled(isDrawingEnabled && !isDragging) // Only enable when drawing is enabled, disable when dragging
     .minPointers(2)
     .maxPointers(2)
     .onUpdate((e) => {
@@ -130,10 +136,10 @@ export default function ZoomableCanvasView({
       savedTranslateY.value = translateY.value;
     });
 
-  // Double tap gesture for quick zoom - disabled when drawing to avoid conflicts
+  // Double tap gesture for quick zoom - disabled when drawing or drag-drop is enabled to avoid conflicts
   const doubleTapGesture = Gesture.Tap()
     .numberOfTaps(2)
-    .enabled(!isDrawingEnabled)
+    .enabled(!isDrawingEnabled && !isDragDropEnabled)
     .onEnd(() => {
       if (scale.value > 1.01) {
         // Reset to 100%

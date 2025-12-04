@@ -18,7 +18,8 @@ import {
   Text,
   TextInput, TouchableOpacity,
   TouchableWithoutFeedback,
-  View
+  View,
+  useWindowDimensions
 } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import ViewShot from 'react-native-view-shot';
@@ -67,7 +68,6 @@ import SketchColorModal from './SketchColorModal';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
 import ZoomableCanvasView from './ZoomableCanvasView';
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 type ChatMessage = {
   from: 'user' | 'ai';
@@ -75,6 +75,8 @@ type ChatMessage = {
 };
 
 export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: string, dimensions: string }) {
+  // Use responsive window dimensions hook
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [promptText, setPromptText] = useState<string>('');
   const [showReplicationModal, setShowReplicationModal] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
@@ -204,6 +206,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [posterSessionId, setPosterSessionId] = useState<string | null>(null);
   const [isTextOverlayStage, setIsTextOverlayStage] = useState(false);
   const [dndComposing, setDndComposing] = useState(false);
+  const [isDragDropDragging, setIsDragDropDragging] = useState(false);
 
   // Animated messages state
   const [currentApiType, setCurrentApiType] = useState<'replication' | 'doodle' | 'styleTransfer' | 'poster' | 'layerSegmentation' | null>(null);
@@ -845,18 +848,50 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const captureDoodleImage = async (): Promise<string | null> => {
     try {
-      if (!canvasRef.current) {
-        console.error('❌ Canvas ref is not available');
-        return null;
+      console.log('📸 Attempting to capture composite image...');
+
+      // On web, use web-compatible method to generate composite
+      if (Platform.OS === 'web') {
+        if (!currentImage) {
+          console.error('❌ No base image available for composite capture');
+          return null;
+        }
+
+        // If no drawing paths, just return the base image
+        if (!currentDrawingPaths || currentDrawingPaths.length === 0) {
+          console.log('⚠️ No drawing paths, returning base image as composite');
+          return currentImage;
+        }
+
+        try {
+          const { generateCompositeImageWeb } = await import('../../utils/doodleUtils');
+          const compositeUri = await generateCompositeImageWeb(
+            currentImage,
+            currentDrawingPaths,
+            canvasDimensions.width,
+            canvasDimensions.height
+          );
+          console.log('✅ Generated composite image on web:', compositeUri.substring(0, 100));
+          return compositeUri;
+        } catch (error) {
+          console.error('❌ Error generating composite image on web:', error);
+          console.log('⚠️ Using current image as fallback for composite');
+          return currentImage;
+        }
       }
 
-      console.log('📸 Attempting to capture canvas...');
+      // On native, use ViewShot
+      if (!canvasRef.current) {
+        console.error('❌ Canvas ref is not available');
+        return currentImage || null;
+      }
+
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const viewShotRef = canvasRef.current;
       if (viewShotRef && viewShotRef.capture) {
         const uri = await viewShotRef.capture();
-        console.log('✅ Captured composite image:', uri.substring(0, 100));
+        console.log('✅ Captured composite image (native):', uri.substring(0, 100));
         return uri;
       } else {
         console.error('❌ ViewShot capture method not available');
@@ -2085,6 +2120,25 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [topBarHeight, setTopBarHeight] = useState(0);
   const [bottomBarHeight, setBottomBarHeight] = useState(0);
 
+  // Responsive calculations for navbar with comprehensive breakpoints
+  const isVerySmallScreen = screenWidth < 360;      // Very small phones
+  const isSmallScreen = screenWidth >= 360 && screenWidth < 400;  // Small phones
+  const isMediumScreen = screenWidth >= 400 && screenWidth < 768; // Medium phones/tablets
+  const isLargeScreen = screenWidth >= 768 && screenWidth < 1024; // Large tablets/small laptops
+  const isVeryLargeScreen = screenWidth >= 1024;    // Large laptops/desktops
+
+  // Responsive icon sizes - maintain visual consistency
+  const iconSize = isVerySmallScreen ? 19 : isSmallScreen ? 20 : isMediumScreen ? 21 : isLargeScreen ? 22 : 23;
+  const iconButtonPadding = isVerySmallScreen ? 3 : isSmallScreen ? 4 : isMediumScreen ? 5 : isLargeScreen ? 6 : 7;
+  const iconButtonMinSize = isVerySmallScreen ? 30 : isSmallScreen ? 32 : isMediumScreen ? 36 : 40;
+
+  // Responsive padding and margins - ensure sufficient spacing on all screens
+  const topBarPaddingH = isVerySmallScreen ? 6 : isSmallScreen ? 8 : isMediumScreen ? 12 : isLargeScreen ? 16 : 20;
+  const topBarPaddingV = isVerySmallScreen ? 6 : isSmallScreen ? 8 : isMediumScreen ? 10 : isLargeScreen ? 12 : 14;
+  const topBarMarginH = isVerySmallScreen ? 2 : isSmallScreen ? 4 : isMediumScreen ? 8 : isLargeScreen ? 12 : 16;
+  const topBarActionsGap = isVerySmallScreen ? 2 : isSmallScreen ? 3 : isMediumScreen ? 4 : isLargeScreen ? 5 : 6;
+  const topBarActionsMarginL = isVerySmallScreen ? 2 : isSmallScreen ? 4 : isMediumScreen ? 8 : isLargeScreen ? 10 : 12;
+
   // Define isDrawingEnabled before getCanvasDimensions to avoid initialization error
   const isDrawingEnabled = (
     selectedTool === 'draw' ||
@@ -2194,68 +2248,134 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       {/* Top Bar */}
       {!isTextEditorOpen && (
         <View
-          style={styles.topBar}
-          onLayout={(event) => {
-            const { width, height } = event.nativeEvent.layout;
-            console.log('📏 TopBar onLayout dimensions:', width, 'x', height);
-            setTopBarHeight(height);
-          }}
+          style={[
+            styles.topBarWrapper,
+            {
+              paddingHorizontal: topBarMarginH,
+              paddingTop: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
+              paddingBottom: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
+            }
+          ]}
         >
-          <TouchableOpacity
-            style={styles.iconButton}
-            onPress={handleLeave}
+          <View
+            style={[
+              styles.topBar,
+              {
+                paddingHorizontal: topBarPaddingH,
+                paddingVertical: topBarPaddingV,
+                minHeight: isVerySmallScreen ? 40 : isSmallScreen ? 44 : isMediumScreen ? 48 : isLargeScreen ? 52 : 56,
+              }
+            ]}
+            onLayout={(event) => {
+              const { width, height } = event.nativeEvent.layout;
+              console.log('📏 TopBar onLayout dimensions:', width, 'x', height);
+              const wrapperPadding = topBarMarginH * 2;
+              const totalHeight = height + (isVerySmallScreen ? 8 : isSmallScreen ? 12 : isMediumScreen ? 16 : 20);
+              setTopBarHeight(totalHeight);
+            }}
           >
-            <MaterialIcons name="arrow-back" size={22} color="#ffffff" />
-          </TouchableOpacity>
-
-          <View style={styles.topBarActions}>
-            <ModeToggleSlider
-              currentMode={currentMode}
-              onModeChange={(mode) => {
-                if (mode === 'manual') {
-                  switchToManualMode();
-                } else {
-                  // Switching to Basic mode - just update state, clear layers
-                  setCurrentMode('ai');
-                  setLayers([]);
-                }
-              }}
-              disabled={loading}
-            />
-
-            <TouchableOpacity
-              style={[styles.iconButton, !canUndo && styles.iconButtonDisabled]}
-              onPress={handleUndo}
-              disabled={!canUndo || loading}
-            >
-              <MaterialIcons name="undo" size={22} color={canUndo && !loading ? '#ffffff' : '#666'} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.iconButton, !canRedo && styles.iconButtonDisabled]}
-              onPress={handleRedo}
-              disabled={!canRedo || loading}
-            >
-              <MaterialIcons name="redo" size={22} color={canRedo && !loading ? '#ffffff' : '#666'} />
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={[
                 styles.iconButton,
-                showComparisonSlider && styles.iconButtonActive,
-                !canShowSlider && styles.iconButtonDisabled
+                {
+                  padding: iconButtonPadding,
+                  minWidth: iconButtonMinSize,
+                  minHeight: iconButtonMinSize,
+                  flexShrink: 0, // Prevent back button from shrinking
+                }
               ]}
-              onPress={toggleComparisonSlider}
-              disabled={!canShowSlider || loading}
+              onPress={handleLeave}
             >
-              <MaterialIcons
-                name="compare"
-                size={22}
-                color={showComparisonSlider ? '#31a8ff' : (canShowSlider && !loading ? '#ffffff' : '#666')}
-              />
+              <MaterialIcons name="arrow-back" size={iconSize} color="#ffffff" />
             </TouchableOpacity>
 
-            <ShareButton canvasRef={canvasRef} isDarkMode={true} />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={[
+                styles.topBarActionsScroll,
+                {
+                  marginLeft: topBarActionsMarginL,
+                }
+              ]}
+              contentContainerStyle={[
+                styles.topBarActions,
+                {
+                  gap: topBarActionsGap,
+                  paddingRight: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
+                  flexShrink: 1, // Allow content to shrink
+                }
+              ]}
+            >
+              <ModeToggleSlider
+                currentMode={currentMode}
+                onModeChange={(mode) => {
+                  if (mode === 'manual') {
+                    switchToManualMode();
+                  } else {
+                    // Switching to Basic mode - just update state, clear layers
+                    setCurrentMode('ai');
+                    setLayers([]);
+                  }
+                }}
+                disabled={loading}
+              />
+
+              <TouchableOpacity
+                style={[
+                  styles.iconButton,
+                  {
+                    padding: iconButtonPadding,
+                    minWidth: iconButtonMinSize,
+                    minHeight: iconButtonMinSize,
+                  },
+                  !canUndo && styles.iconButtonDisabled
+                ]}
+                onPress={handleUndo}
+                disabled={!canUndo || loading}
+              >
+                <MaterialIcons name="undo" size={iconSize} color={canUndo && !loading ? '#ffffff' : '#666'} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.iconButton,
+                  {
+                    padding: iconButtonPadding,
+                    minWidth: iconButtonMinSize,
+                    minHeight: iconButtonMinSize,
+                  },
+                  !canRedo && styles.iconButtonDisabled
+                ]}
+                onPress={handleRedo}
+                disabled={!canRedo || loading}
+              >
+                <MaterialIcons name="redo" size={iconSize} color={canRedo && !loading ? '#ffffff' : '#666'} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.iconButton,
+                  {
+                    padding: iconButtonPadding,
+                    minWidth: iconButtonMinSize,
+                    minHeight: iconButtonMinSize,
+                  },
+                  showComparisonSlider && styles.iconButtonActive,
+                  !canShowSlider && styles.iconButtonDisabled
+                ]}
+                onPress={toggleComparisonSlider}
+                disabled={!canShowSlider || loading}
+              >
+                <MaterialIcons
+                  name="compare"
+                  size={iconSize}
+                  color={showComparisonSlider ? '#31a8ff' : (canShowSlider && !loading ? '#ffffff' : '#666')}
+                />
+              </TouchableOpacity>
+
+              <ShareButton canvasRef={canvasRef} isDarkMode={true} />
+            </ScrollView>
           </View>
         </View>
       )}
@@ -2469,6 +2589,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 width={canvasDimensions.width}
                 height={canvasDimensions.height}
                 isDrawingEnabled={false}
+                isDragDropEnabled={isDragDropEnabled}
+                isDragging={isDragDropDragging}
               >
                 <GestureCoordinator
                   imageUri={shownImage}
@@ -2480,6 +2602,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     handleDragDropComplete(newImageUri);
                   }}
                   onComposingChange={setDndComposing}
+                  onDraggingChange={setIsDragDropDragging}
                   enabled={isDragDropEnabled && !loading}
                   recentDrawingEndTimestamp={lastDrawingEndRef.current || undefined}
                 >
@@ -3175,24 +3298,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000000',
   },
+  topBarWrapper: {
+    width: '100%',
+    alignSelf: 'stretch',
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 1,
-    marginRight: 2,
-    marginLeft: 2,
-    // paddingVertical: 2,
     backgroundColor: '#1a1a1a',
     borderBottomWidth: 1,
     borderBottomColor: '#333',
     borderRadius: 50,
     zIndex: 1000,
     position: 'relative',
+    overflow: 'hidden', // Prevent content from overflowing
+    width: '100%', // Take full available width
   },
   iconButton: {
-    padding: 6,
     borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   iconButtonActive: {
     backgroundColor: 'rgba(26, 115, 232, 0.2)',
@@ -3200,10 +3326,14 @@ const styles = StyleSheet.create({
   iconButtonDisabled: {
     opacity: 0.3,
   },
+  topBarActionsScroll: {
+    flex: 1,
+    minWidth: 0, // Allow flexbox to shrink below content size
+    overflow: 'hidden', // Prevent content from overflowing
+  },
   topBarActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 0,
   },
   modeButton: {
     flexDirection: 'row',
@@ -3452,7 +3582,7 @@ const styles = StyleSheet.create({
   chatScroll: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    maxHeight: screenHeight * 0.4,
+    maxHeight: Dimensions.get('window').height * 0.4,
   },
   chatScrollContent: {
     paddingBottom: 12,

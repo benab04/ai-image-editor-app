@@ -243,7 +243,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style="light" />
 
       {/* Header with PS logo and top icons */}
       <View style={styles.topBar}>

@@ -9,15 +9,10 @@ export default function TabLayout() {
   const isDarkMode = colorScheme === 'dark';
 
   useEffect(() => {
-    // Set navigation bar color based on theme
-    if (isDarkMode) {
-      NavigationBar.setBackgroundColorAsync('#000000');
-      NavigationBar.setButtonStyleAsync('light');
-    } else {
-      NavigationBar.setBackgroundColorAsync('#ffffff');
-      NavigationBar.setButtonStyleAsync('dark');
-    }
-  }, [isDarkMode]);
+    // Always set navigation bar to black background
+    NavigationBar.setBackgroundColorAsync('#000000');
+    NavigationBar.setButtonStyleAsync('light');
+  }, []);
 
   return (
     <Tabs
@@ -26,8 +21,8 @@ export default function TabLayout() {
         tabBarActiveTintColor: '#31a8ff',
         tabBarInactiveTintColor: '#888',
         tabBarStyle: {
-          backgroundColor: isDarkMode ? '#000' : '#fff',
-          borderTopColor: isDarkMode ? '#333' : '#ddd',
+          backgroundColor: '#000000', // Always black
+          borderTopColor: '#333', // Always dark border
           paddingBottom: 2,
           paddingTop: 2,
           height: 50,

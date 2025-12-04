@@ -4,8 +4,10 @@ import {
   Animated,
   Image,
   PanResponder,
+  Platform,
   StyleSheet,
   Text,
+  useWindowDimensions,
   Vibration,
   View
 } from 'react-native';
@@ -73,6 +75,7 @@ interface GestureCoordinatorProps {
   imageHeight: number;
   onComposeComplete: (newImageUri: string) => void;
   onComposingChange?: (isComposing: boolean) => void;
+  onDraggingChange?: (isDragging: boolean) => void;
   children: React.ReactNode;
   enabled: boolean;
   recentDrawingEndTimestamp?: number;
@@ -83,9 +86,11 @@ const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const SEGMENT_API = `${API_BASE}/api/v1/sam3/segment`;
 // const COMPOSE_API = `${API_BASE}/api/dnd/relocate`;
 const COMPOSE_API = `${API_BASE}/api/v1/dnd/relocate`;
-const LONG_PRESS_DURATION = 1000; // 1 second
+const LONG_PRESS_DURATION = 1000; // 1 second for small screens/mobile
+const DOUBLE_CLICK_DELAY = 300; // Maximum delay between two clicks to count as double-click
 const MAX_RETRIES = 3; // Maximum number of retry attempts
 const INITIAL_RETRY_DELAY = 2000; // Initial retry delay: 2 seconds
+const SMALL_SCREEN_THRESHOLD = 768; // Screen width threshold for small vs large screens
 
 const toDataUri = (base64: string): string =>
   base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
@@ -105,10 +110,17 @@ export default function GestureCoordinator({
   imageHeight,
   onComposeComplete,
   onComposingChange,
+  onDraggingChange,
   children,
   enabled,
   recentDrawingEndTimestamp,
 }: GestureCoordinatorProps) {
+  // Screen size detection for responsive behavior
+  const { width: screenWidth } = useWindowDimensions();
+  const isSmallScreen = screenWidth < SMALL_SCREEN_THRESHOLD;
+  const useDoubleClick = !isSmallScreen || Platform.OS === 'web'; // Use double-click on large screens/web
+  const useLongPress = isSmallScreen && Platform.OS !== 'web'; // Use long-press on small screens/mobile
+
   // Local dimension tracking
   const [originalWidth, setOriginalWidth] = useState<number | null>(null);
   const [originalHeight, setOriginalHeight] = useState<number | null>(null);
@@ -154,6 +166,11 @@ export default function GestureCoordinator({
   const segmentedObjectRef = useRef<string | null>(null);
   const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null);
   const currentImageUri = useRef<string>(imageUri); // Track current image URI
+
+  // Double-click detection refs (for large screens/web)
+  const lastClickTime = useRef<number>(0);
+  const lastClickCoords = useRef<{ x: number; y: number } | null>(null);
+  const doubleClickTimer = useRef<number | null>(null);
 
   const getDistance = (touches: any[]) => {
     if (touches.length < 2) return 0;
@@ -481,6 +498,33 @@ export default function GestureCoordinator({
     }
   };
 
+  // Helper function to activate drag-drop mode after segmentation
+  const activateDragDrop = async (x: number, y: number) => {
+    if (!savedTouchCoords.current) return;
+
+    const extractedUri = await segmentObject(x, y);
+
+    if (extractedUri) {
+      console.log('✅ Drag-drop mode ACTIVATED');
+
+      segmentedObjectRef.current = extractedUri;
+      sourceCoordsRef.current = { x, y };
+      isDraggingRef.current = true;
+
+      // Set initial position to the tap location (centered on the tap point)
+      const baseX = x - 75; // 75 is half of 150 (object width)
+      const baseY = y - 100; // 100 is half of 200 (object height)
+      baseDragPosition.current = { x: baseX, y: baseY };
+      dragPosition.setValue({ x: baseX, y: baseY });
+
+      setSegmentedObject(extractedUri);
+      setIsDragging(true);
+      onDraggingChange?.(true);
+    } else {
+      savedTouchCoords.current = null;
+    }
+  };
+
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => enabled && !composing,
@@ -541,54 +585,34 @@ export default function GestureCoordinator({
           initialTouch.current = { x: locationX, y: locationY };
           savedTouchCoords.current = { x: locationX, y: locationY }; // Save for async use
 
-          // Start long-press timer (2.5 seconds)
-          // console.log('⏱️ Starting 2.5s timer...');
+          // For small screens/mobile: Start long-press timer (1 second)
+          // For large screens/web: Double-click will be handled in onPanResponderRelease
+          if (useLongPress) {
+            // console.log('⏱️ Starting 1s long-press timer...');
+            longPressTimer.current = setTimeout(async () => {
+              // If a drawing just ended recently, skip segmentation to avoid accidental triggers
+              if (recentDrawingEndTimestamp && Date.now() - recentDrawingEndTimestamp < 500) {
+                // console.log('⚠️ Skipping segmentation because a drawing just finished');
+                return;
+              }
+              // Check if still only 1 finger
+              if (currentTouchCount.current !== 1) {
+                // console.log('⚠️ Touch count changed, aborting drag-drop');
+                return;
+              }
 
-          longPressTimer.current = setTimeout(async () => {
-            // If a drawing just ended recently, skip segmentation to avoid accidental triggers
-            if (recentDrawingEndTimestamp && Date.now() - recentDrawingEndTimestamp < 500) {
-              // console.log('⚠️ Skipping segmentation because a drawing just finished');
-              return;
-            }
-            // Check if still only 1 finger
-            if (currentTouchCount.current !== 1) {
-              // console.log('⚠️ Touch count changed, aborting drag-drop');
-              return;
-            }
+              if (!savedTouchCoords.current) return;
 
-            if (!savedTouchCoords.current) return;
+              console.log('⏱️ 1 second long press completed!');
 
-            // console.log('⏱️ 2.5 second long press completed!');
+              // Vibrate for 0.75s at the beginning of segmentation
+              if (Platform.OS !== 'web') {
+                Vibration.vibrate(750);
+              }
 
-            // Vibrate for 0.75s at the beginning of segmentation
-            Vibration.vibrate(750);
-
-            const extractedUri = await segmentObject(
-              savedTouchCoords.current.x,
-              savedTouchCoords.current.y
-            );
-
-            if (extractedUri) {
-              console.log('✅ Drag-drop mode ACTIVATED');
-
-              segmentedObjectRef.current = extractedUri;
-              sourceCoordsRef.current = { x: savedTouchCoords.current.x, y: savedTouchCoords.current.y };
-              isDraggingRef.current = true;
-
-              // Set initial position to the tap location (centered on the tap point)
-              const baseX = savedTouchCoords.current.x - 75; // 75 is half of 150 (object width)
-              const baseY = savedTouchCoords.current.y - 100; // 100 is half of 200 (object height)
-              baseDragPosition.current = { x: baseX, y: baseY };
-              dragPosition.setValue({ x: baseX, y: baseY });
-
-              setSegmentedObject(extractedUri);
-              setIsDragging(true);
-            } else {
-              // Error details are already logged in segmentObject function
-              // Don't log again to avoid duplicate error messages
-              savedTouchCoords.current = null;
-            }
-          }, LONG_PRESS_DURATION) as unknown as number;
+              await activateDragDrop(savedTouchCoords.current.x, savedTouchCoords.current.y);
+            }, LONG_PRESS_DURATION) as unknown as number;
+          }
         }
       },
 
@@ -672,7 +696,9 @@ export default function GestureCoordinator({
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
           // Stop vibration if released before long press completes
-          Vibration.cancel();
+          if (Platform.OS !== 'web') {
+            Vibration.cancel();
+          }
         }
 
         const touchCount = currentTouchCount.current;
@@ -708,6 +734,49 @@ export default function GestureCoordinator({
             setSegmentedObject(null);
             dragPosition.setValue({ x: 0, y: 0 });
             initialTouch.current = null;
+            onDraggingChange?.(false);
+          } else if (useDoubleClick && initialTouch.current) {
+            // Double-click detection for large screens/web
+            const { locationX, locationY } = evt.nativeEvent;
+            const currentTime = Date.now();
+            const timeSinceLastClick = currentTime - lastClickTime.current;
+
+            // Check if this is a double-click (within DOUBLE_CLICK_DELAY and similar coordinates)
+            const isDoubleClick = timeSinceLastClick < DOUBLE_CLICK_DELAY &&
+              lastClickCoords.current &&
+              Math.abs(locationX - lastClickCoords.current.x) < 10 &&
+              Math.abs(locationY - lastClickCoords.current.y) < 10;
+
+            if (isDoubleClick) {
+              console.log('🖱️ Double-click detected! Activating drag-drop...');
+              // Clear any pending single-click timer
+              if (doubleClickTimer.current) {
+                clearTimeout(doubleClickTimer.current);
+                doubleClickTimer.current = null;
+              }
+              // Reset double-click tracking
+              lastClickTime.current = 0;
+              lastClickCoords.current = null;
+
+              // Activate drag-drop
+              await activateDragDrop(locationX, locationY);
+            } else {
+              // First click - wait to see if there's a second click
+              lastClickTime.current = currentTime;
+              lastClickCoords.current = { x: locationX, y: locationY };
+
+              // Clear any existing timer
+              if (doubleClickTimer.current) {
+                clearTimeout(doubleClickTimer.current);
+              }
+
+              // Set timer to clear double-click tracking if no second click
+              doubleClickTimer.current = setTimeout(() => {
+                lastClickTime.current = 0;
+                lastClickCoords.current = null;
+                doubleClickTimer.current = null;
+              }, DOUBLE_CLICK_DELAY) as unknown as number;
+            }
           } else {
             console.log('⚠️ Touch released before long-press completed');
             initialTouch.current = null;
@@ -737,6 +806,7 @@ export default function GestureCoordinator({
         initialTouch.current = null;
         currentTouchCount.current = 0;
         initialTouchCount.current = 0;
+        onDraggingChange?.(false);
       },
     })
   ).current;
@@ -745,6 +815,9 @@ export default function GestureCoordinator({
     return () => {
       if (longPressTimer.current) {
         clearTimeout(longPressTimer.current);
+      }
+      if (doubleClickTimer.current) {
+        clearTimeout(doubleClickTimer.current);
       }
     };
   }, []);
