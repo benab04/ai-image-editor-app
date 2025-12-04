@@ -931,6 +931,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       if (result.success && result.imageUri) {
         console.log('✅ Doodle processed successfully');
+        console.log('🖼️ Result image URI:', result.imageUri.substring(0, 100) + '...');
+        console.log('🖼️ Result image URI length:', result.imageUri.length);
+        console.log('🖼️ Result image URI type:', result.imageUri.startsWith('data:') ? 'data URI' : 'other');
+
+        // Validate the image URI before setting
+        if (!result.imageUri || result.imageUri.trim().length === 0) {
+          throw new Error('Received empty image URI from doodle processing');
+        }
 
         setPreviousImage(currentImage);
         setCurrentImage(result.imageUri);
@@ -954,8 +962,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         ]);
 
         setShowPromptModal(false);
+
+        console.log('✅ All state updated with result image');
       } else {
         const errMessage = result.errorMessage || "Could not process doodle.";
+        console.error('❌ Doodle processing failed:', errMessage);
         setErrorMsg(errMessage);
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
       }

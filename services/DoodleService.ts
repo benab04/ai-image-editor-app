@@ -19,6 +19,11 @@ export class DoodleService {
     try {
       console.log('📤 Preparing images for process_sketch API...');
 
+      // Validate API base URL
+      if (!API_BASE) {
+        throw new Error('API_BASE is not configured. Set EXPO_PUBLIC_ADOBE_API_BASE environment variable.');
+      }
+
       // Use file URIs directly from gallery/media picker - no file system operations needed
       // file:// URIs from gallery/media picker can be used directly in FormData
       const doodleFileUri = doodleOnlyImageUri;
@@ -43,13 +48,15 @@ export class DoodleService {
         name: 'sketched_image.jpg',
       });
 
-      console.log('📤 Sending doodle_image and sketched_image to /api/v1/doodle endpoint...');
-
       // Build URL with optional image_context query parameter
-      let apiUrl = `${API_BASE}/api/v1/doodle`;
+      // Remove trailing slash from API_BASE if present
+      const baseUrl = API_BASE.endsWith('/') ? API_BASE.slice(0, -1) : API_BASE;
+      let apiUrl = `${baseUrl}/api/v1/doodle`;
       if (imageContext) {
         apiUrl += `?image_context=${encodeURIComponent(imageContext)}`;
       }
+
+      console.log('📤 Sending doodle_image and sketched_image to:', apiUrl);
 
       // Send to /process_sketch endpoint with multipart/form-data
       // Use utility function to get proper axios config (no manual Content-Type header)
@@ -114,8 +121,22 @@ export class DoodleService {
     } catch (err: any) {
       let errMessage = "Doodle processing failed. Please try again.";
       console.error('❌ Error during doodle processing:', err);
+      console.error('❌ Error details:', {
+        code: err.code,
+        message: err.message,
+        response: err.response ? {
+          status: err.response.status,
+          statusText: err.response.statusText,
+          data: err.response.data
+        } : null,
+        request: err.request ? 'Request made but no response' : null
+      });
 
-      if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+      // Handle network errors (common on web - CORS, connection issues)
+      if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
+        errMessage = "Network error. Please check your internet connection and ensure the API server is accessible. If this is a CORS error, check server configuration.";
+        console.error('❌ Network error - possible causes: CORS, server down, or connection issue');
+      } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
         errMessage = "Request timeout after 7 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
       } else if (err.response?.status === 422) {
         // Validation error - log details for debugging
@@ -146,7 +167,7 @@ export class DoodleService {
 
       return {
         success: false,
-        errorMessage: errMessage
+        errorMessage: String(errMessage) // Ensure it's always a string
       };
     }
   }
