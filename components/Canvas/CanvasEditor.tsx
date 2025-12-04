@@ -3010,640 +3010,640 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       <>
         {/* Prompt Modal */}
         <Modal
-        visible={showPromptModal}
-        animationType="none"
-        transparent={true}
-        onRequestClose={closePromptModal}
-      >
-        <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
-          <TouchableWithoutFeedback onPress={closePromptModal}>
-            <View style={styles.promptOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.promptPanel}>
-                  {chatMessages.length > 0 && (
-                    <ScrollView
-                      ref={chatScrollRef}
-                      style={styles.chatScroll}
-                      contentContainerStyle={styles.chatScrollContent}
-                      keyboardShouldPersistTaps="handled"
-                    >
-                      {chatMessages.map((msg, idx) => (
-                        <View
-                          key={idx}
-                          style={[
-                            styles.chatBubble,
-                            msg.from === 'user' ? styles.chatBubbleUser : styles.chatBubbleAI,
-                          ]}
-                        >
-                          <Text
+          visible={showPromptModal}
+          animationType="none"
+          transparent={true}
+          onRequestClose={closePromptModal}
+        >
+          <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
+            <TouchableWithoutFeedback onPress={closePromptModal}>
+              <View style={styles.promptOverlay}>
+                <TouchableWithoutFeedback>
+                  <View style={styles.promptPanel}>
+                    {chatMessages.length > 0 && (
+                      <ScrollView
+                        ref={chatScrollRef}
+                        style={styles.chatScroll}
+                        contentContainerStyle={styles.chatScrollContent}
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        {chatMessages.map((msg, idx) => (
+                          <View
+                            key={idx}
                             style={[
-                              styles.chatText,
-                              msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI,
+                              styles.chatBubble,
+                              msg.from === 'user' ? styles.chatBubbleUser : styles.chatBubbleAI,
                             ]}
                           >
-                            {msg.text}
-                          </Text>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  )}
+                            <Text
+                              style={[
+                                styles.chatText,
+                                msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI,
+                              ]}
+                            >
+                              {msg.text}
+                            </Text>
+                          </View>
+                        ))}
+                      </ScrollView>
+                    )}
 
-                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+                    {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
-                  {referenceImageForStyle && (
-                    <View style={styles.referenceImagePreview}>
-                      <Image source={{ uri: referenceImageForStyle }} style={styles.referenceImageThumbnail} />
-                      <Text style={styles.referenceImageLabel}>Reference Image</Text>
-                      {!loading && (
-                        <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
-                          <MaterialIcons name="close" size={16} color="#ffffff" />
-                        </TouchableOpacity>
-                      )}
+                    {referenceImageForStyle && (
+                      <View style={styles.referenceImagePreview}>
+                        <Image source={{ uri: referenceImageForStyle }} style={styles.referenceImageThumbnail} />
+                        <Text style={styles.referenceImageLabel}>Reference Image</Text>
+                        {!loading && (
+                          <TouchableOpacity onPress={removeReferenceImage} style={styles.removeReferenceButton}>
+                            <MaterialIcons name="close" size={16} color="#ffffff" />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    )}
+
+                    <View style={styles.inputContainer}>
+                      <TextInput
+                        ref={promptInputRef}
+                        style={[
+                          styles.textInput,
+                          isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode && styles.textInputDisabled
+                        ]}
+                        placeholder={
+                          isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode
+                            ? "Text input disabled for reference image style transfer"
+                            : currentDrawingPaths.length > 0
+                              ? "Add instructions (optional)"
+                              : "Describe your edit..."
+                        }
+                        placeholderTextColor="#888"
+                        value={promptText}
+                        onChangeText={setPromptText}
+                        multiline
+                        editable={!loading && !(isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode)}
+                        autoFocus={chatMessages.length === 0}
+                      />
+                      <TouchableOpacity
+                        style={[styles.sendButton, canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0 ? styles.sendButtonActive : null]}
+                        onPress={handleSend}
+                        disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
+                      >
+                        {loading ? (
+                          <Text style={{ color: '#ffffff', fontSize: 12 }}>...</Text>
+                        ) : (
+                          <MaterialIcons name="send" size={20} color="#ffffff" />
+                        )}
+                      </TouchableOpacity>
                     </View>
-                  )}
-
-                  <View style={styles.inputContainer}>
-                    <TextInput
-                      ref={promptInputRef}
-                      style={[
-                        styles.textInput,
-                        isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode && styles.textInputDisabled
-                      ]}
-                      placeholder={
-                        isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode
-                          ? "Text input disabled for reference image style transfer"
-                          : currentDrawingPaths.length > 0
-                            ? "Add instructions (optional)"
-                            : "Describe your edit..."
-                      }
-                      placeholderTextColor="#888"
-                      value={promptText}
-                      onChangeText={setPromptText}
-                      multiline
-                      editable={!loading && !(isReferenceFromPlusButton && referenceImageForStyle && !isPosterMode)}
-                      autoFocus={chatMessages.length === 0}
-                    />
-                    <TouchableOpacity
-                      style={[styles.sendButton, canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0 ? styles.sendButtonActive : null]}
-                      onPress={handleSend}
-                      disabled={!(canSendButton || referenceImageForStyle || currentDrawingPaths.length > 0) || loading}
-                    >
-                      {loading ? (
-                        <Text style={{ color: '#ffffff', fontSize: 12 }}>...</Text>
-                      ) : (
-                        <MaterialIcons name="send" size={20} color="#ffffff" />
-                      )}
-                    </TouchableOpacity>
                   </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </SafeAreaView>
-      </Modal>
-
-      {/* Layers Modal */}
-      <LayersModal
-        visible={showLayersModal}
-        onClose={() => setShowLayersModal(false)}
-        layers={layers}
-        onLayersChange={setLayers}
-        onLayerSelect={handleLayerSelect}
-        selectedLayerId={selectedLayer?.id}
-      />
-
-      {/* Prompt Input Modal for Layer Editing */}
-      <PromptInputModal
-        visible={showPromptInputModal}
-        onClose={() => {
-          setShowPromptInputModal(false);
-          setSelectedLayer(null);
-        }}
-        onSubmit={handlePromptSubmit}
-        layerName={selectedLayer?.name}
-        isLoading={editingLoading}
-      />
-
-      {/* Blur Modal */}
-      {
-        isBlurEnabled && (
-          <View style={styles.blurModalContent}>
-            <View style={styles.blurModalHeader}>
-              <Text style={styles.blurModalTitle}>Blur Tool</Text>
-              <TouchableOpacity onPress={() => setIsBlurEnabled(false)}>
-                <MaterialIcons name="close" size={24} color="#ffffff" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.sliderContainer}>
-              <View style={styles.sliderHeader}>
-                <Text style={styles.sliderLabel}>Size</Text>
-                <Text style={styles.sliderValue}>{blurSize}px</Text>
+                </TouchableWithoutFeedback>
               </View>
-              <Slider
-                style={styles.slider}
-                minimumValue={10}
-                maximumValue={25}
-                step={1}
-                value={blurSize}
-                onValueChange={(val) => setBlurSize(Math.round(val))}
-                minimumTrackTintColor="#31a8ff"
-                maximumTrackTintColor="#404040"
-                thumbTintColor="#31a8ff"
-              />
+            </TouchableWithoutFeedback>
+          </SafeAreaView>
+        </Modal>
+
+        {/* Layers Modal */}
+        <LayersModal
+          visible={showLayersModal}
+          onClose={() => setShowLayersModal(false)}
+          layers={layers}
+          onLayersChange={setLayers}
+          onLayerSelect={handleLayerSelect}
+          selectedLayerId={selectedLayer?.id}
+        />
+
+        {/* Prompt Input Modal for Layer Editing */}
+        <PromptInputModal
+          visible={showPromptInputModal}
+          onClose={() => {
+            setShowPromptInputModal(false);
+            setSelectedLayer(null);
+          }}
+          onSubmit={handlePromptSubmit}
+          layerName={selectedLayer?.name}
+          isLoading={editingLoading}
+        />
+
+        {/* Blur Modal */}
+        {
+          isBlurEnabled && (
+            <View style={styles.blurModalContent}>
+              <View style={styles.blurModalHeader}>
+                <Text style={styles.blurModalTitle}>Blur Tool</Text>
+                <TouchableOpacity onPress={() => setIsBlurEnabled(false)}>
+                  <MaterialIcons name="close" size={24} color="#ffffff" />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.sliderContainer}>
+                <View style={styles.sliderHeader}>
+                  <Text style={styles.sliderLabel}>Size</Text>
+                  <Text style={styles.sliderValue}>{blurSize}px</Text>
+                </View>
+                <Slider
+                  style={styles.slider}
+                  minimumValue={10}
+                  maximumValue={25}
+                  step={1}
+                  value={blurSize}
+                  onValueChange={(val) => setBlurSize(Math.round(val))}
+                  minimumTrackTintColor="#31a8ff"
+                  maximumTrackTintColor="#404040"
+                  thumbTintColor="#31a8ff"
+                />
+              </View>
+
+              <View style={styles.blurModalFooter}>
+                <Text style={styles.blurModalHint}>Draw on the image to blur areas</Text>
+              </View>
             </View>
+          )
+        }
 
-            <View style={styles.blurModalFooter}>
-              <Text style={styles.blurModalHint}>Draw on the image to blur areas</Text>
-            </View>
-          </View>
-        )
-      }
+        <ReplicationModal
+          visible={showReplicationModal}
+          onClose={() => { setShowReplicationModal(false); setSelectedTool(null); }}
+          targetImage={currentImage}
+          onReferenceImageSelected={(imageUri) => {
+            setReferenceImageForStyle(imageUri);
+            setIsReferenceFromPlusButton(false); // Allow text input when from replication modal
+          }}
+          onImageGenerated={(imageBase64, refinedPrompt) => {
+            console.log('🎨 Replication complete, updating canvas with new image');
+            console.log('📝 Refined prompt:', refinedPrompt);
 
-      <ReplicationModal
-        visible={showReplicationModal}
-        onClose={() => { setShowReplicationModal(false); setSelectedTool(null); }}
-        targetImage={currentImage}
-        onReferenceImageSelected={(imageUri) => {
-          setReferenceImageForStyle(imageUri);
-          setIsReferenceFromPlusButton(false); // Allow text input when from replication modal
-        }}
-        onImageGenerated={(imageBase64, refinedPrompt) => {
-          console.log('🎨 Replication complete, updating canvas with new image');
-          console.log('📝 Refined prompt:', refinedPrompt);
+            // Update the canvas with the generated image
+            setCurrentImage(imageBase64);
+            setPreviousImage(currentImage); // Save current for undo
+            setHasRedoAvailable(false);
 
-          // Update the canvas with the generated image
-          setCurrentImage(imageBase64);
-          setPreviousImage(currentImage); // Save current for undo
-          setHasRedoAvailable(false);
+            // Update all related image states
+            setCanvasImage(imageBase64);
+            setOriginalImage(imageBase64);
+            setCapturedCompositeImage(imageBase64);
+            setSharedImage(imageBase64);
+          }}
+        />
 
-          // Update all related image states
-          setCanvasImage(imageBase64);
-          setOriginalImage(imageBase64);
-          setCapturedCompositeImage(imageBase64);
-          setSharedImage(imageBase64);
-        }}
-      />
+        <ReferenceImageModal
+          visible={showReferenceImageModal}
+          onClose={() => {
+            setShowReferenceImageModal(false);
+            setTempReferenceImageUri(null);
+          }}
+          onImageSelected={(imageUri) => {
+            setReferenceImageForStyle(imageUri);
+            setIsReferenceFromPlusButton(true); // Block text input when from plus button
+            setShowReferenceImageModal(false);
+            setTempReferenceImageUri(null);
+          }}
+          initialImageUri={tempReferenceImageUri}
+        />
 
-      <ReferenceImageModal
-        visible={showReferenceImageModal}
-        onClose={() => {
-          setShowReferenceImageModal(false);
-          setTempReferenceImageUri(null);
-        }}
-        onImageSelected={(imageUri) => {
-          setReferenceImageForStyle(imageUri);
-          setIsReferenceFromPlusButton(true); // Block text input when from plus button
-          setShowReferenceImageModal(false);
-          setTempReferenceImageUri(null);
-        }}
-        initialImageUri={tempReferenceImageUri}
-      />
+        <SmartSuggestions
+          visible={showSuggestions}
+          onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
+          canvasImageUri={currentImage}
+          onApplyImage={handleApplySuggestionImage}
+        />
 
-      <SmartSuggestions
-        visible={showSuggestions}
-        onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
-        canvasImageUri={currentImage}
-        onApplyImage={handleApplySuggestionImage}
-      />
+        <AspectRatioModal
+          visible={showAspectRatioModal}
+          onClose={() => { setShowAspectRatioModal(false); setSelectedTool(null); }}
+          onAspectRatioSelect={handleAspectRatioSelect}
+        />
 
-      <AspectRatioModal
-        visible={showAspectRatioModal}
-        onClose={() => { setShowAspectRatioModal(false); setSelectedTool(null); }}
-        onAspectRatioSelect={handleAspectRatioSelect}
-      />
-
-      {/* IdeationModal - Component not found, commented out
+        {/* IdeationModal - Component not found, commented out
       <IdeationModal
         visible={showIdeationModal}
         onClose={() => { setShowIdeationModal(false); setSelectedTool(null); }}
       />
       */}
 
-      <ControlAIModal
-        visible={showControlAIModal}
-        onClose={() => { setShowControlAIModal(false); setSelectedTool(null); }}
-        targetImage={currentImage}
-      />
+        <ControlAIModal
+          visible={showControlAIModal}
+          onClose={() => { setShowControlAIModal(false); setSelectedTool(null); }}
+          targetImage={currentImage}
+        />
 
-      <AIToolsModal
-        visible={showAIStudioModal}
-        onClose={() => setShowAIStudioModal(false)}
-        disabled={loading}
-        onToolSelect={handleToolSelect}
-        onTextToolPress={handleTextToolPress}
-        onAspectRatioPress={handleAspectRatioPress}
-        onSmartLassoPress={handleSmartLassoPress}
-        onProjectsPress={handleAddToProjects}
-        selectedToolId={selectedTool}
-      />
+        <AIToolsModal
+          visible={showAIStudioModal}
+          onClose={() => setShowAIStudioModal(false)}
+          disabled={loading}
+          onToolSelect={handleToolSelect}
+          onTextToolPress={handleTextToolPress}
+          onAspectRatioPress={handleAspectRatioPress}
+          onSmartLassoPress={handleSmartLassoPress}
+          onProjectsPress={handleAddToProjects}
+          selectedToolId={selectedTool}
+        />
 
-      {/* Filters Modal */}
-      {
-        currentImage && (
-          <FiltersModal
-            visible={showFiltersModal}
-            onClose={() => { setShowFiltersModal(false); setSelectedTool(null); }}
-            imageUri={currentImage}
-            onFilterSelect={(filterId) => {
-              console.log('🎨 Filter selected:', filterId);
-            }}
-            onFilterApply={(filteredImageUri) => {
-              console.log('✅ Applying filtered image to canvas');
-              setPreviousImage(currentImage);
-              setCurrentImage(filteredImageUri);
-              setCanvasImage(filteredImageUri);
-              addToHistory(filteredImageUri);
-              setHasRedoAvailable(false);
-              setShowFiltersModal(false);
-              setSelectedTool(null);
-            }}
-          />
-        )
-      }
-
-      {/* Image Refine Modal */}
-      <ImageRefineModal
-        visible={showRefineModal}
-        onClose={() => { setShowRefineModal(false); setSelectedTool(null); }}
-        onImageRefined={(refinedImageUri) => {
-          console.log('✅ Image refined, updating canvas');
-          setPreviousImage(currentImage); // Save current before updating for slider comparison
-          setCurrentImage(refinedImageUri);
-          setHasRedoAvailable(false);
-          setCanvasImage(refinedImageUri);
-          setSharedImage(refinedImageUri);
-          // Don't update generatedImage - keep the original INPUT image for future refinements
-          setCapturedCompositeImage(refinedImageUri);
-          addToHistory(refinedImageUri);
-          setShowRefineModal(false);
-        }}
-      />
-
-      {/* Poster MCQ Modal */}
-      {
-        posterMCQData && (
-          <PosterMCQModal
-            visible={showPosterMCQModal}
-            onClose={() => {
-              setShowPosterMCQModal(false);
-              setShowPosterResumeBox(true);
-            }}
-            questions={posterMCQData.questions}
-            onSubmit={handlePosterMCQSubmit}
-            loading={posterLoading}
-            generatedImageBase64={posterGeneratedImage}
-            isTextOverlayStage={isTextOverlayStage}
-            textQuestion={posterTextQuestion}
-            onTextDecision={handleTextDecision}
-          />
-        )
-      }
-
-      {/* Poster Resume Box */}
-      {
-        showPosterResumeBox && posterMCQData && (
-          <View style={styles.posterResumeBox}>
-            <TouchableOpacity
-              style={styles.posterResumeContent}
-              onPress={() => {
-                setShowPosterResumeBox(false);
-                setShowPosterMCQModal(true);
+        {/* Filters Modal */}
+        {
+          currentImage && (
+            <FiltersModal
+              visible={showFiltersModal}
+              onClose={() => { setShowFiltersModal(false); setSelectedTool(null); }}
+              imageUri={currentImage}
+              onFilterSelect={(filterId) => {
+                console.log('🎨 Filter selected:', filterId);
               }}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="rate-review" size={20} color="#31a8ff" />
-              <Text style={styles.posterResumeText}>
-                Resume Poster Customization ({posterMCQData.questions.length} questions)
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.posterResumeClose}
-              onPress={() => {
-                setShowPosterResumeBox(false);
-                setPosterMCQData(null);
+              onFilterApply={(filteredImageUri) => {
+                console.log('✅ Applying filtered image to canvas');
+                setPreviousImage(currentImage);
+                setCurrentImage(filteredImageUri);
+                setCanvasImage(filteredImageUri);
+                addToHistory(filteredImageUri);
+                setHasRedoAvailable(false);
+                setShowFiltersModal(false);
+                setSelectedTool(null);
               }}
-            >
-              <MaterialIcons name="close" size={18} color="#8b949e" />
-            </TouchableOpacity>
-          </View>
-        )
-      }
+            />
+          )
+        }
 
-      {/* Select Tool Overlay */}
-      {
-        shownImage && showSelectOverlay && (
-          <SelectToolOverlay
-            visible={showSelectOverlay}
-            canvasWidth={canvasDimensions.width}
-            canvasHeight={canvasDimensions.height}
-            onSelectionCapture={handleSelectionCapture}
-            onClose={() => setShowSelectOverlay(false)}
-            imageUri={shownImage}
-          />
-        )
-      }
+        {/* Image Refine Modal */}
+        <ImageRefineModal
+          visible={showRefineModal}
+          onClose={() => { setShowRefineModal(false); setSelectedTool(null); }}
+          onImageRefined={(refinedImageUri) => {
+            console.log('✅ Image refined, updating canvas');
+            setPreviousImage(currentImage); // Save current before updating for slider comparison
+            setCurrentImage(refinedImageUri);
+            setHasRedoAvailable(false);
+            setCanvasImage(refinedImageUri);
+            setSharedImage(refinedImageUri);
+            // Don't update generatedImage - keep the original INPUT image for future refinements
+            setCapturedCompositeImage(refinedImageUri);
+            addToHistory(refinedImageUri);
+            setShowRefineModal(false);
+          }}
+        />
 
-      {/* Sketch Color Selection Modal */}
-      <SketchColorModal
-        visible={showSketchColorModal}
-        onClose={() => setShowSketchColorModal(false)}
-        onColorSelect={handleSketchColorSelect}
-      />
+        {/* Poster MCQ Modal */}
+        {
+          posterMCQData && (
+            <PosterMCQModal
+              visible={showPosterMCQModal}
+              onClose={() => {
+                setShowPosterMCQModal(false);
+                setShowPosterResumeBox(true);
+              }}
+              questions={posterMCQData.questions}
+              onSubmit={handlePosterMCQSubmit}
+              loading={posterLoading}
+              generatedImageBase64={posterGeneratedImage}
+              isTextOverlayStage={isTextOverlayStage}
+              textQuestion={posterTextQuestion}
+              onTextDecision={handleTextDecision}
+            />
+          )
+        }
 
-      {/* File Name Modal */}
-      <FileNameModal
-        visible={showFileNameModal}
-        onClose={() => {
-          setShowFileNameModal(false);
-          setPendingSaveAction(null);
-        }}
-        onConfirm={handleFileNameConfirm}
-        title="Name Your File"
-        placeholder="Enter file name..."
-      />
-
-      {/* Color Adjustment Panel */}
-      {
-        currentImage && (
-          <ColorAdjustmentPanel
-            visible={showColorAdjustment}
-            onClose={() => {
-              setShowColorAdjustment(false);
-              setColorAdjustments({ ...defaultAdjustments });
-              setSelectedTool(null);
-            }}
-            onApply={handleColorAdjustmentApply}
-            onPreview={handleColorPreview}
-            imageUri={currentImage}
-          />
-        )
-      }
-
-      {/* Sharpen Modal */}
-      {
-        currentImage && (
-          <SharpenModal
-            visible={showSharpenModal}
-            onClose={() => setShowSharpenModal(false)}
-            imageUri={currentImage}
-            onApply={handleApplySharpen}
-          />
-        )
-      }
-
-      {/* Crop Modal */}
-      {
-        currentImage && (
-          <CropModal
-            visible={showCropModal}
-            onClose={() => {
-              setShowCropModal(false);
-              setSelectedTool(null);
-            }}
-            onApplyCrop={handleCropApply}
-            canvasWidth={canvasDimensions.width}
-            canvasHeight={canvasDimensions.height}
-            imageUri={currentImage}
-          />
-        )
-      }
-
-      <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
-        <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.leaveModal}>
-                <TouchableOpacity
-                  style={styles.modalCloseButton}
-                  onPress={() => setShowLeaveModal(false)}
-                >
-                  <MaterialIcons name="close" size={24} color="#ffffff" />
-                </TouchableOpacity>
-
-                <Text style={styles.leaveModalTitle}>Leave Editor?</Text>
-                <TouchableOpacity
-                  onPress={handleAddToProjects}
-                  style={[styles.saveNameInput, styles.addToProjectButton]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.saveLeaveButtonText}>Add To Project</Text>
-                </TouchableOpacity>
-                <TextInput
-                  style={styles.saveNameInput}
-                  value={newItemName}
-                  onChangeText={setNewItemName}
-                  placeholder="Edit name"
-                  placeholderTextColor="#888"
-                />
-                <View style={styles.leaveModalButtons}>
-                  <TouchableOpacity
-                    onPress={handleCancelAndLeave}
-                    style={styles.leaveButton}
-                  >
-                    <Text style={styles.leaveButtonText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleSave}
-                    style={styles.saveLeaveButton}
-                  >
-                    <Text style={styles.saveLeaveButtonText}>Save</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-
-      {/* Advanced Mode Confirmation Modal */}
-      <Modal visible={showAdvancedModeModal} transparent animationType="fade" onRequestClose={() => setShowAdvancedModeModal(false)}>
-        <TouchableWithoutFeedback onPress={() => setShowAdvancedModeModal(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.leaveModal}>
-                <Text style={styles.leaveModalTitle}>Advanced Mode</Text>
-                <Text style={styles.leaveModalText}>
-                  Advanced mode will break your image into separate elements and turn them into individual editable layers.
+        {/* Poster Resume Box */}
+        {
+          showPosterResumeBox && posterMCQData && (
+            <View style={styles.posterResumeBox}>
+              <TouchableOpacity
+                style={styles.posterResumeContent}
+                onPress={() => {
+                  setShowPosterResumeBox(false);
+                  setShowPosterMCQModal(true);
+                }}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons name="rate-review" size={20} color="#31a8ff" />
+                <Text style={styles.posterResumeText}>
+                  Resume Poster Customization ({posterMCQData.questions.length} questions)
                 </Text>
-                <View style={styles.leaveModalButtons}>
-                  <TouchableOpacity
-                    onPress={() => setShowAdvancedModeModal(false)}
-                    style={styles.leaveButton}
-                  >
-                    <Text style={styles.leaveButtonText}>No</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleAdvancedModeContinue}
-                    style={styles.saveLeaveButton}
-                  >
-                    <Text style={styles.saveLeaveButtonText}>Continue</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.posterResumeClose}
+                onPress={() => {
+                  setShowPosterResumeBox(false);
+                  setPosterMCQData(null);
+                }}
+              >
+                <MaterialIcons name="close" size={18} color="#8b949e" />
+              </TouchableOpacity>
+            </View>
+          )
+        }
 
-      {/* Project Selection Modal */}
-      <Modal visible={showProjectSelectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
-        <TouchableWithoutFeedback onPress={handleCancelSave}>
-          <View style={styles.saveNameModalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.projectSelectModal}>
-                <Text style={styles.saveNameTitle}>Save To Project</Text>
-                <Text style={styles.saveNameSubtitle}>Select a project to save your edit</Text>
-
-                <ScrollView keyboardShouldPersistTaps="handled" style={styles.projectList} showsVerticalScrollIndicator={false}>
-                  <TouchableOpacity
-                    style={styles.createProjectOption}
-                    onPress={handleCreateNewProject}
-                  >
-                    <View style={styles.createProjectIcon}>
-                      <MaterialIcons name="add" size={24} color="#31a8ff" />
-                    </View>
-                    <Text style={styles.createProjectText}>Create New Project</Text>
-                  </TouchableOpacity>
-
-                  {availableProjects.map((project) => (
-                    <TouchableOpacity
-                      key={project.id}
-                      style={styles.projectOption}
-                      onPress={() => handleSelectProject(project.id)}
-                    >
-                      {project.thumbnailUri ? (
-                        <Image
-                          source={{ uri: project.thumbnailUri }}
-                          style={styles.projectOptionThumbnail}
-                        />
-                      ) : (
-                        <View style={[styles.projectOptionThumbnail, styles.projectOptionPlaceholder]}>
-                          <Ionicons name="folder-outline" size={20} color="#666" />
-                        </View>
-                      )}
-                      <View style={styles.projectOptionInfo}>
-                        <Text style={styles.projectOptionName} numberOfLines={1}>{project.name}</Text>
-                        <Text style={styles.projectOptionCount}>
-                          {project.itemCount} {project.itemCount === 1 ? 'item' : 'items'}
-                        </Text>
-                      </View>
-                      <MaterialIcons name="chevron-right" size={24} color="#666" />
-                    </TouchableOpacity>
-                  ))}
-
-                  {availableProjects.length === 0 && (
-                    <Text style={styles.noProjectsText}>No projects yet. Create your first one!</Text>
-                  )}
-                </ScrollView>
-
-                <TouchableOpacity style={styles.cancelButton} onPress={handleCancelSave}>
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-
-      {/* New Project Name Modal */}
-      <Modal visible={showNewProjectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
-        <TouchableWithoutFeedback onPress={handleCancelSave}>
-          <View style={styles.saveNameModalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.saveNameModal}>
-                <Text style={styles.saveNameTitle}>New Project</Text>
-                <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
-
-                <TextInput
-                  style={styles.saveNameInput}
-                  value={newProjectName}
-                  onChangeText={setNewProjectName}
-                  placeholder="Project name"
-                  placeholderTextColor="#888"
-                  autoFocus
-                />
-
-                <View style={styles.saveNameButtons}>
-                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
-                    <Text style={styles.saveNameCancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmNewProject}>
-                    <Text style={styles.saveNameConfirmText}>Create</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-
-      {/* Save Item Name Modal */}
-      <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
-        <TouchableWithoutFeedback onPress={handleCancelSave}>
-          <View style={styles.saveNameModalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.saveNameModal}>
-                <Text style={styles.saveNameTitle}>Name Your Edit</Text>
-                <Text style={styles.saveNameSubtitle}>Enter a name for this edit</Text>
-
-                <TextInput
-                  style={styles.saveNameInput}
-                  value={newItemName}
-                  onChangeText={setNewItemName}
-                  placeholder="Edit name"
-                  placeholderTextColor="#888"
-                  autoFocus
-                />
-
-                <View style={styles.saveNameButtons}>
-                  <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
-                    <Text style={styles.saveNameCancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
-                    <Text style={styles.saveNameConfirmText}>Save</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-
-      {
-        currentDrawingPaths.length > 0 && (
-          <ViewShot
-            ref={doodleOnlyRef}
-            options={{ format: 'png', quality: 1.0 }}
-            style={{
-              position: 'absolute',
-              left: -10000,
-              top: -10000,
-              width: canvasDimensions.width,
-              height: canvasDimensions.height,
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <DoodleOnlyCanvas
+        {/* Select Tool Overlay */}
+        {
+          shownImage && showSelectOverlay && (
+            <SelectToolOverlay
+              visible={showSelectOverlay}
               canvasWidth={canvasDimensions.width}
               canvasHeight={canvasDimensions.height}
-              paths={currentDrawingPaths}
+              onSelectionCapture={handleSelectionCapture}
+              onClose={() => setShowSelectOverlay(false)}
+              imageUri={shownImage}
             />
-          </ViewShot>
-        )
-      }
+          )
+        }
 
-      {/* Doodle Processing Overlay */}
-      <DoodleLoading visible={loading && currentApiType === 'doodle'} />
+        {/* Sketch Color Selection Modal */}
+        <SketchColorModal
+          visible={showSketchColorModal}
+          onClose={() => setShowSketchColorModal(false)}
+          onColorSelect={handleSketchColorSelect}
+        />
 
-      {/* Style Transfer Processing Overlay */}
-      <StyleTransferByTextLoading visible={loading && currentApiType === 'styleTransfer'} />
+        {/* File Name Modal */}
+        <FileNameModal
+          visible={showFileNameModal}
+          onClose={() => {
+            setShowFileNameModal(false);
+            setPendingSaveAction(null);
+          }}
+          onConfirm={handleFileNameConfirm}
+          title="Name Your File"
+          placeholder="Enter file name..."
+        />
 
-      {/* Layer Segmentation Processing Overlay */}
-      <LayerSegmentationLoading visible={loading && currentApiType === 'layerSegmentation'} />
+        {/* Color Adjustment Panel */}
+        {
+          currentImage && (
+            <ColorAdjustmentPanel
+              visible={showColorAdjustment}
+              onClose={() => {
+                setShowColorAdjustment(false);
+                setColorAdjustments({ ...defaultAdjustments });
+                setSelectedTool(null);
+              }}
+              onApply={handleColorAdjustmentApply}
+              onPreview={handleColorPreview}
+              imageUri={currentImage}
+            />
+          )
+        }
 
-      {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
-      <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
+        {/* Sharpen Modal */}
+        {
+          currentImage && (
+            <SharpenModal
+              visible={showSharpenModal}
+              onClose={() => setShowSharpenModal(false)}
+              imageUri={currentImage}
+              onApply={handleApplySharpen}
+            />
+          )
+        }
+
+        {/* Crop Modal */}
+        {
+          currentImage && (
+            <CropModal
+              visible={showCropModal}
+              onClose={() => {
+                setShowCropModal(false);
+                setSelectedTool(null);
+              }}
+              onApplyCrop={handleCropApply}
+              canvasWidth={canvasDimensions.width}
+              canvasHeight={canvasDimensions.height}
+              imageUri={currentImage}
+            />
+          )
+        }
+
+        <Modal visible={showLeaveModal} transparent animationType="fade" onRequestClose={() => setShowLeaveModal(false)}>
+          <TouchableWithoutFeedback onPress={() => setShowLeaveModal(false)}>
+            <View style={styles.modalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.leaveModal}>
+                  <TouchableOpacity
+                    style={styles.modalCloseButton}
+                    onPress={() => setShowLeaveModal(false)}
+                  >
+                    <MaterialIcons name="close" size={24} color="#ffffff" />
+                  </TouchableOpacity>
+
+                  <Text style={styles.leaveModalTitle}>Leave Editor?</Text>
+                  <TouchableOpacity
+                    onPress={handleAddToProjects}
+                    style={[styles.saveNameInput, styles.addToProjectButton]}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.saveLeaveButtonText}>Add To Project</Text>
+                  </TouchableOpacity>
+                  <TextInput
+                    style={styles.saveNameInput}
+                    value={newItemName}
+                    onChangeText={setNewItemName}
+                    placeholder="Edit name"
+                    placeholderTextColor="#888"
+                  />
+                  <View style={styles.leaveModalButtons}>
+                    <TouchableOpacity
+                      onPress={handleCancelAndLeave}
+                      style={styles.leaveButton}
+                    >
+                      <Text style={styles.leaveButtonText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleSave}
+                      style={styles.saveLeaveButton}
+                    >
+                      <Text style={styles.saveLeaveButtonText}>Save</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+
+        {/* Advanced Mode Confirmation Modal */}
+        <Modal visible={showAdvancedModeModal} transparent animationType="fade" onRequestClose={() => setShowAdvancedModeModal(false)}>
+          <TouchableWithoutFeedback onPress={() => setShowAdvancedModeModal(false)}>
+            <View style={styles.modalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.leaveModal}>
+                  <Text style={styles.leaveModalTitle}>Advanced Mode</Text>
+                  <Text style={styles.leaveModalText}>
+                    Advanced mode will break your image into separate elements and turn them into individual editable layers.
+                  </Text>
+                  <View style={styles.leaveModalButtons}>
+                    <TouchableOpacity
+                      onPress={() => setShowAdvancedModeModal(false)}
+                      style={styles.leaveButton}
+                    >
+                      <Text style={styles.leaveButtonText}>No</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleAdvancedModeContinue}
+                      style={styles.saveLeaveButton}
+                    >
+                      <Text style={styles.saveLeaveButtonText}>Continue</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+
+        {/* Project Selection Modal */}
+        <Modal visible={showProjectSelectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+          <TouchableWithoutFeedback onPress={handleCancelSave}>
+            <View style={styles.saveNameModalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.projectSelectModal}>
+                  <Text style={styles.saveNameTitle}>Save To Project</Text>
+                  <Text style={styles.saveNameSubtitle}>Select a project to save your edit</Text>
+
+                  <ScrollView keyboardShouldPersistTaps="handled" style={styles.projectList} showsVerticalScrollIndicator={false}>
+                    <TouchableOpacity
+                      style={styles.createProjectOption}
+                      onPress={handleCreateNewProject}
+                    >
+                      <View style={styles.createProjectIcon}>
+                        <MaterialIcons name="add" size={24} color="#31a8ff" />
+                      </View>
+                      <Text style={styles.createProjectText}>Create New Project</Text>
+                    </TouchableOpacity>
+
+                    {availableProjects.map((project) => (
+                      <TouchableOpacity
+                        key={project.id}
+                        style={styles.projectOption}
+                        onPress={() => handleSelectProject(project.id)}
+                      >
+                        {project.thumbnailUri ? (
+                          <Image
+                            source={{ uri: project.thumbnailUri }}
+                            style={styles.projectOptionThumbnail}
+                          />
+                        ) : (
+                          <View style={[styles.projectOptionThumbnail, styles.projectOptionPlaceholder]}>
+                            <Ionicons name="folder-outline" size={20} color="#666" />
+                          </View>
+                        )}
+                        <View style={styles.projectOptionInfo}>
+                          <Text style={styles.projectOptionName} numberOfLines={1}>{project.name}</Text>
+                          <Text style={styles.projectOptionCount}>
+                            {project.itemCount} {project.itemCount === 1 ? 'item' : 'items'}
+                          </Text>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={24} color="#666" />
+                      </TouchableOpacity>
+                    ))}
+
+                    {availableProjects.length === 0 && (
+                      <Text style={styles.noProjectsText}>No projects yet. Create your first one!</Text>
+                    )}
+                  </ScrollView>
+
+                  <TouchableOpacity style={styles.cancelButton} onPress={handleCancelSave}>
+                    <Text style={styles.cancelButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+
+        {/* New Project Name Modal */}
+        <Modal visible={showNewProjectModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+          <TouchableWithoutFeedback onPress={handleCancelSave}>
+            <View style={styles.saveNameModalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.saveNameModal}>
+                  <Text style={styles.saveNameTitle}>New Project</Text>
+                  <Text style={styles.saveNameSubtitle}>Enter a name for your project</Text>
+
+                  <TextInput
+                    style={styles.saveNameInput}
+                    value={newProjectName}
+                    onChangeText={setNewProjectName}
+                    placeholder="Project name"
+                    placeholderTextColor="#888"
+                    autoFocus
+                  />
+
+                  <View style={styles.saveNameButtons}>
+                    <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
+                      <Text style={styles.saveNameCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmNewProject}>
+                      <Text style={styles.saveNameConfirmText}>Create</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+
+        {/* Save Item Name Modal */}
+        <Modal visible={showSaveNameModal} transparent animationType="fade" onRequestClose={handleCancelSave}>
+          <TouchableWithoutFeedback onPress={handleCancelSave}>
+            <View style={styles.saveNameModalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={styles.saveNameModal}>
+                  <Text style={styles.saveNameTitle}>Name Your Edit</Text>
+                  <Text style={styles.saveNameSubtitle}>Enter a name for this edit</Text>
+
+                  <TextInput
+                    style={styles.saveNameInput}
+                    value={newItemName}
+                    onChangeText={setNewItemName}
+                    placeholder="Edit name"
+                    placeholderTextColor="#888"
+                    autoFocus
+                  />
+
+                  <View style={styles.saveNameButtons}>
+                    <TouchableOpacity style={styles.saveNameCancelButton} onPress={handleCancelSave}>
+                      <Text style={styles.saveNameCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.saveNameConfirmButton} onPress={handleConfirmSaveName}>
+                      <Text style={styles.saveNameConfirmText}>Save</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+
+        {
+          currentDrawingPaths.length > 0 && (
+            <ViewShot
+              ref={doodleOnlyRef}
+              options={{ format: 'png', quality: 1.0 }}
+              style={{
+                position: 'absolute',
+                left: -10000,
+                top: -10000,
+                width: canvasDimensions.width,
+                height: canvasDimensions.height,
+                backgroundColor: '#ffffff',
+              }}
+            >
+              <DoodleOnlyCanvas
+                canvasWidth={canvasDimensions.width}
+                canvasHeight={canvasDimensions.height}
+                paths={currentDrawingPaths}
+              />
+            </ViewShot>
+          )
+        }
+
+        {/* Doodle Processing Overlay */}
+        <DoodleLoading visible={loading && currentApiType === 'doodle'} />
+
+        {/* Style Transfer Processing Overlay */}
+        <StyleTransferByTextLoading visible={loading && currentApiType === 'styleTransfer'} />
+
+        {/* Layer Segmentation Processing Overlay */}
+        <LayerSegmentationLoading visible={loading && currentApiType === 'layerSegmentation'} />
+
+        {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
+        <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
       </>
     </SafeAreaView>
   );
