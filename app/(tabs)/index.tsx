@@ -15,7 +15,6 @@ import CameraModal from '../../components/HomePage/CameraModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import CatalogueSourceModal from '../../components/HomePage/CatalogueSourceModal';
 import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
-import PreviousProjects from '../../components/HomePage/PreviousProjects';
 import PermissionModal from '../../components/PermissionModal';
 import SignInPage from '../../components/authentication/sign-in';
 import { SignOutButton } from '../../components/authentication/sign-out-button';
