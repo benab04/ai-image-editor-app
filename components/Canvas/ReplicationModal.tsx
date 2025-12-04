@@ -450,43 +450,105 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         // Hide animation
         setShowLoadingAnimation(false);
 
-        // Handle different response formats (direct base64, wrapped in data, etc.)
+        // Handle the new response schema for /api/v1/replicate:
+        // {
+        //   "full_attributes": { ... },      // Object with attribute keys (mostly null)
+        //   "selected_attributes": {},       // Object with selected attributes
+        //   "flux_prompt": "",               // Generated prompt string
+        //   "edited_image_base64": "/9j..."  // Base64 encoded image (JPEG/PNG)
+        // }
+        // Note: Web-compatible implementation - no file system or cache used
+        console.log('📦 Full response structure:', {
+          hasFullAttributes: !!response.data?.full_attributes,
+          hasSelectedAttributes: !!response.data?.selected_attributes,
+          hasFluxPrompt: !!response.data?.flux_prompt,
+          hasEditedImage: !!response.data?.edited_image_base64,
+          responseKeys: Object.keys(response.data || {}),
+        });
+
         let imageBase64: string | null = null;
+        let fluxPrompt: string = '';
         
-        if (response.data?.success && response.data?.data?.edited_image_base64) {
-          // Wrapped in success/data structure
-          imageBase64 = response.data.data.edited_image_base64;
-        } else if (response.data?.edited_image_base64) {
-          // Direct edited_image_base64
+        // Handle new response schema - edited_image_base64 is directly in response.data
+        if (response.data?.edited_image_base64) {
           imageBase64 = response.data.edited_image_base64;
+          fluxPrompt = response.data.flux_prompt || '';
+          
+          console.log('✅ Found edited_image_base64 in response');
+          console.log('📝 Flux prompt:', fluxPrompt || 'Not provided');
+          console.log('📐 Image base64 length:', imageBase64?.length || 0);
+          
+          // Log attributes if available (for debugging)
+          if (response.data.full_attributes) {
+            console.log('🎨 Full attributes available:', Object.keys(response.data.full_attributes || {}));
+          }
+          if (response.data.selected_attributes) {
+            console.log('✅ Selected attributes:', response.data.selected_attributes);
+          }
+        } else if (response.data?.success && response.data?.data?.edited_image_base64) {
+          // Wrapped in success/data structure (backward compatibility)
+          imageBase64 = response.data.data.edited_image_base64;
+          fluxPrompt = response.data.data?.flux_prompt || response.data?.flux_prompt || '';
         } else if (response.data?.result_image) {
-          // Alternative field name
+          // Alternative field name (backward compatibility)
           imageBase64 = response.data.result_image;
         } else if (response.data?.image) {
-          // Generic image field
+          // Generic image field (backward compatibility)
           imageBase64 = response.data.image;
         } else if (typeof response.data === 'string') {
-          // Direct string response
+          // Direct string response (backward compatibility)
           imageBase64 = response.data;
         }
 
         if (imageBase64) {
           console.log('🖼️ Replicated image received');
-          // Convert base64 to data URI if needed
-          const finalImageUri = imageBase64.startsWith('data:')
-            ? imageBase64
-            : `data:image/png;base64,${imageBase64}`;
+          
+          // Clean the base64 string - remove any whitespace, newlines, or data URI prefix
+          let cleanBase64 = imageBase64.trim().replace(/\s/g, '');
+          
+          // Remove data URI prefix if present
+          if (cleanBase64.startsWith('data:')) {
+            const commaIndex = cleanBase64.indexOf(',');
+            if (commaIndex !== -1) {
+              cleanBase64 = cleanBase64.substring(commaIndex + 1);
+            }
+          }
+          
+          // Determine image type from base64 signature
+          // JPEG base64 starts with /9j/4AAQ or i/9j/
+          // PNG base64 starts with iVBORw0KGgo
+          // WebP base64 starts with UklGR
+          let imageType = 'image/jpeg'; // Default to JPEG since user's example shows JPEG
+          if (cleanBase64.startsWith('/9j/') || cleanBase64.startsWith('i/9j/') || cleanBase64.startsWith('/9j')) {
+            imageType = 'image/jpeg';
+          } else if (cleanBase64.startsWith('iVBORw0KGgo') || cleanBase64.startsWith('iVBOR')) {
+            imageType = 'image/png';
+          } else if (cleanBase64.startsWith('UklGR')) {
+            imageType = 'image/webp';
+          }
+          
+          console.log('🖼️ Detected image type:', imageType);
+          console.log('📏 Clean base64 length:', cleanBase64.length);
+          console.log('🔍 Base64 signature (first 20 chars):', cleanBase64.substring(0, 20));
+          
+          // Create data URI - always create fresh data URI for web (no cache)
+          const finalImageUri = `data:${imageType};base64,${cleanBase64}`;
+          
+          console.log('✅ Final image URI format:', finalImageUri.substring(0, 50) + '...');
+          console.log('📏 Image URI length:', finalImageUri.length);
 
-          // Call the callback with the generated image
+          // Call the callback with the generated image and flux prompt
           if (onImageGenerated) {
-            onImageGenerated(finalImageUri, '');
+            onImageGenerated(finalImageUri, fluxPrompt);
           }
 
           // Close the modal
           handleClose();
           onClose();
         } else {
-          console.error('❌ No image found in response. Response keys:', Object.keys(response.data || {}));
+          console.error('❌ No image found in response.');
+          console.error('📦 Response data:', JSON.stringify(response.data, null, 2).substring(0, 500));
+          console.error('🔑 Response keys:', Object.keys(response.data || {}));
           alert(`Replication failed: No image data in response. ${response.data?.error || 'Unknown error'}`);
         }
       } else {
