@@ -2318,7 +2318,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       ? screenHeight * 0.7
       : screenHeight * 0.5;
     const scale = Math.min(maxWidth / width, maxHeight / height, 1);
-    return { width: width * scale, height: height * scale };
+    const calculatedDimensions = { width: width * scale, height: height * scale };
+    console.log('📐 Canvas dimensions (scaled from aspect ratio):', calculatedDimensions.width.toFixed(2), 'x', calculatedDimensions.height.toFixed(2));
+    return calculatedDimensions;
   };
 
   const canvasDimensions = getCanvasDimensions();
@@ -2375,7 +2377,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       (w, h) => {
         setActualWidth(w);
         setActualHeight(h);
-        // console.log('📐 Actual image size:', w, h);
+        console.log('📐 Actual image size (Image.getSize):', w, 'x', h);
       },
       error => {
         console.warn('Failed to get image size', error);
@@ -2414,7 +2416,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <View
           style={styles.topBar}
           onLayout={(event) => {
-            const height = event.nativeEvent.layout.height;
+            const { width, height } = event.nativeEvent.layout;
+            console.log('📏 TopBar onLayout dimensions:', width, 'x', height);
             setTopBarHeight(height);
           }}
         >
@@ -2686,7 +2689,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   canvasWidth={canvasDimensions.width}
                   canvasHeight={canvasDimensions.height}
                   imageWidth={actualWidth || canvasDimensions.width}
-                  imageHeight={actualWidth || canvasDimensions.height}
+                  imageHeight={actualHeight || canvasDimensions.height}
                   onComposeComplete={(newImageUri: any) => {
                     handleDragDropComplete(newImageUri);
                   }}
@@ -2778,7 +2781,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <View
           style={styles.bottomBar}
           onLayout={(event) => {
-            const height = event.nativeEvent.layout.height;
+            const { width, height } = event.nativeEvent.layout;
+            console.log('📏 BottomBar onLayout dimensions:', width, 'x', height);
             setBottomBarHeight(height);
           }}
         >

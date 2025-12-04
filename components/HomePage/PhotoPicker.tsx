@@ -47,7 +47,7 @@ export default function PhotoPicker() {
       const uri = result.assets[0].uri;
       // Get the image's width and height
       Image.getSize(uri, (width, height) => {
-        // console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
+        console.log('📸 PhotoPicker - Actual image dimensions:', width, 'x', height);
 
         // Set original image dimensions in the coordinate context
         setCanvasData('Image', `${width} x ${height}`, 'ai'); // mode could also be 'manual' if desired

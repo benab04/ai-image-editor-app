@@ -142,17 +142,17 @@ export default function GestureCoordinator({
       setWidthRatio(calcWidthRatio);
       setHeightRatio(calcHeightRatio);
 
-      // console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
-      // console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
+      console.log('📊 Coordinate conversion ratios - Width:', calcWidthRatio.toFixed(4), 'Height:', calcHeightRatio.toFixed(4));
+      console.log('📊 Calculation: ', originalWidth, '/', renderedWidth, '=', calcWidthRatio.toFixed(4), '|', originalHeight, '/', renderedHeight, '=', calcHeightRatio.toFixed(4));
     }
   }, [originalWidth, originalHeight, renderedWidth, renderedHeight]);
 
   // Log ratios when component mounts or when ratios change
   useEffect(() => {
     if (widthRatio !== null && heightRatio !== null) {
-      // console.log('🎯 GestureCoordinator - Ratios Ready!');
-      // console.log('   Width Ratio:', widthRatio.toFixed(4));
-      // console.log('   Height Ratio:', heightRatio.toFixed(4));
+      console.log('🎯 GestureCoordinator - Ratios Ready!');
+      console.log('   Width Ratio:', widthRatio.toFixed(4));
+      console.log('   Height Ratio:', heightRatio.toFixed(4));
     }
   }, [widthRatio, heightRatio]);
 
@@ -183,7 +183,6 @@ export default function GestureCoordinator({
       }
 
       const originalCoords = convertToOriginalCoordinates(tapX, tapY);
-      // const originalCoords = { x: 504, y: 352 };
 
       if (!originalCoords) {
         console.error('❌ Segmentation failed: Cannot calculate coordinates - ratios not ready yet');
