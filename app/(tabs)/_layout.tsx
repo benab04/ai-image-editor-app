@@ -14,6 +14,7 @@ export default function TabLayout() {
     NavigationBar.setButtonStyleAsync('light');
   }, []);
 
+  
   return (
     <Tabs
       screenOptions={{
