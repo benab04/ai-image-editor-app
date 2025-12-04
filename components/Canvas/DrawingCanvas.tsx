@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Svg, { G, Mask, Path, Rect } from 'react-native-svg';
 
 interface DrawingCanvasProps {
@@ -57,11 +57,45 @@ export default function DrawingCanvas({
   const viewLayoutRef = useRef<{ x: number; y: number } | null>(null); // Store View's position on screen
   const firstTouchTimeRef = useRef<number>(0); // Track when first finger touched
   const multiTouchActiveRef = useRef<boolean>(false); // Track if multi-touch is active
+  const isMouseDownRef = useRef<boolean>(false); // Track if mouse is pressed (web only)
 
   // Update refs when props change
   useEffect(() => {
     enabledRef.current = enabled;
   }, [enabled]);
+
+  // Helper function to convert screen coordinates to canvas coordinates
+  const convertToCanvasCoordinates = (screenX: number, screenY: number): { x: number; y: number } | null => {
+    // Ensure view layout is measured
+    if (!viewLayoutRef.current) {
+      if (Platform.OS === 'web') {
+        try {
+          const element = viewRef.current as any;
+          if (element && element.getBoundingClientRect) {
+            const rect = element.getBoundingClientRect();
+            viewLayoutRef.current = { x: rect.left + window.scrollX, y: rect.top + window.scrollY };
+          } else {
+            return null;
+          }
+        } catch (err) {
+          console.warn('Could not measure view position:', err);
+          return null;
+        }
+      } else {
+        return null;
+      }
+    }
+
+    // Convert screen coordinates to canvas-relative coordinates
+    let canvasX = screenX - viewLayoutRef.current.x;
+    let canvasY = screenY - viewLayoutRef.current.y;
+
+    // Apply inverse zoom transform to get actual canvas coordinates
+    canvasX = (canvasX - zoomTranslateX) / zoomScale;
+    canvasY = (canvasY - zoomTranslateY) / zoomScale;
+
+    return { x: canvasX, y: canvasY };
+  };
 
   // Update paths when existingPaths change (for undo/redo)
   useEffect(() => {
@@ -160,9 +194,27 @@ export default function DrawingCanvas({
     }
 
     // Measure View position on screen to calculate proper coordinates
-    event.target.measure((x: number, y: number, width: number, height: number, pageX: number, pageY: number) => {
-      viewLayoutRef.current = { x: pageX, y: pageY };
-    });
+    // On web, use viewRef instead of event.target which may not have measure
+    const measureView = () => {
+      if (viewRef.current && typeof viewRef.current.measure === 'function') {
+        viewRef.current.measure((x: number, y: number, width: number, height: number, pageX: number, pageY: number) => {
+          viewLayoutRef.current = { x: pageX, y: pageY };
+        });
+      } else if (Platform.OS === 'web') {
+        // On web, fallback: use getBoundingClientRect if measure is not available
+        try {
+          const element = viewRef.current as any;
+          if (element && element.getBoundingClientRect) {
+            const rect = element.getBoundingClientRect();
+            viewLayoutRef.current = { x: rect.left, y: rect.top };
+          }
+        } catch (err) {
+          console.warn('Could not measure view position on web:', err);
+        }
+      }
+    };
+    
+    measureView();
 
     // Use pageX/pageY and convert to canvas-relative coordinates
     const { pageX, pageY, locationX, locationY } = touch;
@@ -395,6 +447,133 @@ export default function DrawingCanvas({
     }
   };
 
+  // Mouse event handlers for web platform
+  const handleMouseDown = (event: any) => {
+    if (Platform.OS !== 'web' || !enabledRef.current) {
+      return;
+    }
+
+    // Only handle left mouse button
+    if (event.nativeEvent.button !== 0) {
+      return;
+    }
+
+    // Prevent default to avoid text selection
+    event.preventDefault?.();
+
+    const coords = convertToCanvasCoordinates(
+      event.nativeEvent.pageX || event.nativeEvent.clientX,
+      event.nativeEvent.pageY || event.nativeEvent.clientY
+    );
+
+    if (!coords) {
+      return;
+    }
+
+    const { x: canvasX, y: canvasY } = coords;
+
+    // Check if starting point is within canvas bounds
+    if (!isPointInBounds(canvasX, canvasY)) {
+      return;
+    }
+
+    console.log('🖱️ Mouse down at:', { x: canvasX, y: canvasY });
+
+    isMouseDownRef.current = true;
+    isDrawingRef.current = true;
+    shouldStopAddingPointsRef.current = false;
+    lastValidPointRef.current = { x: canvasX, y: canvasY };
+
+    const newPath = `M${canvasX},${canvasY}`;
+    pathRef.current = newPath;
+    setCurrentPath(newPath);
+  };
+
+  const handleMouseMove = (event: any) => {
+    if (Platform.OS !== 'web' || !enabledRef.current || !isMouseDownRef.current || !isDrawingRef.current) {
+      return;
+    }
+
+    event.preventDefault?.();
+
+    const coords = convertToCanvasCoordinates(
+      event.nativeEvent.pageX || event.nativeEvent.clientX,
+      event.nativeEvent.pageY || event.nativeEvent.clientY
+    );
+
+    if (!coords) {
+      return;
+    }
+
+    const { x: canvasX, y: canvasY } = coords;
+
+    // Check if current point is within canvas bounds
+    const isInBounds = isPointInBounds(canvasX, canvasY);
+
+    if (!isInBounds) {
+      shouldStopAddingPointsRef.current = true;
+      return;
+    }
+
+    // Point is valid - continue drawing
+    lastValidPointRef.current = { x: canvasX, y: canvasY };
+    pathRef.current = `${pathRef.current} L${canvasX},${canvasY}`;
+    setCurrentPath(pathRef.current);
+  };
+
+  const handleMouseUp = (event: any) => {
+    if (Platform.OS !== 'web' || !isMouseDownRef.current) {
+      return;
+    }
+
+    isMouseDownRef.current = false;
+
+    // Save the path (reuse touch end logic)
+    handleTouchEnd();
+  };
+
+  // Add global mouse event listeners for web to handle mouse move/up outside the view
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      return;
+    }
+
+    const handleGlobalMouseMove = (e: MouseEvent) => {
+      if (isMouseDownRef.current && isDrawingRef.current) {
+        const coords = convertToCanvasCoordinates(e.pageX, e.pageY);
+        if (coords) {
+          const { x: canvasX, y: canvasY } = coords;
+          const isInBounds = isPointInBounds(canvasX, canvasY);
+          
+          if (isInBounds) {
+            lastValidPointRef.current = { x: canvasX, y: canvasY };
+            pathRef.current = `${pathRef.current} L${canvasX},${canvasY}`;
+            setCurrentPath(pathRef.current);
+          } else {
+            shouldStopAddingPointsRef.current = true;
+          }
+        }
+      }
+    };
+
+    const handleGlobalMouseUp = () => {
+      if (isMouseDownRef.current) {
+        isMouseDownRef.current = false;
+        handleTouchEnd();
+      }
+    };
+
+    if (enabled) {
+      window.addEventListener('mousemove', handleGlobalMouseMove);
+      window.addEventListener('mouseup', handleGlobalMouseUp);
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleGlobalMouseMove);
+      window.removeEventListener('mouseup', handleGlobalMouseUp);
+    };
+  }, [enabled, zoomScale, zoomTranslateX, zoomTranslateY, canvasWidth, canvasHeight]);
+
   const currentStrokeWidth = isEraser ? (strokeWidth * 2) : strokeWidth;
 
   // Separate paths into those before last eraser and those after
@@ -421,13 +600,43 @@ export default function DrawingCanvas({
       onTouchMove={handleTouchMove}
       onTouchEnd={(e) => handleTouchEnd(e)}
       onTouchCancel={(e) => handleTouchEnd(e)}
+      {...(Platform.OS === 'web' && {
+        // Web-specific mouse event handlers
+        onMouseDown: handleMouseDown,
+        onMouseMove: handleMouseMove,
+        onMouseUp: handleMouseUp,
+        onMouseLeave: handleMouseUp, // Handle mouse leaving the view
+      })}
       onLayout={(event) => {
         // Store View position when layout changes
         const { x, y } = event.nativeEvent.layout;
-        event.target.measure((fx: number, fy: number, width: number, height: number, pageX: number, pageY: number) => {
-          viewLayoutRef.current = { x: pageX, y: pageY };
-          console.log('📐 Canvas View layout:', { pageX, pageY, width, height });
-        });
+        
+        // Use viewRef to measure (works on both web and native)
+        if (viewRef.current && typeof viewRef.current.measure === 'function') {
+          viewRef.current.measure((fx: number, fy: number, width: number, height: number, pageX: number, pageY: number) => {
+            viewLayoutRef.current = { x: pageX, y: pageY };
+            console.log('📐 Canvas View layout:', { pageX, pageY, width, height });
+          });
+        } else if (Platform.OS === 'web') {
+          // On web, fallback: use getBoundingClientRect if measure is not available
+          try {
+            const element = viewRef.current as any;
+            if (element && element.getBoundingClientRect) {
+              const rect = element.getBoundingClientRect();
+              viewLayoutRef.current = { x: rect.left + window.scrollX, y: rect.top + window.scrollY };
+              console.log('📐 Canvas View layout (web):', { x: viewLayoutRef.current.x, y: viewLayoutRef.current.y });
+            } else {
+              // Final fallback: use layout coordinates
+              viewLayoutRef.current = { x: x || 0, y: y || 0 };
+            }
+          } catch (err) {
+            console.warn('Could not measure view position on web:', err);
+            viewLayoutRef.current = { x: x || 0, y: y || 0 };
+          }
+        } else {
+          // Native fallback: use layout coordinates
+          viewLayoutRef.current = { x: x || 0, y: y || 0 };
+        }
       }}
     >
       <Svg width={canvasWidth} height={canvasHeight} style={styles.svg}>

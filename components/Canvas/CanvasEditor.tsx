@@ -1265,89 +1265,55 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.log('✅ Full questions data:', JSON.stringify(result.data.questions, null, 2));
 
         // Transform questions to ensure options are in the correct format
-        const transformedQuestions = result.data.questions.map((q: any) => {
+        console.log('🔍 Raw API response:', JSON.stringify(result.data, null, 2));
+
+        const transformedQuestions = result.data.questions.map((q: any, qIdx: number) => {
+          // Deep clone the question to avoid mutating the original
+          const question = { ...q };
+
           // If options is an array, ensure it's in the correct format
-          if (Array.isArray(q.options) && q.options.length > 0) {
-            // Handle nested arrays - flatten if needed
-            let flatOptions = q.options;
-            if (Array.isArray(q.options[0]) && q.options[0].length > 0) {
-              // If options is an array of arrays, flatten it
-              flatOptions = q.options.flat();
-            }
+          if (Array.isArray(question.options) && question.options.length > 0) {
+            const firstOption = question.options[0];
 
-            // Check if first option is a string (simple array) or object (already formatted)
-            if (typeof flatOptions[0] === 'string') {
-              // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
-              q.options = flatOptions.map((opt: string, idx: number) => {
-                const key = String.fromCharCode(65 + idx); // A, B, C, ...
-                // Remove key prefix if it exists (e.g., "A. " or "A. A. ")
-                let cleanValue = opt.trim();
-                // Remove patterns like "A. ", "A. A. ", etc.
-                const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
-                cleanValue = cleanValue.replace(keyPrefixPattern, '');
-                // Also remove duplicate key patterns like "A. A. "
-                const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
-                cleanValue = cleanValue.replace(duplicatePattern, '');
-
+            // Check if options are already in the correct format (array of objects with key, value, effect)
+            if (firstOption && typeof firstOption === 'object' && firstOption.key !== undefined && firstOption.value !== undefined) {
+              // Already in correct format - preserve structure exactly as-is
+              question.options = question.options.map((opt: any) => {
                 return {
-                  key: key,
-                  value: cleanValue,
+                  key: String(opt.key || '').trim(),
+                  value: String(opt.value || '').trim(),
+                  effect: String(opt.effect || '').trim()
+                };
+              });
+            } else if (typeof firstOption === 'string') {
+              // Options are strings - convert to object format
+              question.options = question.options.map((opt: string, idx: number) => {
+                return {
+                  key: String.fromCharCode(65 + idx),
+                  value: String(opt).trim(),
                   effect: ''
                 };
               });
-            } else if (flatOptions[0] && typeof flatOptions[0] === 'object') {
-              // If it's an array of objects
-              if (flatOptions[0].key && flatOptions[0].value) {
-                // Already in correct format, just ensure all have effect and clean values
-                q.options = flatOptions.map((opt: any) => {
-                  let cleanValue = String(opt.value || '').trim();
-                  const key = String(opt.key || '').trim();
-                  // Remove key prefix if it exists in the value
-                  if (key && cleanValue.startsWith(key + '. ')) {
-                    cleanValue = cleanValue.substring(key.length + 2);
-                  }
-                  // Remove duplicate key patterns
-                  const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
-                  cleanValue = cleanValue.replace(duplicatePattern, '');
-
-                  return {
-                    key: key,
-                    value: cleanValue,
-                    effect: opt.effect || ''
-                  };
-                });
-              } else {
-                // If it's an array of objects but without key/value structure, try to extract
-                q.options = flatOptions.map((opt: any, idx: number) => {
-                  if (typeof opt === 'string') {
-                    const key = String.fromCharCode(65 + idx);
-                    let cleanValue = opt.trim();
-                    // Remove key prefix if it exists
-                    const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
-                    cleanValue = cleanValue.replace(keyPrefixPattern, '');
-                    return {
-                      key: key,
-                      value: cleanValue,
-                      effect: ''
-                    };
-                  }
-                  // If it's an object, try to preserve structure
-                  const key = opt.key || String.fromCharCode(65 + idx);
-                  let cleanValue = String(opt.value || opt.text || opt.label || opt).trim();
-                  // Remove key prefix if it exists
-                  if (cleanValue.startsWith(key + '. ')) {
-                    cleanValue = cleanValue.substring(key.length + 2);
-                  }
-                  return {
-                    key: key,
-                    value: cleanValue,
-                    effect: opt.effect || opt.description || ''
-                  };
-                });
-              }
+            } else {
+              // Fallback: try to extract from object structure
+              question.options = question.options.map((opt: any, idx: number) => {
+                return {
+                  key: String(opt.key || String.fromCharCode(65 + idx)).trim(),
+                  value: String(opt.value || opt.text || opt.label || '').trim(),
+                  effect: String(opt.effect || opt.description || '').trim()
+                };
+              });
             }
           }
-          return q;
+
+          console.log(`✅ Question ${qIdx + 1} (${question.id}): ${question.options?.length || 0} options`);
+          if (question.options && question.options.length > 0) {
+            question.options.forEach((opt: any, idx: number) => {
+              console.log(`   Option ${idx + 1}: key="${opt.key}", value="${(opt.value || '').substring(0, 80)}"`);
+            });
+          }
+
+          return question;
         });
 
         console.log('✅ Transformed questions:', JSON.stringify(transformedQuestions, null, 2));
@@ -1358,7 +1324,31 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         });
         setShowPosterMCQModal(true);
       } else {
-        const errMessage = result.errorMessage || 'Failed to get poster questions';
+        // Ensure error message is always a string (not an object)
+        let errMessage = result.errorMessage || 'Failed to get poster questions';
+
+        // Convert to string if it's not already (handle Pydantic validation errors)
+        if (typeof errMessage !== 'string') {
+          if (Array.isArray(errMessage)) {
+            errMessage = errMessage.map((err: any) => {
+              if (typeof err === 'object' && err.msg) {
+                const loc = Array.isArray(err.loc) ? err.loc.join('.') : '';
+                return `${loc ? loc + ': ' : ''}${err.msg}`;
+              }
+              return String(err);
+            }).join('; ');
+          } else if (typeof errMessage === 'object' && errMessage !== null) {
+            // Handle error objects
+            if (errMessage.msg) {
+              errMessage = errMessage.msg;
+            } else {
+              errMessage = JSON.stringify(errMessage);
+            }
+          } else {
+            errMessage = String(errMessage);
+          }
+        }
+
         setErrorMsg(errMessage);
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
         setIsPosterActive(false);
@@ -1588,26 +1578,34 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       const transformedQuestions = result.questions.map((q: any) => {
         // If options is an array, ensure it's in the correct format
         if (Array.isArray(q.options) && q.options.length > 0) {
-          // Handle nested arrays - flatten if needed
-          let flatOptions = q.options;
-          if (Array.isArray(q.options[0]) && q.options[0].length > 0) {
-            // If options is an array of arrays, flatten it
-            flatOptions = q.options.flat();
-          }
+          // Check if options are already in the correct format (array of objects with key, value, effect)
+          const firstOption = q.options[0];
 
-          // Check if first option is a string (simple array) or object (already formatted)
-          if (typeof flatOptions[0] === 'string') {
-            // Convert string array to MCQOption format: ["Option 1", "Option 2"] -> [{key: "A", value: "Option 1", effect: ""}, ...]
-            q.options = flatOptions.map((opt: string, idx: number) => {
+          if (firstOption && typeof firstOption === 'object' && firstOption.key && firstOption.value !== undefined) {
+            // Already in correct format - just normalize and preserve structure
+            q.options = q.options.map((opt: any, idx: number) => {
+              // Ensure we preserve the key from the API response
+              const key = String(opt.key || String.fromCharCode(65 + idx)).trim();
+              // Preserve value exactly as provided (don't clean it)
+              const value = String(opt.value || '').trim();
+              // Preserve effect if provided
+              const effect = String(opt.effect || '').trim();
+
+              return {
+                key: key,
+                value: value,
+                effect: effect
+              };
+            });
+          } else if (typeof firstOption === 'string') {
+            // Options are strings - convert to object format
+            q.options = q.options.map((opt: string, idx: number) => {
               const key = String.fromCharCode(65 + idx); // A, B, C, ...
-              // Remove key prefix if it exists (e.g., "A. " or "A. A. ")
-              let cleanValue = opt.trim();
-              // Remove patterns like "A. ", "A. A. ", etc.
+              let cleanValue = String(opt).trim();
+
+              // Remove key prefix if it exists (e.g., "A. ")
               const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
               cleanValue = cleanValue.replace(keyPrefixPattern, '');
-              // Also remove duplicate key patterns like "A. A. "
-              const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
-              cleanValue = cleanValue.replace(duplicatePattern, '');
 
               return {
                 key: key,
@@ -1615,56 +1613,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 effect: ''
               };
             });
-          } else if (flatOptions[0] && typeof flatOptions[0] === 'object') {
-            // If it's an array of objects
-            if (flatOptions[0].key && flatOptions[0].value) {
-              // Already in correct format, just ensure all have effect and clean values
-              q.options = flatOptions.map((opt: any) => {
-                let cleanValue = String(opt.value || '').trim();
-                const key = String(opt.key || '').trim();
-                // Remove key prefix if it exists in the value
-                if (key && cleanValue.startsWith(key + '. ')) {
-                  cleanValue = cleanValue.substring(key.length + 2);
-                }
-                // Remove duplicate key patterns
-                const duplicatePattern = new RegExp(`^${key}\\.\\s*${key}\\.\\s*`, 'i');
-                cleanValue = cleanValue.replace(duplicatePattern, '');
+          } else {
+            // Fallback: try to extract from object structure
+            q.options = q.options.map((opt: any, idx: number) => {
+              const key = String(opt.key || String.fromCharCode(65 + idx)).trim();
+              const value = String(opt.value || opt.text || opt.label || opt || '').trim();
+              const effect = String(opt.effect || opt.description || '').trim();
 
-                return {
-                  key: key,
-                  value: cleanValue,
-                  effect: opt.effect || ''
-                };
-              });
-            } else {
-              // If it's an array of objects but without key/value structure, try to extract
-              q.options = flatOptions.map((opt: any, idx: number) => {
-                if (typeof opt === 'string') {
-                  const key = String.fromCharCode(65 + idx);
-                  let cleanValue = opt.trim();
-                  // Remove key prefix if it exists
-                  const keyPrefixPattern = new RegExp(`^${key}\\.\\s*`, 'i');
-                  cleanValue = cleanValue.replace(keyPrefixPattern, '');
-                  return {
-                    key: key,
-                    value: cleanValue,
-                    effect: ''
-                  };
-                }
-                // If it's an object, try to preserve structure
-                const key = opt.key || String.fromCharCode(65 + idx);
-                let cleanValue = String(opt.value || opt.text || opt.label || opt).trim();
-                // Remove key prefix if it exists
-                if (cleanValue.startsWith(key + '. ')) {
-                  cleanValue = cleanValue.substring(key.length + 2);
-                }
-                return {
-                  key: key,
-                  value: cleanValue,
-                  effect: opt.effect || opt.description || ''
-                };
-              });
-            }
+              return {
+                key: key,
+                value: value,
+                effect: effect
+              };
+            });
           }
         }
         return q;
@@ -2403,8 +2364,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                       {/* DrawingCanvas */}
                       {shownImage && isDrawingEnabled && (
                         <View
-                          style={{ position: 'absolute', left: 0, top: 0, width: canvasDimensions.width, height: canvasDimensions.height }}
+                          style={{
+                            position: 'absolute',
+                            left: 0,
+                            top: 0,
+                            width: canvasDimensions.width,
+                            height: canvasDimensions.height,
+                            zIndex: 10, // Ensure it's above the image
+                          }}
                           pointerEvents="auto"
+                          collapsable={false} // Prevent view from being collapsed/optimized away
                         >
                           <DrawingCanvas
                             baseImageUri={shownImage}
@@ -2744,14 +2713,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                                 msg.from === 'user' ? styles.chatTextUser : styles.chatTextAI,
                               ]}
                             >
-                              {msg.text}
+                              {typeof msg.text === 'string' ? msg.text : JSON.stringify(msg.text)}
                             </Text>
                           </View>
                         ))}
                       </ScrollView>
                     )}
 
-                    {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+                    {errorMsg && <Text style={styles.errorText}>{typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg)}</Text>}
 
                     {referenceImageForStyle && (
                       <View style={styles.referenceImagePreview}>
@@ -3051,7 +3020,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           onColorSelect={handleSketchColorSelect}
         />
 
-        {/* Color Adjustment Panel */}
+        {/* C olor Adjustment Panel */}
         {
           currentImage && (
             <ColorAdjustmentPanel

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -92,10 +92,11 @@ export default function ZoomableCanvasView({
     });
 
   // Pan gesture - 1 finger when NOT drawing, 2 fingers when drawing
-  // This allows intuitive panning based on context
+  // When drawing is enabled, completely disable pan to allow single-finger touches to pass through
   const panGesture = Gesture.Pan()
-    .minPointers(isDrawingEnabled ? 2 : 1)
-    .maxPointers(isDrawingEnabled ? 2 : 1)
+    .enabled(!isDrawingEnabled) // Completely disable pan when drawing is enabled
+    .minPointers(1)
+    .maxPointers(1)
     .onUpdate((e) => {
       // Only allow panning if zoomed in
       if (scale.value > 1.01) {
@@ -103,6 +104,23 @@ export default function ZoomableCanvasView({
         translateY.value = savedTranslateY.value + e.translationY;
       } else {
         // Allow panning even when not zoomed (for repositioning)
+        translateX.value = savedTranslateX.value + e.translationX;
+        translateY.value = savedTranslateY.value + e.translationY;
+      }
+    })
+    .onEnd(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    });
+
+  // Two-finger pan gesture for when drawing is enabled (for panning while zoomed)
+  const twoFingerPanGesture = Gesture.Pan()
+    .enabled(isDrawingEnabled) // Only enable when drawing is enabled
+    .minPointers(2)
+    .maxPointers(2)
+    .onUpdate((e) => {
+      // Only allow panning if zoomed in
+      if (scale.value > 1.01) {
         translateX.value = savedTranslateX.value + e.translationX;
         translateY.value = savedTranslateY.value + e.translationY;
       }
@@ -134,17 +152,25 @@ export default function ZoomableCanvasView({
 
   // Combine gestures - use Simultaneous to allow both pinch and pan at same time
   // Race with doubleTap so double-tap takes priority when it's enabled
-  const composedGesture = Gesture.Race(
-    doubleTapGesture,
-    Gesture.Simultaneous(pinchGesture, panGesture)
-  );
+  // When drawing is enabled, use twoFingerPanGesture instead of panGesture
+  const composedGesture = isDrawingEnabled
+    ? Gesture.Race(
+        doubleTapGesture,
+        Gesture.Simultaneous(pinchGesture, twoFingerPanGesture)
+      )
+    : Gesture.Race(
+        doubleTapGesture,
+        Gesture.Simultaneous(pinchGesture, panGesture)
+      );
 
   return (
     <View style={styles.container}>
       {/* 
         GestureDetector is always active
-        Pinch requires 2+ fingers, Pan requires 2 fingers (minPointers: 2)
-        Single-finger touches pass through to DrawingCanvas below
+        When drawing is enabled:
+        - Pinch requires 2+ fingers (won't interfere with 1-finger drawing)
+        - Pan is disabled (twoFingerPanGesture only activates with 2+ fingers)
+        - Single-finger touches should pass through to DrawingCanvas
       */}
       <GestureDetector gesture={composedGesture}>
         <Animated.View

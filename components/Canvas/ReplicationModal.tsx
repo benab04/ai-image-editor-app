@@ -30,6 +30,7 @@ import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
 const API_TIMEOUT = 420000; // 7 minutes
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
 // Rate limiting tracker
 let lastReplicationRequest = 0;
@@ -81,8 +82,6 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
     right: 300,
     bottom: 300,
   });
-
-  const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
   // Listen to keyboard events
   useEffect(() => {
@@ -350,6 +349,13 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       return;
     }
 
+    // Validate API base URL
+    if (!API_BASE) {
+      console.error('❌ API_BASE is not configured. Set EXPO_PUBLIC_ADOBE_API_BASE environment variable.');
+      alert('API configuration error. Please check your environment variables.');
+      return;
+    }
+
     setLoading(true);
     setShowLoadingAnimation(true);
     setAnimationComplete(false);
@@ -361,6 +367,9 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
       console.log('🎨 Starting replication...');
       console.log('📝 User prompt:', parameters.trim() || 'No prompt provided');
+      console.log('🌐 API Base:', API_BASE);
+      console.log('📸 Target image URI:', targetImage.substring(0, 50) + '...');
+      console.log('📸 Reference image URI:', referenceImage.substring(0, 50) + '...');
 
       // Create FormData for multipart/form-data
       const formData = new FormData();
@@ -370,65 +379,172 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         formData.append('user_prompt', parameters.trim());
       }
 
+      // Validate images exist
+      if (!targetImage || targetImage.trim() === '') {
+        throw new Error('Target image is required');
+      }
+      if (!referenceImage || referenceImage.trim() === '') {
+        throw new Error('Reference image is required');
+      }
+
       // Add original_image (file field) - use utility for web/native compatibility
-      await appendImageToFormData(formData, 'original_image', targetImage, {
-        type: 'image/jpeg',
-        name: 'original_image.jpg',
-      });
+      console.log('📤 Preparing original_image for FormData...');
+      console.log('📸 Target image URI type:', targetImage.substring(0, 20));
+      try {
+        await appendImageToFormData(formData, 'original_image', targetImage, {
+          type: 'image/jpeg',
+          name: 'original_image.jpg',
+        });
+        console.log('✅ original_image prepared successfully');
+      } catch (imgError: any) {
+        console.error('❌ Failed to prepare original_image:', imgError);
+        throw new Error(`Failed to prepare target image: ${imgError.message}`);
+      }
 
       // Add reference_image (file field) - use utility for web/native compatibility
-      await appendImageToFormData(formData, 'reference_image', referenceImage, {
-        type: 'image/jpeg',
-        name: 'reference_image.jpg',
-      });
+      console.log('📤 Preparing reference_image for FormData...');
+      console.log('📸 Reference image URI type:', referenceImage.substring(0, 20));
+      try {
+        await appendImageToFormData(formData, 'reference_image', referenceImage, {
+          type: 'image/jpeg',
+          name: 'reference_image.jpg',
+        });
+        console.log('✅ reference_image prepared successfully');
+      } catch (imgError: any) {
+        console.error('❌ Failed to prepare reference_image:', imgError);
+        throw new Error(`Failed to prepare reference image: ${imgError.message}`);
+      }
 
+      // Ensure API_BASE doesn't have trailing slash and construct proper URL
+      const apiBase = API_BASE?.replace(/\/+$/, ''); // Remove trailing slashes
+      const apiUrl = `${apiBase}/api/v1/replicate`;
+      
       console.log('📤 Sending multipart form with:', {
         user_prompt: parameters.trim() || 'none',
         original_image: 'attached',
         reference_image: 'attached',
+        endpoint: apiUrl,
       });
 
       // Call the replication API with multipart/form-data
       // Use utility config to avoid manual Content-Type header (causes 422 errors)
       const response = await axios.post(
-        // `${API_BASE}/replicate`,
-        `${API_BASE}/api/v1/replicate`,
+        apiUrl,
         formData,
         {
           timeout: API_TIMEOUT,
           ...getFormDataAxiosConfig(),
+          // Add error handling for CORS and network issues
+          validateStatus: (status) => {
+            // Don't throw on 4xx/5xx, handle them in response
+            return status >= 200 && status < 600;
+          },
         }
       );
 
-      console.log('✅ Replication response:', response.data);
-      setApiResponseReceived(true);
+      // Check response status
+      if (response.status >= 200 && response.status < 300) {
+        console.log('✅ Replication response:', response.data);
+        setApiResponseReceived(true);
 
-      // Hide animation
-      setShowLoadingAnimation(false);
+        // Hide animation
+        setShowLoadingAnimation(false);
 
-      // console.log(response.data.edited_image_base64)
-      if (response.data.edited_image_base64) {
-        console.log('🖼️ Replicated image received');
-        // Convert base64 to data URI if needed
-        const imageBase64 = response.data.edited_image_base64.startsWith('data:')
-          ? response.data.edited_image_base64
-          : `data:image/png;base64,${response.data.edited_image_base64}`;
-
-        // Call the callback with the generated image
-        if (onImageGenerated) {
-          onImageGenerated(imageBase64, '');
+        // Handle different response formats (direct base64, wrapped in data, etc.)
+        let imageBase64: string | null = null;
+        
+        if (response.data?.success && response.data?.data?.edited_image_base64) {
+          // Wrapped in success/data structure
+          imageBase64 = response.data.data.edited_image_base64;
+        } else if (response.data?.edited_image_base64) {
+          // Direct edited_image_base64
+          imageBase64 = response.data.edited_image_base64;
+        } else if (response.data?.result_image) {
+          // Alternative field name
+          imageBase64 = response.data.result_image;
+        } else if (response.data?.image) {
+          // Generic image field
+          imageBase64 = response.data.image;
+        } else if (typeof response.data === 'string') {
+          // Direct string response
+          imageBase64 = response.data;
         }
 
-        // Close the modal
-        handleClose();
-        onClose();
+        if (imageBase64) {
+          console.log('🖼️ Replicated image received');
+          // Convert base64 to data URI if needed
+          const finalImageUri = imageBase64.startsWith('data:')
+            ? imageBase64
+            : `data:image/png;base64,${imageBase64}`;
+
+          // Call the callback with the generated image
+          if (onImageGenerated) {
+            onImageGenerated(finalImageUri, '');
+          }
+
+          // Close the modal
+          handleClose();
+          onClose();
+        } else {
+          console.error('❌ No image found in response. Response keys:', Object.keys(response.data || {}));
+          alert(`Replication failed: No image data in response. ${response.data?.error || 'Unknown error'}`);
+        }
       } else {
-        alert(`Replication failed: ${response.data.error || 'Unknown error'}`);
+        // HTTP error status
+        console.error('❌ Replication HTTP error:', response.status, response.statusText);
+        const errorMsg = response.data?.error || response.data?.message || `HTTP ${response.status}: ${response.statusText}`;
+        alert(`Replication failed: ${errorMsg}`);
+        setShowLoadingAnimation(false);
       }
     } catch (error: any) {
       console.error('❌ Replication error:', error);
+      console.error('❌ Error details:', {
+        message: error.message,
+        code: error.code,
+        response: error.response?.data,
+        status: error.response?.status,
+        statusText: error.response?.statusText,
+      });
+      
       setShowLoadingAnimation(false);
-      const errorMessage = error.response?.data?.error || error.message || 'Unknown error';
+      
+      // Extract detailed error message
+      let errorMessage = 'Unknown error occurred';
+      
+      // Check for specific error types
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        errorMessage = 'Request timed out. The server took too long to respond. Please try again.';
+      } else if (error.message?.includes('Network Error') || error.code === 'ERR_NETWORK') {
+        // Network error could be CORS, connection refused, or endpoint not found
+        if (!error.response) {
+          // No response means request never reached server (CORS, network down, wrong URL)
+          errorMessage = `Network error: Cannot reach server. Please check:
+- The API endpoint is correct
+- CORS is enabled on the server
+- Your internet connection is working
+- The server is running`;
+        } else {
+          errorMessage = 'Network error. Please check your internet connection and try again.';
+        }
+      } else if (error.response?.status === 404) {
+        errorMessage = 'API endpoint not found. Please verify the endpoint URL is correct.';
+      } else if (error.response?.status === 403 || error.response?.status === 401) {
+        errorMessage = 'Access denied. Please check your API credentials.';
+      } else if (error.response?.status >= 500) {
+        errorMessage = 'Server error. Please try again later.';
+      } else if (error.response?.data?.error) {
+        errorMessage = error.response.data.error;
+      } else if (error.response?.data?.message) {
+        errorMessage = error.response.data.message;
+      } else if (error.response?.data?.detail) {
+        errorMessage = typeof error.response.data.detail === 'string' 
+          ? error.response.data.detail 
+          : JSON.stringify(error.response.data.detail);
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      console.error('❌ Final error message:', errorMessage);
       alert(`Replication failed: ${errorMessage}`);
     } finally {
       setLoading(false);

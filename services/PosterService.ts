@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
@@ -103,29 +104,38 @@ export class PosterService {
     ): Promise<{ success: boolean; data?: GenerateResponse; errorMessage?: string }> {
         try {
             console.log('📤 Uploading image to poster API...');
+            
+            // Validate API base URL
+            if (!API_BASE) {
+                throw new Error('API_BASE is not configured. Set EXPO_PUBLIC_ADOBE_API_BASE environment variable.');
+            }
+            
             const formData = new FormData();
-            const imageBlob = {
-                uri: imageUri,
+            
+            // Use utility function for web/native compatibility (handles blob:, data:, file:// URIs)
+            console.log('📤 Preparing file for FormData...');
+            await appendImageToFormData(formData, 'file', imageUri, {
                 type: 'image/jpeg',
                 name: 'image.jpg',
-            } as any;
-            formData.append('file', imageBlob);
+            });
+            
             formData.append('prompt', prompt);
+            
             if (referenceImageUri) {
-                const referenceImageBlob = {
-                    uri: referenceImageUri,
+                console.log('📤 Preparing reference_image for FormData...');
+                await appendImageToFormData(formData, 'reference_image', referenceImageUri, {
                     type: 'image/jpeg',
                     name: 'reference_image.jpg',
-                } as any;
-                formData.append('reference_image', referenceImageBlob);
+                });
                 console.log('📤 Added reference image to poster request');
             }
-            console.log('📤 Sending request to /generate endpoint...');
+            
+            console.log('📤 Sending request to /api/v1/poster/generate endpoint...');
+            
+            // Use utility config to avoid manual Content-Type header (causes 422 errors)
             const response = await axios.post(`${API_BASE}/api/v1/poster/generate`, formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                },
                 timeout: API_TIMEOUT,
+                ...getFormDataAxiosConfig(),
             });
             console.log('✅ Received MCQ questions:', response.data);
             return {
@@ -139,7 +149,35 @@ export class PosterService {
 
             if (error.response) {
                 console.error('Response error:', error.response.data);
-                errorMessage = error.response.data?.detail || error.response.data?.message || errorMessage;
+                const responseData = error.response.data;
+                
+                // Handle Pydantic validation errors (array of error objects)
+                if (Array.isArray(responseData?.detail)) {
+                    const validationErrors = responseData.detail
+                        .map((err: any) => {
+                            // Extract meaningful error message from validation error object
+                            if (typeof err === 'object' && err.msg) {
+                                const loc = Array.isArray(err.loc) ? err.loc.join('.') : '';
+                                return `${loc ? loc + ': ' : ''}${err.msg}`;
+                            }
+                            return typeof err === 'string' ? err : JSON.stringify(err);
+                        })
+                        .join('; ');
+                    errorMessage = `Validation error: ${validationErrors}`;
+                } else if (responseData?.detail) {
+                    // Single detail error (could be string or object)
+                    if (typeof responseData.detail === 'string') {
+                        errorMessage = responseData.detail;
+                    } else if (typeof responseData.detail === 'object' && responseData.detail.msg) {
+                        errorMessage = responseData.detail.msg;
+                    } else {
+                        errorMessage = JSON.stringify(responseData.detail);
+                    }
+                } else if (responseData?.message) {
+                    errorMessage = typeof responseData.message === 'string' 
+                        ? responseData.message 
+                        : JSON.stringify(responseData.message);
+                }
             } else if (error.request) {
                 errorMessage = 'No response from server. Please check your connection.';
             } else {
@@ -148,7 +186,7 @@ export class PosterService {
 
             return {
                 success: false,
-                errorMessage,
+                errorMessage: String(errorMessage), // Ensure it's always a string
             };
         }
     }

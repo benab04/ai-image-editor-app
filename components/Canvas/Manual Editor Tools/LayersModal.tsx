@@ -6,6 +6,7 @@ import {
   Alert,
   Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -84,13 +85,105 @@ export default function LayersModal({
 
   const handleCopyLayer = async (layer: Layer) => {
     try {
-      // Copy the actual image to clipboard (not just the URI)
-      // This allows users to paste the image in other apps
-      await Clipboard.setImageAsync(layer.uri);
+      let uriToCopy = layer.uri;
+      
+      // On web, Clipboard.setImageAsync expects a base64 data URI
+      // Convert the URI to a proper base64 data URI if needed
+      if (Platform.OS === 'web') {
+        uriToCopy = await convertUriToDataUriForClipboard(uriToCopy);
+      }
+      
+      // Copy the image to clipboard
+      await Clipboard.setImageAsync(uriToCopy);
       Alert.alert('Layer Copied', `"${layer.name}" image has been copied to clipboard`);
     } catch (error) {
       console.error('Failed to copy layer:', error);
-      Alert.alert('Error', 'Failed to copy layer image to clipboard');
+      const errorMessage = error instanceof Error ? error.message : 'Failed to copy layer image to clipboard';
+      Alert.alert('Error', errorMessage);
+    }
+  };
+
+  // Helper function to convert any URI to a base64 data URI for clipboard (web-safe)
+  const convertUriToDataUriForClipboard = async (uri: string): Promise<string> => {
+    if (Platform.OS !== 'web') {
+      return uri; // On native, return as is
+    }
+
+    try {
+      // If already a valid data URI, validate and return it
+      if (uri.startsWith('data:')) {
+        const parts = uri.split(',');
+        if (parts.length === 2) {
+          const base64Part = parts[1];
+          // Validate base64 encoding
+          try {
+            // Try to decode a small sample to validate
+            if (base64Part.length > 0) {
+              const sample = base64Part.substring(0, Math.min(100, base64Part.length));
+              atob(sample);
+              // Valid base64, return the data URI as is
+              return uri;
+            }
+          } catch {
+            // Invalid base64 in data URI, need to reconvert
+            console.warn('Invalid base64 in data URI, reconverting...');
+          }
+        }
+      }
+
+      // Fetch the image as a blob
+      let blob: Blob;
+      
+      if (uri.startsWith('blob:')) {
+        // Blob URI - fetch it
+        const response = await fetch(uri);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch blob: HTTP ${response.status}`);
+        }
+        blob = await response.blob();
+      } else if (uri.startsWith('http://') || uri.startsWith('https://')) {
+        // Remote URL - fetch it
+        const response = await fetch(uri);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch image: HTTP ${response.status}`);
+        }
+        blob = await response.blob();
+      } else if (uri.startsWith('file://')) {
+        // File URI - on web, we can't access file:// directly
+        throw new Error('File URIs are not accessible on web. Please use a different image format.');
+      } else {
+        // Try to fetch as a generic URI (might be a relative path or other format)
+        try {
+          const response = await fetch(uri);
+          if (!response.ok) {
+            throw new Error(`Failed to fetch image: HTTP ${response.status}`);
+          }
+          blob = await response.blob();
+        } catch (fetchError) {
+          throw new Error(`Unsupported URI format for clipboard: ${uri.substring(0, 50)}`);
+        }
+      }
+
+      // Convert blob to base64 data URI using FileReader
+      const dataUri = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const result = reader.result;
+          if (typeof result === 'string' && result.startsWith('data:')) {
+            resolve(result);
+          } else {
+            reject(new Error('Failed to convert blob to data URI'));
+          }
+        };
+        reader.onerror = () => reject(new Error('Failed to read blob'));
+        reader.readAsDataURL(blob); // This automatically creates a data URI
+      });
+
+      console.log('✅ Converted URI to data URI for clipboard:', dataUri.substring(0, 50) + '...');
+      return dataUri;
+    } catch (error) {
+      console.error('Error converting URI to data URI for clipboard:', error);
+      throw error;
     }
   };
 
