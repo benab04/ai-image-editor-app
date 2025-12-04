@@ -70,26 +70,30 @@ export class DoodleService {
       );
 
       console.log('📥 Received response from API');
+      console.log('📊 Response data keys:', typeof response.data === 'object' && response.data !== null ? Object.keys(response.data) : 'not an object');
 
       // API can return either:
       // 1. Direct string (base64)
-      // 2. Object with properties like { final_image: string } or similar
+      // 2. Object with properties like { success: true, result_image: string } or similar
       let finalImageBase64: string | null = null;
 
       if (typeof response.data === "string") {
         // Direct string response
         finalImageBase64 = response.data;
       } else if (typeof response.data === "object" && response.data !== null) {
-        // Object response - try common property names
+        // Object response - try common property names (check result_image first as it's the expected field)
         finalImageBase64 =
+          response.data.result_image ||
           response.data.final_image ||
           response.data.image ||
-          response.data.result_image ||
           response.data.output ||
           null;
 
         if (!finalImageBase64) {
           console.log('📊 Response data structure:', Object.keys(response.data));
+          console.log('📊 Full response data:', JSON.stringify(response.data).substring(0, 500));
+        } else {
+          console.log('✅ Found result image in response:', finalImageBase64.substring(0, 50) + '...');
         }
       }
 

@@ -871,12 +871,36 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const captureDoodleOnly = async (): Promise<string | null> => {
     try {
+      console.log('📸 Attempting to capture doodle-only...');
+
+      // On web, generate the doodle-only image programmatically from paths
+      if (Platform.OS === 'web') {
+        if (currentDrawingPaths.length === 0) {
+          console.warn('⚠️ No drawing paths available for doodle-only capture');
+          return null;
+        }
+
+        try {
+          const { generateDoodleOnlyImageWeb } = await import('../../utils/doodleUtils');
+          const doodleOnlyUri = await generateDoodleOnlyImageWeb(
+            currentDrawingPaths,
+            canvasDimensions.width,
+            canvasDimensions.height
+          );
+          console.log('✅ Generated doodle-only image on web:', doodleOnlyUri.substring(0, 100));
+          return doodleOnlyUri;
+        } catch (error) {
+          console.error('❌ Error generating doodle-only image on web:', error);
+          return null;
+        }
+      }
+
+      // On native, use ViewShot
       if (!doodleOnlyRef.current) {
         console.error('❌ Doodle-only ref is not available');
         return null;
       }
 
-      console.log('📸 Attempting to capture doodle-only...');
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const viewShotRef = doodleOnlyRef.current;
