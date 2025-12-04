@@ -3099,8 +3099,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </TouchableWithoutFeedback>
             </View>
           </TouchableWithoutFeedback>
-      </Modal>
         </SafeAreaView>
+      </Modal>
 
       {/* Layers Modal */}
       <LayersModal
@@ -3640,12 +3640,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       <StyleTransferByTextLoading visible={loading && currentApiType === 'styleTransfer'} />
 
       {/* Layer Segmentation Processing Overlay */}
-        {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
-        <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
-      </>
-    </SafeAreaView >
+      <LayerSegmentationLoading visible={loading && currentApiType === 'layerSegmentation'} />
+
+      {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
       <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
-    </SafeAreaView >
+      </>
+    </SafeAreaView>
   );
 }
 
