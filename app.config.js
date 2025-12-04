@@ -21,6 +21,9 @@ export default {
     },
     android: {
       package: "com.anonymous.photoshop"
+    },
+    web: {
+      output: "static"
     }
   },
 };
