@@ -57,7 +57,6 @@ import LayerThumbnail from './LayerThumbnail';
 import CropModal from './Manual Editor Tools/CropModal';
 import LayersModal from './Manual Editor Tools/LayersModal';
 import SelectToolOverlay from './Manual Editor Tools/SelectToolOverlay';
-import ModeToggleSlider from './ModeToggleSlider';
 import PosterMCQModal from './PosterMCQModal';
 import PromptInputModal from './PromptInputModal';
 import ReferenceImageModal from './ReferenceImageModal';
@@ -207,6 +206,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [isTextOverlayStage, setIsTextOverlayStage] = useState(false);
   const [dndComposing, setDndComposing] = useState(false);
   const [isDragDropDragging, setIsDragDropDragging] = useState(false);
+  const [isDragDropModeActive, setIsDragDropModeActive] = useState(false);
 
   // Animated messages state
   const [currentApiType, setCurrentApiType] = useState<'replication' | 'doodle' | 'styleTransfer' | 'poster' | 'layerSegmentation' | null>(null);
@@ -618,6 +618,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   const handleToolSelect = (toolId: string, color?: string) => {
     console.log('Tool selected:', toolId, 'Color:', color || 'none');
+
+    // Reset drag-drop mode when other tools are selected
+    if (toolId !== 'drag-drop') {
+      setIsDragDropModeActive(false);
+    }
 
     // Close all modals when switching tools
     setShowCropModal(false);
@@ -1395,12 +1400,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setShowPosterMCQModal(true);
       } else {
         // Ensure error message is always a string (not an object)
-        let errMessage = result.errorMessage || 'Failed to get poster questions';
+        let errMessage: any = result.errorMessage || 'Failed to get poster questions';
 
         // Convert to string if it's not already (handle Pydantic validation errors)
         if (typeof errMessage !== 'string') {
           if (Array.isArray(errMessage)) {
-            errMessage = errMessage.map((err: any) => {
+            errMessage = (errMessage as any[]).map((err: any) => {
               if (typeof err === 'object' && err.msg) {
                 const loc = Array.isArray(err.loc) ? err.loc.join('.') : '';
                 return `${loc ? loc + ': ' : ''}${err.msg}`;
@@ -1409,8 +1414,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             }).join('; ');
           } else if (typeof errMessage === 'object' && errMessage !== null) {
             // Handle error objects
-            if (errMessage.msg) {
-              errMessage = errMessage.msg;
+            if ('msg' in errMessage && typeof (errMessage as any).msg === 'string') {
+              errMessage = (errMessage as any).msg;
             } else {
               errMessage = JSON.stringify(errMessage);
             }
@@ -2274,28 +2279,13 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               setTopBarHeight(totalHeight);
             }}
           >
-            <TouchableOpacity
-              style={[
-                styles.iconButton,
-                {
-                  padding: iconButtonPadding,
-                  minWidth: iconButtonMinSize,
-                  minHeight: iconButtonMinSize,
-                  flexShrink: 0, // Prevent back button from shrinking
-                }
-              ]}
-              onPress={handleLeave}
-            >
-              <MaterialIcons name="arrow-back" size={iconSize} color="#ffffff" />
-            </TouchableOpacity>
-
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               style={[
                 styles.topBarActionsScroll,
                 {
-                  marginLeft: topBarActionsMarginL,
+                  marginRight: topBarActionsMarginL,
                 }
               ]}
               contentContainerStyle={[
@@ -2303,24 +2293,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 {
                   gap: topBarActionsGap,
                   paddingRight: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
-                  flexShrink: 1, // Allow content to shrink
+                  flexShrink: 0, // Don't shrink buttons
                 }
               ]}
             >
-              <ModeToggleSlider
-                currentMode={currentMode}
-                onModeChange={(mode) => {
-                  if (mode === 'manual') {
-                    switchToManualMode();
-                  } else {
-                    // Switching to Basic mode - just update state, clear layers
-                    setCurrentMode('ai');
-                    setLayers([]);
-                  }
-                }}
-                disabled={loading}
-              />
-
               <TouchableOpacity
                 style={[
                   styles.iconButton,
@@ -2376,6 +2352,22 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
               <ShareButton canvasRef={canvasRef} isDarkMode={true} />
             </ScrollView>
+
+            <TouchableOpacity
+              style={[
+                styles.iconButton,
+                {
+                  padding: iconButtonPadding,
+                  minWidth: iconButtonMinSize,
+                  minHeight: iconButtonMinSize,
+                  flexShrink: 0, // Prevent back button from shrinking
+                  marginLeft: 'auto', // Push to right
+                }
+              ]}
+              onPress={handleLeave}
+            >
+              <MaterialIcons name="arrow-back" size={iconSize} color="#ffffff" />
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -2600,11 +2592,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   imageHeight={actualHeight || canvasDimensions.height}
                   onComposeComplete={(newImageUri: any) => {
                     handleDragDropComplete(newImageUri);
+                    setIsDragDropModeActive(false); // Reset after completion
                   }}
                   onComposingChange={setDndComposing}
-                  onDraggingChange={setIsDragDropDragging}
+                  onDraggingChange={(dragging) => {
+                    setIsDragDropDragging(dragging);
+                    if (!dragging) {
+                      setIsDragDropModeActive(false); // Reset when dragging stops
+                    }
+                  }}
                   enabled={isDragDropEnabled && !loading}
                   recentDrawingEndTimestamp={lastDrawingEndRef.current || undefined}
+                  isDragDropModeActive={isDragDropModeActive}
                 >
                   <ViewShot
                     ref={canvasRef}
@@ -2693,11 +2692,93 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           }}
         >
           <View style={[styles.bottomActionsContainer, hideBottomActions && { visibility: 'hidden' }]}>
-            <View style={styles.bottomActions}>
-              {/* Smart Suggestions - Button 0 */}
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false}
+              style={styles.bottomActionsScroll}
+              contentContainerStyle={styles.bottomActionsScrollContent}
+            >
+              {/* Drag & Drop */}
               <TouchableOpacity
-                style={[styles.bottomActionButton, showSuggestions && styles.bottomActionButtonActive]}
-                onPress={() => setShowSuggestions(s => !s)}
+                style={[styles.bottomActionButtonWithLabel, (isDragDropDragging || isDragDropModeActive) && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  // Activate drag-drop mode
+                  setSelectedTool('drag-drop');
+                  setIsDragDropModeActive(true);
+                  // Close other modals
+                  setShowReplicationModal(false);
+                  setShowIdeationModal(false);
+                  setShowAIStudioModal(false);
+                  setShowSuggestions(false);
+                  setShowSketchColorModal(false);
+                }}
+                disabled={loading || !currentImage}
+              >
+                <MaterialIcons
+                  name="open-with"
+                  size={24}
+                  color={loading || !currentImage ? "#666666" : isDragDropDragging ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (isDragDropDragging || (!loading && currentImage)) && styles.bottomActionLabelActive]}>
+                  Drag & Drop
+                </Text>
+              </TouchableOpacity>
+
+              {/* Replication */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, showReplicationModal && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setIsDragDropModeActive(false);
+                  setShowReplicationModal(true);
+                  setShowIdeationModal(false);
+                  setShowRefineModal(false);
+                  setShowAIStudioModal(false);
+                  setShowFiltersModal(false);
+                  setShowSuggestions(false);
+                  setSelectedTool(null);
+                }}
+                disabled={loading || disabledButtons.includes(1)}
+              >
+                <MaterialIcons
+                  name="content-copy"
+                  size={24}
+                  color={disabledButtons.includes(1) ? "#666666" : showReplicationModal ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (!disabledButtons.includes(1) && !loading) && styles.bottomActionLabelActive]}>
+                  Replication
+                </Text>
+              </TouchableOpacity>
+
+              {/* Sketch to Image */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, selectedTool === 'sketch_to_image' && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setIsDragDropModeActive(false);
+                  setShowSketchColorModal(true);
+                  setShowReplicationModal(false);
+                  setShowIdeationModal(false);
+                  setShowAIStudioModal(false);
+                  setShowSuggestions(false);
+                }}
+                disabled={loading || !currentImage}
+              >
+                <MaterialIcons
+                  name="edit"
+                  size={24}
+                  color={loading || !currentImage ? "#666666" : selectedTool === 'sketch_to_image' ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (selectedTool === 'sketch_to_image' || (!loading && currentImage)) && styles.bottomActionLabelActive]}>
+                  Sketch to Image
+                </Text>
+              </TouchableOpacity>
+
+              {/* Smart Suggestions */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, showSuggestions && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setIsDragDropModeActive(false);
+                  setShowSuggestions(s => !s);
+                }}
                 disabled={loading || !currentImage || disabledButtons.includes(0)}
               >
                 <MaterialIcons
@@ -2705,78 +2786,65 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   size={24}
                   color={disabledButtons.includes(0) ? "#666666" : showSuggestions ? "#31a8ff" : currentImage ? "#ffffff" : "#666666"}
                 />
+                <Text style={[styles.bottomActionLabel, (!disabledButtons.includes(0) && !loading && currentImage) && styles.bottomActionLabelActive]}>
+                  Smart Suggestions
+                </Text>
               </TouchableOpacity>
 
-              {/* Replication - Button 1 */}
+              {/* Tools */}
               <TouchableOpacity
-                style={[styles.bottomActionButton, showReplicationModal && styles.bottomActionButtonActive]}
+                style={[styles.bottomActionButtonWithLabel, showAIStudioModal && styles.bottomActionButtonActive]}
                 onPress={() => {
-                  setShowReplicationModal(true);
-                  setShowIdeationModal(false);
-                  setShowRefineModal(false);
-                  setShowAIStudioModal(false);
-                  setShowFiltersModal(false);
-                }}
-                disabled={loading || disabledButtons.includes(1)}
-              >
-                <MaterialIcons
-                  name={"content-copy"}
-                  size={24}
-                  color={disabledButtons.includes(1) ? "#666666" : showReplicationModal ? "#31a8ff" : "#ffffff"}
-                />
-              </TouchableOpacity>
-
-              {/* Poster - Button 2 - Generates poster without opening modal */}
-              <TouchableOpacity
-                style={[styles.bottomActionButton, isPosterActive && styles.bottomActionButtonActive]}
-                onPress={handlePosterGeneration}
-                disabled={loading || disabledButtons.includes(2) || !currentImage}
-              >
-                <MaterialIcons
-                  name="auto-awesome"
-                  size={24}
-                  color={disabledButtons.includes(2) || !currentImage ? "#666666" : isPosterActive ? "#31a8ff" : "#ffffff"}
-                />
-              </TouchableOpacity>
-
-              {/* Dashboard - Button 3 */}
-              <TouchableOpacity
-                style={[styles.bottomActionButton, showRefineModal && styles.bottomActionButtonActive]}
-                onPress={() => {
-                  setShowRefineModal(true);
-                  setShowReplicationModal(false);
-                  setShowIdeationModal(false);
-                  setShowAIStudioModal(false);
-                  setShowFiltersModal(false);
-                }}
-                disabled={loading || disabledButtons.includes(3)}
-              >
-                <MaterialIcons
-                  name="dashboard"
-                  size={24}
-                  color={disabledButtons.includes(3) ? "#666666" : showRefineModal ? "#31a8ff" : "#ffffff"}
-                />
-              </TouchableOpacity>
-
-              {/* Tools - Button 4 - Last button */}
-              <TouchableOpacity
-                style={[styles.bottomActionButton, showAIStudioModal && styles.bottomActionButtonActive]}
-                onPress={() => {
+                  setIsDragDropModeActive(false);
                   setShowAIStudioModal(true);
                   setShowFiltersModal(false);
                   setShowRefineModal(false);
                   setShowReplicationModal(false);
                   setShowIdeationModal(false);
+                  setShowSuggestions(false);
                 }}
                 disabled={loading || disabledButtons.includes(4)}
               >
                 <MaterialIcons
-                  name="tune"
+                  name="build"
                   size={24}
                   color={disabledButtons.includes(4) ? "#666666" : showAIStudioModal ? "#31a8ff" : "#ffffff"}
                 />
+                <Text style={[styles.bottomActionLabel, (!disabledButtons.includes(4) && !loading) && styles.bottomActionLabelActive]}>
+                  Tools
+                </Text>
               </TouchableOpacity>
-            </View>
+
+              {/* Layerize - New button */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, (layers.length > 0 || currentApiType === 'layerSegmentation') && styles.bottomActionButtonActive]}
+                onPress={async () => {
+                  if (!currentImage) return;
+                  setIsDragDropModeActive(false);
+                  setCurrentApiType('layerSegmentation');
+                  setLoading(true);
+                  try {
+                    await handleSegmentImage(currentImage);
+                    // Layers will be shown on the right automatically if successful (via floatingLayerThumbnail)
+                  } catch (error) {
+                    console.error('Layer segmentation failed:', error);
+                  } finally {
+                    setLoading(false);
+                    setCurrentApiType(null);
+                  }
+                }}
+                disabled={loading || !currentImage}
+              >
+                <MaterialIcons
+                  name="layers"
+                  size={24}
+                  color={loading || !currentImage ? "#666666" : (layers.length > 0) ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
+                  Layerize
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
 
           <View style={[styles.inputBarWrapper, loading && { opacity: 0.6 }]}>
@@ -3459,6 +3527,15 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     paddingTop: 12,
   },
+  bottomActionsScroll: {
+    flexGrow: 0,
+  },
+  bottomActionsScrollContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+  },
   bottomActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3485,8 +3562,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'transparent',
   },
+  bottomActionButtonWithLabel: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minWidth: 80,
+    gap: 4,
+  },
   bottomActionButtonActive: {
     backgroundColor: 'rgba(49, 168, 255, 0.15)',
+    borderRadius: 12,
+  },
+  bottomActionLabel: {
+    color: '#666666',
+    fontSize: 11,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  bottomActionLabelActive: {
+    color: '#ffffff',
   },
   aiSidebarToggle: {
     position: 'absolute',

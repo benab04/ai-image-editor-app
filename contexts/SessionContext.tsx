@@ -123,7 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                             headers: {
                                 'Content-Type': 'application/json',
                             },
-                            timeout: 10000,
+                            timeout: 180000, // 3 minutes timeout
                         }
                     );
 

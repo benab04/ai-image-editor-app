@@ -79,6 +79,7 @@ interface GestureCoordinatorProps {
   children: React.ReactNode;
   enabled: boolean;
   recentDrawingEndTimestamp?: number;
+  isDragDropModeActive?: boolean; // When drag-drop button is pressed
 }
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
@@ -114,12 +115,16 @@ export default function GestureCoordinator({
   children,
   enabled,
   recentDrawingEndTimestamp,
+  isDragDropModeActive = false,
 }: GestureCoordinatorProps) {
   // Screen size detection for responsive behavior
   const { width: screenWidth } = useWindowDimensions();
   const isSmallScreen = screenWidth < SMALL_SCREEN_THRESHOLD;
   const useDoubleClick = !isSmallScreen || Platform.OS === 'web'; // Use double-click on large screens/web
   const useLongPress = isSmallScreen && Platform.OS !== 'web'; // Use long-press on small screens/mobile
+  
+  // Use 0.5s timer when drag-drop mode is active, otherwise use normal duration
+  const longPressDuration = isDragDropModeActive ? 500 : LONG_PRESS_DURATION;
 
   // Local dimension tracking
   const [originalWidth, setOriginalWidth] = useState<number | null>(null);
@@ -298,7 +303,7 @@ export default function GestureCoordinator({
             SEGMENT_API,
             formData,
             {
-              timeout: 420000, // 7 minute timeout
+              timeout: 180000, // 3 minute timeout
               validateStatus: (status) => status < 500, // Don't throw on 4xx errors
               ...getFormDataAxiosConfig(),
             }
@@ -348,7 +353,7 @@ export default function GestureCoordinator({
     } catch (error: any) {
       // Handle different types of errors (only shown after all retries fail)
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-        console.error('❌ Segmentation failed: Request timeout (7 minutes exceeded)');
+        console.error('❌ Segmentation failed: Request timeout (3 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
       } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
         console.error('❌ Segmentation failed: Network error (after 3 retries)');
@@ -435,7 +440,7 @@ export default function GestureCoordinator({
             COMPOSE_API,
             formData,
             {
-              timeout: 420000, // 7 minute timeout
+              timeout: 180000, // 3 minute timeout
               ...getFormDataAxiosConfig(),
             }
           );
@@ -473,7 +478,7 @@ export default function GestureCoordinator({
     } catch (error: any) {
       // Handle different types of errors (only shown after all retries fail)
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-        console.error('❌ Composition failed: Request timeout (7 minutes exceeded)');
+        console.error('❌ Composition failed: Request timeout (3 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
       } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
         console.error('❌ Composition failed: Network error (after 3 retries)');
@@ -585,10 +590,11 @@ export default function GestureCoordinator({
           initialTouch.current = { x: locationX, y: locationY };
           savedTouchCoords.current = { x: locationX, y: locationY }; // Save for async use
 
-          // For small screens/mobile: Start long-press timer (1 second)
+          // For small screens/mobile: Start long-press timer
           // For large screens/web: Double-click will be handled in onPanResponderRelease
-          if (useLongPress) {
-            // console.log('⏱️ Starting 1s long-press timer...');
+          // When drag-drop mode is active, use 0.5s timer instead of normal duration
+          if (useLongPress || isDragDropModeActive) {
+            // console.log(`⏱️ Starting ${longPressDuration}ms long-press timer...`);
             longPressTimer.current = setTimeout(async () => {
               // If a drawing just ended recently, skip segmentation to avoid accidental triggers
               if (recentDrawingEndTimestamp && Date.now() - recentDrawingEndTimestamp < 500) {
@@ -611,7 +617,7 @@ export default function GestureCoordinator({
               }
 
               await activateDragDrop(savedTouchCoords.current.x, savedTouchCoords.current.y);
-            }, LONG_PRESS_DURATION) as unknown as number;
+            }, longPressDuration) as unknown as number;
           }
         }
       },

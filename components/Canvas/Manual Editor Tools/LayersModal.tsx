@@ -222,7 +222,7 @@ export default function LayersModal({
                   <MaterialIcons name="layers-clear" size={64} color="#666" />
                   <Text style={[styles.emptyText, isDarkMode && styles.textDark]}>No layers yet</Text>
                   <Text style={[styles.emptySubtext, isDarkMode && styles.textDark]}>
-                    Tap the + button to add a layer
+                    Use Layerize to segment your image into layers
                   </Text>
                 </View>
               ) : (
@@ -275,17 +275,6 @@ export default function LayersModal({
                 </ScrollView>
               )}
 
-              {/* Bottom Actions */}
-              <View style={styles.bottomActions}>
-                <TouchableOpacity style={styles.addButton} onPress={handleAddLayer}>
-                  <MaterialIcons name="add" size={20} color="#ffffff" />
-                  <Text style={styles.addButtonText}>New Layer</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.iconAction}>
-                  <MaterialIcons name="delete" size={24} color="#e84545" />
-                </TouchableOpacity>
-              </View>
             </View>
           </TouchableWithoutFeedback>
         </View>

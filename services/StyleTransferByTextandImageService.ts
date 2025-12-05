@@ -2,7 +2,7 @@ import axios from 'axios';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
-const TIMEOUT_DURATION = 300000; // 5 minutes in milliseconds
+const TIMEOUT_DURATION = 180000; // 3 minutes in milliseconds
 
 
 const GENERATE_ENDPOINT2 = `${API_BASE}/generate`;
@@ -22,7 +22,7 @@ export class StyleTransferByTextandImageService {
 
   private static handleTimeout(err: any): string {
     if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
-      return "Request timeout after 5 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
+      return "Request timeout after 3 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
     }
     return "";
   }

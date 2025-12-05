@@ -79,7 +79,7 @@ export async function createMasks(imageBase64: string, pointsPerBatch = 64): Pro
         console.log('📤 Sending request to SAM API...');
         const resp = await axios.post<CreateMasksResponse>(CREATE_MASKS_ENDPOINT, payload, {
             headers: { 'Content-Type': 'application/json' },
-            timeout: 120000,
+            timeout: 180000, // 3 minutes timeout
         });
 
         console.log('✅ SAM /create-masks SUCCESS');

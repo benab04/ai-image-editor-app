@@ -19,7 +19,7 @@ export const SessionConfig = {
     /**
      * Request timeout in milliseconds
      */
-    timeout: 10000,
+    timeout: 180000, // 3 minutes
 
     /**
      * Retry configuration

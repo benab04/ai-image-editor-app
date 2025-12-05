@@ -64,7 +64,7 @@ export class DoodleService {
         apiUrl,
         formData,
         {
-          timeout: 420000, // 7 minutes timeout (consistent with other APIs)
+          timeout: 180000, // 3 minutes timeout
           ...getFormDataAxiosConfig(),
         }
       );
@@ -141,7 +141,7 @@ export class DoodleService {
         errMessage = "Network error. Please check your internet connection and ensure the API server is accessible. If this is a CORS error, check server configuration.";
         console.error('❌ Network error - possible causes: CORS, server down, or connection issue');
       } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
-        errMessage = "Request timeout after 7 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
+        errMessage = "Request timeout after 3 minutes. The server took too long to respond. Please try again with a smaller image or simpler edit.";
       } else if (err.response?.status === 422) {
         // Validation error - log details for debugging
         if (err.response?.data?.detail) {

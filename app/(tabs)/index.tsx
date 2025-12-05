@@ -1,3 +1,4 @@
+// Import the white image asset as a local URI for canvasUri
 import { useUser } from '@clerk/clerk-expo';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -7,20 +8,21 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
-import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+import { Animated, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
+import PosterOpeningModal from '../../components/Canvas/PosterOpeningModal';
+
 import AdobePhotoshootModal from '../../components/HomePage/AdobePhotoshootModal';
 import AdobeStockModal from '../../components/HomePage/AdobeStockModal';
 import CameraModal from '../../components/HomePage/CameraModal';
 import CanvasSizeModal from '../../components/HomePage/CanvasSizeModal';
 import CatalogueSourceModal from '../../components/HomePage/CatalogueSourceModal';
-import FloatingPlusButton from '../../components/HomePage/FloatingPlusButton';
+
 import PermissionModal from '../../components/PermissionModal';
-import SignInPage from '../../components/authentication/sign-in';
-import { SignOutButton } from '../../components/authentication/sign-out-button';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
+import whiteImage from '../../components/assets/images/white_image.jpeg';
 
 // Detect whether Clerk publishable key is present at module load time.
 const _publishableKey =
@@ -36,7 +38,6 @@ const clerkEnabled = Boolean(_publishableKey);
 export default function HomeScreen() {
   console.log("Here first");
 
-  const colorScheme = useColorScheme();
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
   const { setCameraImage } = useCameraFlow();
@@ -65,7 +66,12 @@ export default function HomeScreen() {
     }
   }, [isSignedIn]);
   const [showCanvasSizeModal, setShowCanvasSizeModal] = useState(false);
+  const [showPosterModal, setShowPosterModal] = useState(false);
+  const [posterReferenceImage, setPosterReferenceImage] = useState<string | null>(null);
+  const [posterCanvasUri, setPosterCanvasUri] = useState<string>(whiteImage);
+  const [showCanvasOptionsModal, setShowCanvasOptionsModal] = useState(false);
   const [canvasModalMode, setCanvasModalMode] = useState<'manual' | 'ai'>('ai');
+  const [canvasSizeModalAction, setCanvasSizeModalAction] = useState<'poster' | 'canvas' | null>(null);
   const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
   const [showAdobePhotoshootModal, setShowAdobePhotoshootModal] = useState(false);
   const [showCatalogueSourceModal, setShowCatalogueSourceModal] = useState(false);
@@ -284,141 +290,73 @@ export default function HomeScreen() {
       </View>
 
 
+
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Let's get started section */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Let&apos;s get started</Text>
         </View>
-
         <View style={styles.actionButtons}>
-          {/* From your photos – keep current Adobe-style icon */}
+          {/* Create Poster Button */}
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={checkPermissionAndOpenPhotos}
+            onPress={() => {
+              clearAllState();
+              setPosterReferenceImage(null);
+              setCanvasSizeModalAction('poster');
+              setCanvasModalMode('ai');
+              setShowCanvasSizeModal(true);
+            }}
           >
             <LinearGradient
-              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
+              colors={['#1e3c72', '#2a5298']}
               start={{ x: 0.3, y: 0.0 }}
               end={{ x: 0.7, y: 1 }}
               style={styles.iconCircle}
             >
-              <Ionicons name="image-outline" size={28} color="#ffffff" />
+              <MaterialIcons name="auto-fix-high" size={32} color="#fff" />
             </LinearGradient>
-
-            <Text style={styles.actionText}>From your{'\n'}photos</Text>
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '500' }}>Create Poster</Text>
           </TouchableOpacity>
+          {/* Poster Opening Modal */}
+          <PosterOpeningModal
+            visible={showPosterModal}
+            onClose={() => setShowPosterModal(false)}
+            onSend={(prompt: string, mainImage: string) => {
+              // TODO: Implement API call for poster creation
+              setShowPosterModal(false);
+            }}
+            onAddReferenceImage={(uri: string) => setPosterReferenceImage(uri)}
+            referenceImage={posterReferenceImage}
+            canvasUri={posterCanvasUri}
+          />
 
-
-          {/* Adobe Camera */}
+          {/* Canvas Button */}
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={handleAdobeCamera}
+            onPress={() => {
+              setShowCanvasOptionsModal(true);
+            }}
           >
             <LinearGradient
-              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
+              colors={['#1e3c72', '#2a5298']}
               start={{ x: 0.3, y: 0.0 }}
               end={{ x: 0.7, y: 1 }}
               style={styles.iconCircle}
             >
-              <Ionicons name="camera" size={32} color="#ffffff" />
+              <MaterialIcons name="insert-drive-file" size={32} color="#fff" />
             </LinearGradient>
-            <Text style={styles.actionText}>Adobe{'\n'}Camera</Text>
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '500' }}>Canvas</Text>
           </TouchableOpacity>
-          {/* Generate an image – outlined sparkles */}
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleGenerateImage}
-          >
-            <LinearGradient
-              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
-              start={{ x: 0.3, y: 0.0 }}
-              end={{ x: 0.7, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <MaterialIcons name="flare" size={28} color="#ffffff" />
-            </LinearGradient>
-            <Text style={styles.actionText}>Generate{'\n'}an image</Text>
-          </TouchableOpacity>
-
-          {/* From Adobe Stock – new icon similar to PSD */}
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleAdobeStock}
-          >
-            <LinearGradient
-              colors={['rgba(255,255,255,0.22)', 'rgba(0,0,0,1)']} // tweak to taste
-              start={{ x: 0.3, y: 0.0 }}
-              end={{ x: 0.7, y: 1 }}
-              style={styles.iconCircle}
-            >
-              <Ionicons name="aperture-outline" size={28} color="#ffffff" />
-            </LinearGradient>
-            <Text style={styles.actionText}>From{'\n'}Adobe Stock</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Previous Files Section */}
-        <View style={styles.projectsSection}>
-          {localFileCount > 0 && (
-            <Text style={styles.sectionTitle}>Previous Files</Text>
-          )}
         </View>
 
       </ScrollView>
 
-      {/* Floating Plus Button */}
-      <FloatingPlusButton />
-
-      {/* Canvas Size Modal */}
-      <CanvasSizeModal
-        visible={showCanvasSizeModal}
-        onClose={() => setShowCanvasSizeModal(false)}
-        mode={canvasModalMode}
-      />
-
-      {/* Sign-in Modal (animated pop-in) */}
-      <Modal
-        visible={showSignInModal}
-        transparent
-        animationType="none"
-        onRequestClose={() => setShowSignInModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <Animated.View style={[styles.signInContainer, { transform: [{ scale: scaleAnim }], opacity: opacityAnim }]}>
-            <View style={styles.signInHeader}>
-              <Text style={styles.signInTitle}>Sign in</Text>
-              <Pressable onPress={() => setShowSignInModal(false)} style={styles.signInClose}>
-                <Text style={styles.signInCloseText}>✕</Text>
-              </Pressable>
-            </View>
-            {clerkEnabled ? (
-              <SignInPage />
-            ) : (
-              <View style={styles.signInFallback}>
-                <Text style={{ color: '#fff' }}>Authentication is not configured.</Text>
-                <Text style={{ color: '#999', marginTop: 8 }}>Set CLERK_PUBLISHABLE_KEY to enable sign-in.</Text>
-              </View>
-            )}
-          </Animated.View>
-        </View>
-      </Modal>
-
-      {/* Profile menu shown when signed in */}
-      <Modal visible={showProfileMenu} transparent animationType="fade" onRequestClose={() => setShowProfileMenu(false)}>
-        <View style={{ flex: 1 }}>
-          <Pressable style={{ flex: 1 }} onPress={() => setShowProfileMenu(false)} />
-          <View style={{ position: 'absolute', top: 60, right: 18, backgroundColor: '#0b0b0d', padding: 10, borderRadius: 10, width: 220, borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)' }}>
-            <Text style={{ color: '#fff', fontWeight: '700', marginBottom: 8 }}>{isSignedIn && user ? ((user.firstName || user.username || (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) || (user.emailAddresses && user.emailAddresses[0]?.emailAddress) || '?').toString()) : 'Account'}</Text>
-            <View style={{ height: 6 }} />
-            <SignOutButton onSignOut={() => setShowProfileMenu(false)} />
-          </View>
-        </View>
-      </Modal>
-
       {/* Adobe Stock Modal */}
-      <AdobeStockModal
+      < AdobeStockModal
         visible={showAdobeStockModal}
-        onClose={() => setShowAdobeStockModal(false)}
+        onClose={() => setShowAdobeStockModal(false)
+        }
       />
 
       {/* Adobe Photoshoot Modal */}
@@ -455,11 +393,149 @@ export default function HomeScreen() {
           router.push('/canvas-editor');
         }}
       />
-    </SafeAreaView>
+
+      {/* Canvas Options Modal - bottom sheet */}
+      <Modal
+        visible={showCanvasOptionsModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowCanvasOptionsModal(false)}
+      >
+        <TouchableOpacity
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}
+          activeOpacity={1}
+          onPress={() => setShowCanvasOptionsModal(false)}
+        >
+          <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+              <View style={{
+                backgroundColor: '#232323',
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+                padding: 24,
+                paddingBottom: 40,
+              }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+                  <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>Create new</Text>
+                  <TouchableOpacity onPress={() => setShowCanvasOptionsModal(false)}>
+                    <MaterialIcons name="close" size={26} color="#aaa" />
+                  </TouchableOpacity>
+                </View>
+                {/* Option 1: Create a new canvas */}
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16 }}
+                  onPress={() => {
+                    setShowCanvasOptionsModal(false);
+                    clearAllState();
+                    setCanvasSizeModalAction('canvas');
+                    setCanvasModalMode('manual');
+                    setTimeout(() => setShowCanvasSizeModal(true), 200);
+                  }}
+                >
+                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', marginRight: 16, borderWidth: 1, borderColor: '#444' }}>
+                    <MaterialIcons name="add" size={26} color="#fff" />
+                  </View>
+                  <View>
+                    <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600' }}>Create a new canvas</Text>
+                    <Text style={{ color: '#aaa', fontSize: 13, marginTop: 2 }}>Start with a blank canvas</Text>
+                  </View>
+                </TouchableOpacity>
+                {/* Option 2: Add from Photos */}
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16 }}
+                  onPress={() => {
+                    setShowCanvasOptionsModal(false);
+                    setTimeout(() => checkPermissionAndOpenPhotos(), 200);
+                  }}
+                >
+                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', marginRight: 16, borderWidth: 1, borderColor: '#444' }}>
+                    <MaterialIcons name="photo-library" size={24} color="#fff" />
+                  </View>
+                  <View>
+                    <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600' }}>Add from Photos</Text>
+                    <Text style={{ color: '#aaa', fontSize: 13, marginTop: 2 }}>Start with an image from your camera roll</Text>
+                  </View>
+                </TouchableOpacity>
+                {/* Option 3: Camera */}
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16 }}
+                  onPress={() => {
+                    setShowCanvasOptionsModal(false);
+                    setTimeout(() => setShowCamera(true), 200);
+                  }}
+                >
+                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', marginRight: 16, borderWidth: 1, borderColor: '#444' }}>
+                    <MaterialIcons name="photo-camera" size={24} color="#fff" />
+                  </View>
+                  <View>
+                    <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600' }}>Camera</Text>
+                    <Text style={{ color: '#aaa', fontSize: 13, marginTop: 2 }}>Capture a new photo with your camera</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* CanvasSizeModal - rendered as a proper modal outside ScrollView */}
+      <CanvasSizeModal
+        visible={showCanvasSizeModal}
+        onClose={() => {
+          setShowCanvasSizeModal(false);
+          setCanvasSizeModalAction(null);
+        }}
+        mode={canvasModalMode}
+        onSizeSelected={async (label: string, size: string) => {
+          const action = canvasSizeModalAction;
+          setCanvasSizeModalAction(null);
+          
+          if (action === 'poster') {
+            // For poster: generate blank canvas and show poster modal
+            try {
+              const { generateBlankCanvas } = await import('../../utils/imageUtils');
+              const blankCanvasUri = await generateBlankCanvas(size);
+              setPosterCanvasUri(blankCanvasUri);
+              setShowPosterModal(true);
+            } catch (error) {
+              console.error('Failed to generate blank canvas for poster:', error);
+              // Fallback to default white image
+              setPosterCanvasUri(whiteImage);
+              setShowPosterModal(true);
+            }
+          } else {
+            // For canvas: navigate to canvas-editor which will auto-generate the blank canvas
+            setTimeout(() => {
+              router.push('/canvas-editor');
+            }, 100);
+          }
+        }}
+      />
+    </SafeAreaView >
   );
 }
 
 const styles = StyleSheet.create({
+
+  actionButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingHorizontal: 20,
+  },
+  actionButton: {
+    alignItems: 'center',
+  },
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  actionText: {
+    color: '#ffffff',
+  },
   container: {
     flex: 1,
     backgroundColor: '#000000',
@@ -512,79 +588,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '600',
     color: '#ffffff',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    justifyContent: 'space-between',
-    marginBottom: 30,
-  },
-  actionButton: {
-    alignItems: 'center',
-    flex: 1,
-    paddingVertical: 4,
-  },
-  iconCircle: {
-    width: 55,
-    height: 55,
-    borderRadius: 34.5,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 10,
-
-    // Core look
-    backgroundColor: "rgba(0,0,0,0.85)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-
-    // Glow + depth
-    shadowColor: "#000",
-    shadowOpacity: 0.8,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 12, // Android
-    overflow: "hidden",
-  },
-  actionText: {
-    color: '#f5f5f5',
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  projectsSection: {
-    paddingTop: 10,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#ffffff',
-    paddingHorizontal: 20,
-    paddingBottom: 15,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  signInContainer: {
-    width: '100%',
-    maxWidth: 520,
-    backgroundColor: '#0f0f0f',
-    borderRadius: 12,
-    padding: 12,
-  },
-  signInHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  signInTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '600',
   },
   signInClose: {
     padding: 6,

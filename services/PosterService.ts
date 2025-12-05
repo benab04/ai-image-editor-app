@@ -3,7 +3,7 @@ import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formData
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
-const API_TIMEOUT = 420000; // 7 minutes
+const API_TIMEOUT = 180000; // 3 minutes
 
 // Rate limiting tracker for each endpoint
 let lastRequestTimes: Record<string, number> = {

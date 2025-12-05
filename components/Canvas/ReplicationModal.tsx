@@ -29,7 +29,7 @@ import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
-const API_TIMEOUT = 420000; // 7 minutes
+const API_TIMEOUT = 180000; // 3 minutes
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
 // Rate limiting tracker
@@ -575,6 +575,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       
       // Check for specific error types
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        // Timeout error handling
         errorMessage = 'Request timed out. The server took too long to respond. Please try again.';
       } else if (error.message?.includes('Network Error') || error.code === 'ERR_NETWORK') {
         // Network error could be CORS, connection refused, or endpoint not found

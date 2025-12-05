@@ -98,21 +98,55 @@ export async function convertImageToBase64(uri: string): Promise<string> {
 
     // For local file URIs (file://)
     // On web, file:// URIs are not accessible - return error
-    if (Platform.OS === 'web' && uri.startsWith('file://')) {
-      throw new Error('file:// URIs are not accessible on web. Please use a data URI or remote URL.');
+    if (Platform.OS === 'web') {
+      if (uri.startsWith('file://')) {
+        throw new Error('file:// URIs are not accessible on web. Please use a data URI or remote URL.');
+      }
+      // On web, if it's not a data URI or remote URL, try to fetch it
+      // This handles cases where the URI might be a blob or other web-compatible format
+      try {
+        const response = await fetch(uri);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch image: HTTP ${response.status}`);
+        }
+        const blob = await response.blob();
+        const base64String = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const result = reader.result;
+            if (typeof result === 'string') {
+              const base64 = result.split(',')[1];
+              resolve(base64);
+            } else {
+              reject(new Error('FileReader did not return a string'));
+            }
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        console.log('✅ Local image converted to base64 (web)');
+        return base64String;
+      } catch (fetchError) {
+        throw new Error(`Failed to convert image on web: ${fetchError instanceof Error ? fetchError.message : 'Unknown error'}`);
+      }
     }
 
     // On native, read from file system
-    const FileSystem = require('expo-file-system');
-    const { readAsStringAsync } = FileSystem;
-    
-    // console.log('📁 Local file detected, reading...');
-    const base64String = await readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.Base64
-    });
+    try {
+      const FileSystem = require('expo-file-system');
+      const { readAsStringAsync } = FileSystem;
+      
+      // console.log('📁 Local file detected, reading...');
+      const base64String = await readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64
+      });
 
-    // console.log('✅ Local image converted to base64');
-    return base64String;
+      // console.log('✅ Local image converted to base64');
+      return base64String;
+    } catch (fileSystemError) {
+      console.error('❌ Error reading from file system:', fileSystemError);
+      throw new Error(`Failed to read file: ${fileSystemError instanceof Error ? fileSystemError.message : 'Unknown error'}`);
+    }
   } catch (error) {
     console.error('❌ Error converting image to base64:', error);
     throw new Error(`Failed to convert image: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -129,8 +163,15 @@ export async function downloadRemoteImage(uri: string): Promise<string> {
     return uri;
   }
 
+  // On web, return the remote URL as-is (no local caching)
+  if (Platform.OS === 'web') {
+    return uri;
+  }
+
   try {
     console.log('📥 Downloading remote image to cache...');
+    const FileSystem = require('expo-file-system');
+    const { cacheDirectory, downloadAsync } = FileSystem;
     const localPath = `${cacheDirectory}downloaded_${Date.now()}.jpg`;
     const downloadResult = await downloadAsync(uri, localPath);
 
@@ -157,6 +198,14 @@ export async function saveImageLocally(
   fileNameBase?: string
 ): Promise<string | null> {
   try {
+    // On web, return the URI as-is (no local file system)
+    if (Platform.OS === 'web') {
+      return sourceUri;
+    }
+
+    const FileSystem = require('expo-file-system');
+    const { documentDirectory, writeAsStringAsync, copyAsync, EncodingType } = FileSystem;
+
     if (!documentDirectory) {
       console.warn('⚠️ No documentDirectory available');
       return null;
@@ -261,6 +310,14 @@ export async function generateBlankCanvas(dimensions: string): Promise<string> {
 // to  get locally stored images locally using expo-service
 export async function getLocalImageUris(): Promise<string[]> {
   try {
+    // On web, return empty array (no local file system)
+    if (Platform.OS === 'web') {
+      return [];
+    }
+
+    const FileSystem = require('expo-file-system');
+    const { documentDirectory, readDirectoryAsync } = FileSystem;
+
     if (!documentDirectory) {
       console.warn("⚠️ No documentDirectory available");
       return [];
@@ -285,6 +342,14 @@ export async function getLocalImageUris(): Promise<string[]> {
 
 export async function deleteLocalImage(uri: string | null): Promise<boolean> {
   try {
+    // On web, return false (no local file system)
+    if (Platform.OS === 'web') {
+      return false;
+    }
+
+    const FileSystem = require('expo-file-system');
+    const { documentDirectory, deleteAsync } = FileSystem;
+
     // Guard documentDirectory first
     const rootDir = documentDirectory; // string | null
 
@@ -316,6 +381,14 @@ export async function updateLocalImage(
   newSourceUri: string
 ): Promise<string | null> {
   try {
+    // On web, return the new source URI (no local file system)
+    if (Platform.OS === 'web') {
+      return newSourceUri;
+    }
+
+    const FileSystem = require('expo-file-system');
+    const { documentDirectory, writeAsStringAsync, copyAsync, EncodingType } = FileSystem;
+
     const rootDir = documentDirectory; // string | null
     if (!rootDir) {
       console.warn('⚠️ No documentDirectory available');

@@ -52,7 +52,8 @@ export default function ControlAIModal({ visible, onClose, targetImage }: Contro
       const response = await axios.get('https://api.example.com/control-ai/settings', {
         params: {
           imageId: targetImage,
-        }
+        },
+        timeout: 180000, // 3 minutes timeout
       });
       
       console.log('📊 Control settings fetched:', response.data);

@@ -93,7 +93,7 @@ export async function refineImage(
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
-                timeout: 420000, // 7 minutes timeout
+                timeout: 180000, // 3 minutes timeout
             }
         );
 
@@ -179,7 +179,7 @@ export async function refineImageWithFixedValue(
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
-                timeout: 420000, // 7 minutes timeout
+                timeout: 180000, // 3 minutes timeout
             }
         );
 

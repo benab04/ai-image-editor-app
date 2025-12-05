@@ -4,9 +4,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from 'react-native';
+import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
-import { useCameraFlow } from '../../contexts/CameraFlowContext';
 
 
 interface CanvasSizeModalProps {
@@ -15,6 +15,7 @@ interface CanvasSizeModalProps {
   mode?: 'manual' | 'ai';
   enabledOptions?: number[] | null; // Array of option indices to enable (all others disabled)
   smartCreationImageUri?: string | null; // Image URI for smart creation flow
+  onSizeSelected?: (label: string, size: string) => void; // Optional callback when size is selected
 }
 
 
@@ -89,7 +90,8 @@ export default function CanvasSizeModal({
   onClose,
   mode = 'manual',
   enabledOptions = null,
-  smartCreationImageUri = null
+  smartCreationImageUri = null,
+  onSizeSelected = null
 }: CanvasSizeModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -114,189 +116,194 @@ export default function CanvasSizeModal({
 
     onClose();
 
-    setTimeout(() => {
-      // Always navigate to canvas-editor
-      router.push('/canvas-editor');
-    }, 20);
-};
-
-
-const renderOptions = (options: any[], showPlatformName = false, platformName = '', platformIcon?: any, tabType: TabType = 'recent') => {
-  // Determine if this option should be enabled
-  // enabledOptions format: [recentIndex, otherIndex] for smart creation
-  // For Recent tab: check if index matches enabledOptions[0]
-  // For Other tab: check if index matches enabledOptions[1]
-  const isOptionEnabled = (index: number) => {
-    if (!enabledOptions || enabledOptions.length === 0) {
-      return true; // All enabled by default
+    // If onSizeSelected callback is provided, call it instead of navigating
+    if (onSizeSelected) {
+      onSizeSelected(label, size);
+    } else {
+      // Default behavior: navigate to canvas-editor
+      setTimeout(() => {
+        router.push('/canvas-editor');
+      }, 20);
     }
-    if (tabType === 'recent' && enabledOptions[0] !== undefined) {
-      return index === enabledOptions[0];
-    }
-    if (tabType === 'other' && enabledOptions[1] !== undefined) {
-      return index === enabledOptions[1];
-    }
-    // For social tab, all disabled if enabledOptions is set
-    if (tabType === 'social' && enabledOptions.length > 0) {
-      return false;
-    }
-    return true;
   };
 
-  return (
-    <View>
-      {showPlatformName && (
-        <View style={styles.platformHeader}>
-          <View style={styles.platformIconContainer}>
-            {platformIcon}
+
+  const renderOptions = (options: any[], showPlatformName = false, platformName = '', platformIcon?: any, tabType: TabType = 'recent') => {
+    // Determine if this option should be enabled
+    // enabledOptions format: [recentIndex, otherIndex] for smart creation
+    // For Recent tab: check if index matches enabledOptions[0]
+    // For Other tab: check if index matches enabledOptions[1]
+    const isOptionEnabled = (index: number) => {
+      if (!enabledOptions || enabledOptions.length === 0) {
+        return true; // All enabled by default
+      }
+      if (tabType === 'recent' && enabledOptions[0] !== undefined) {
+        return index === enabledOptions[0];
+      }
+      if (tabType === 'other' && enabledOptions[1] !== undefined) {
+        return index === enabledOptions[1];
+      }
+      // For social tab, all disabled if enabledOptions is set
+      if (tabType === 'social' && enabledOptions.length > 0) {
+        return false;
+      }
+      return true;
+    };
+
+    return (
+      <View>
+        {showPlatformName && (
+          <View style={styles.platformHeader}>
+            <View style={styles.platformIconContainer}>
+              {platformIcon}
+            </View>
+            <Text style={[styles.platformName, isDarkMode ? styles.textDark : styles.textLight]}>
+              {platformName}
+            </Text>
           </View>
-          <Text style={[styles.platformName, isDarkMode ? styles.textDark : styles.textLight]}>
-            {platformName}
-          </Text>
-        </View>
-      )}
-      {options.map((item, index) => {
-        const enabled = isOptionEnabled(index);
-        return (
-          <TouchableOpacity
-            key={index}
-            style={[
-              styles.optionItem,
-              isDarkMode ? styles.optionItemDark : styles.optionItemLight,
-              !enabled && styles.optionItemDisabled,
-            ]}
-            onPress={() => enabled && handleSelectSize(item.label, item.size)}
-            activeOpacity={enabled ? 0.7 : 1}
-            disabled={!enabled}
-          >
-            <View style={styles.optionLeft}>
-              <View style={styles.optionIconContainer}>
-                <Text style={styles.iconShape}>{item.icon}</Text>
-              </View>
-              <View style={styles.optionTextContainer}>
-                <Text style={[styles.optionLabel, isDarkMode ? styles.textDark : styles.textLight]}>
-                  {item.label}
-                </Text>
-                <Text style={[styles.optionSize, isDarkMode ? styles.textSecondaryDark : styles.textSecondaryLight]}>
-                  {item.size}
-                </Text>
-              </View>
-            </View>
-            <MaterialIcons name="more-vert" size={20} color={enabled ? (isDarkMode ? '#666' : '#999') : (isDarkMode ? '#333' : '#ccc')} />
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-};
-
-
-return (
-  <Modal
-    visible={visible}
-    transparent={true}
-    animationType="slide"
-    onRequestClose={onClose}
-  >
-    <View style={styles.overlay}>
-      <TouchableOpacity
-        style={styles.backdropTouchable}
-        activeOpacity={1}
-        onPress={onClose}
-      />
-
-
-      <View style={[
-        styles.modalContainer,
-        isDarkMode ? styles.modalContainerDark : styles.modalContainerLight
-      ]}>
-        <View style={styles.header}>
-          <Text style={[styles.title, isDarkMode ? styles.textDark : styles.textLight]}>
-            Create new canvas
-          </Text>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#1a1a1a'} />
-          </TouchableOpacity>
-        </View>
-
-
-        <View style={styles.tabsContainer}>
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              activeTab === 'recent' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
-            ]}
-            onPress={() => setActiveTab('recent')}
-          >
-            <Text style={[
-              styles.tabText,
-              activeTab === 'recent'
-                ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
-                : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
-            ]}>
-              Recent
-            </Text>
-          </TouchableOpacity>
-
-
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              activeTab === 'social' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
-            ]}
-            onPress={() => setActiveTab('social')}
-          >
-            <Text style={[
-              styles.tabText,
-              activeTab === 'social'
-                ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
-                : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
-            ]}>
-              Social
-            </Text>
-          </TouchableOpacity>
-
-
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              activeTab === 'other' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
-            ]}
-            onPress={() => setActiveTab('other')}
-          >
-            <Text style={[
-              styles.tabText,
-              activeTab === 'other'
-                ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
-                : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
-            ]}>
-              Other
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-
-        <ScrollView style={styles.contentContainer} showsVerticalScrollIndicator={false}>
-          {activeTab === 'recent' && renderOptions(recentOptions, false, '', undefined, 'recent')}
-
-
-          {activeTab === 'social' && (
-            <View>
-              {socialPlatforms.map((platform, idx) => (
-                <View key={idx}>
-                  {renderOptions(platform.options, true, platform.name, platform.icon, 'social')}
+        )}
+        {options.map((item, index) => {
+          const enabled = isOptionEnabled(index);
+          return (
+            <TouchableOpacity
+              key={index}
+              style={[
+                styles.optionItem,
+                isDarkMode ? styles.optionItemDark : styles.optionItemLight,
+                !enabled && styles.optionItemDisabled,
+              ]}
+              onPress={() => enabled && handleSelectSize(item.label, item.size)}
+              activeOpacity={enabled ? 0.7 : 1}
+              disabled={!enabled}
+            >
+              <View style={styles.optionLeft}>
+                <View style={styles.optionIconContainer}>
+                  <Text style={styles.iconShape}>{item.icon}</Text>
                 </View>
-              ))}
-            </View>
-          )}
-
-
-          {activeTab === 'other' && renderOptions(otherOptions, false, '', undefined, 'other')}
-        </ScrollView>
+                <View style={styles.optionTextContainer}>
+                  <Text style={[styles.optionLabel, isDarkMode ? styles.textDark : styles.textLight]}>
+                    {item.label}
+                  </Text>
+                  <Text style={[styles.optionSize, isDarkMode ? styles.textSecondaryDark : styles.textSecondaryLight]}>
+                    {item.size}
+                  </Text>
+                </View>
+              </View>
+              <MaterialIcons name="more-vert" size={20} color={enabled ? (isDarkMode ? '#666' : '#999') : (isDarkMode ? '#333' : '#ccc')} />
+            </TouchableOpacity>
+          );
+        })}
       </View>
-    </View>
-  </Modal>
-);
+    );
+  };
+
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <View style={styles.overlay}>
+        <TouchableOpacity
+          style={styles.backdropTouchable}
+          activeOpacity={1}
+          onPress={onClose}
+        />
+
+
+        <View style={[
+          styles.modalContainer,
+          isDarkMode ? styles.modalContainerDark : styles.modalContainerLight
+        ]}>
+          <View style={styles.header}>
+            <Text style={[styles.title, isDarkMode ? styles.textDark : styles.textLight]}>
+              Create new canvas
+            </Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#1a1a1a'} />
+            </TouchableOpacity>
+          </View>
+
+
+          <View style={styles.tabsContainer}>
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                activeTab === 'recent' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
+              ]}
+              onPress={() => setActiveTab('recent')}
+            >
+              <Text style={[
+                styles.tabText,
+                activeTab === 'recent'
+                  ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
+                  : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
+              ]}>
+                Recent
+              </Text>
+            </TouchableOpacity>
+
+
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                activeTab === 'social' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
+              ]}
+              onPress={() => setActiveTab('social')}
+            >
+              <Text style={[
+                styles.tabText,
+                activeTab === 'social'
+                  ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
+                  : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
+              ]}>
+                Social
+              </Text>
+            </TouchableOpacity>
+
+
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                activeTab === 'other' && (isDarkMode ? styles.tabActiveDark : styles.tabActiveLight)
+              ]}
+              onPress={() => setActiveTab('other')}
+            >
+              <Text style={[
+                styles.tabText,
+                activeTab === 'other'
+                  ? (isDarkMode ? styles.tabTextActiveDark : styles.tabTextActiveLight)
+                  : (isDarkMode ? styles.tabTextInactiveDark : styles.tabTextInactiveLight)
+              ]}>
+                Other
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+
+          <ScrollView style={styles.contentContainer} showsVerticalScrollIndicator={false}>
+            {activeTab === 'recent' && renderOptions(recentOptions, false, '', undefined, 'recent')}
+
+
+            {activeTab === 'social' && (
+              <View>
+                {socialPlatforms.map((platform, idx) => (
+                  <View key={idx}>
+                    {renderOptions(platform.options, true, platform.name, platform.icon, 'social')}
+                  </View>
+                ))}
+              </View>
+            )}
+
+
+            {activeTab === 'other' && renderOptions(otherOptions, false, '', undefined, 'other')}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 
@@ -310,7 +317,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalContainer: {
-    height: height * 0.5,
+    height: height * 0.4, // decreased by 20%
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingBottom: 20,

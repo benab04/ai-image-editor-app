@@ -8,6 +8,10 @@
 import axios from 'axios';
 import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 
+const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
+const SEGMENT_API = `${API_BASE}/api/v1/segment-everything`;
+const EDIT_API = `${API_BASE}/api/v1/edit`;
+
 export interface SegmentedLayer {
   layer_image: string; // base64
   mask_image: string;  // base64
@@ -33,8 +37,8 @@ class LayerSegmentationService {
   private editApiUrl: string;
 
   constructor() {
-    this.segmentApiUrl = process.env.EXPO_PUBLIC_SEGMENT_API || '';
-    this.editApiUrl = process.env.EXPO_PUBLIC_EDIT_API || '';
+    this.segmentApiUrl = SEGMENT_API;
+    this.editApiUrl = EDIT_API;
 
     if (!this.segmentApiUrl || !this.editApiUrl) {
       console.warn('Layer Segmentation API URLs not configured in environment');
@@ -63,6 +67,7 @@ class LayerSegmentationService {
         this.segmentApiUrl,
         formData,
         {
+          timeout: 180000, // 3 minutes timeout
           ...getFormDataAxiosConfig(),
         }
       );
@@ -102,27 +107,41 @@ class LayerSegmentationService {
     try {
       console.log('✏️ Calling EDIT_API with prompt:', prompt);
 
-      const response = await fetch(this.editApiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          original_image: originalImage,
-          mask_image: maskImage,
-          prompt: prompt,
-        }),
-      });
+      // Create AbortController for timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 180000); // 3 minutes timeout
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`EDIT_API failed: ${response.status} - ${errorText}`);
+      try {
+        const response = await fetch(this.editApiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            original_image: originalImage,
+            mask_image: maskImage,
+            prompt: prompt,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`EDIT_API failed: ${response.status} - ${errorText}`);
+        }
+
+        const data: EditAPIResponse = await response.json();
+
+        console.log(`✅ EDIT_API returned edited image with ${data.new_layers.length} new layers`);
+        return data;
+      } catch (fetchError: any) {
+        clearTimeout(timeoutId);
+        if (fetchError.name === 'AbortError') {
+          throw new Error('Request timeout after 3 minutes');
+        }
+        throw fetchError;
       }
-
-      const data: EditAPIResponse = await response.json();
-
-      console.log(`✅ EDIT_API returned edited image with ${data.new_layers.length} new layers`);
-      return data;
     } catch (error) {
       console.error('❌ Error in editLayer:', error);
       throw error;

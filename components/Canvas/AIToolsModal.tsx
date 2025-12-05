@@ -3,7 +3,6 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { BlurView } from 'expo-blur';
 import React, { useEffect, useState } from 'react';
 import {
-    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -47,50 +46,55 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
     }, [visible]);
 
     const tools: Tool[] = [
-        // Row 1 - Top 4 (Purplish glassmorphism)
-        // {
-        //     id: 'projects',
-        //     icon: 'folder-outline',
-        //     iconLibrary: 'Ionicons',
-        //     label: 'Projects',
-        //     onPress: () => {
-        //         if (onProjectsPress) {
-        //             onProjectsPress();
-        //         }
-        //         onClose();
-        //     }
-        // },
+        // Row 1: Crop, Color, Filters
         {
-            id: 'sketch-to-image', icon: 'pencil-outline', iconLibrary: 'Ionicons', label: 'Sketch to Image', onPress: () => {
-                setActiveTool('sketch_to_image');
-                if (onToolSelect) {
-                    onToolSelect('sketch_to_image');
-                }
-                onClose();
-            }
+            id: 'crop',
+            icon: 'crop',
+            iconLibrary: 'MaterialIcons',
+            label: 'Crop',
+            onPress: () => handleToolPress('crop')
         },
-        // {
-        //     id: 'ai-style', icon: 'flash', iconLibrary: 'Ionicons', label: 'AI Style', onPress: () => {
-        //         setActiveTool('filters');
-        //         if (onToolSelect) {
-        //             onToolSelect('filters');
-        //         }
-        //         onClose();
-        //     }
-        // },
-        // Row 2 - Plain tools
         {
-            id: 'add-text', icon: 'format-size', iconLibrary: 'MaterialIcons', label: 'Add Text', onPress: () => {
-                // Call the parent's toggle handler
+            id: 'color',
+            icon: 'palette',
+            iconLibrary: 'MaterialIcons',
+            label: 'Color',
+            onPress: () => handleToolPress('color')
+        },
+        {
+            id: 'filters',
+            icon: 'auto-awesome',
+            iconLibrary: 'MaterialIcons',
+            label: 'Filters',
+            onPress: () => handleToolPress('filters')
+        },
+        // Row 2: Sharpen, Eraser, Text
+        {
+            id: 'sharpen',
+            icon: 'image',
+            iconLibrary: 'MaterialIcons',
+            label: 'Sharpen',
+            onPress: () => handleToolPress('sharpen')
+        },
+        {
+            id: 'eraser',
+            icon: 'auto-fix-off',
+            iconLibrary: 'MaterialIcons',
+            label: 'Eraser',
+            onPress: () => handleToolPress('erase')
+        },
+        {
+            id: 'add-text',
+            icon: 'text-fields',
+            iconLibrary: 'MaterialIcons',
+            label: 'Text',
+            onPress: () => {
                 if (onTextToolPress) {
                     onTextToolPress();
                 }
-                // Close modal after toggling
                 onClose();
             }
         },
-        { id: 'color', icon: 'color-palette-outline', iconLibrary: 'Ionicons', label: 'Color', onPress: () => handleToolPress('color') },
-        { id: 'sharpen', icon: 'image-outline', iconLibrary: 'Ionicons', label: 'Sharpen', onPress: () => handleToolPress('sharpen') },
     ];
 
     const handleToolPress = (toolId: string) => {
@@ -155,43 +159,33 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
                         </TouchableOpacity>
                     </View>
 
-                    {/* Tools Grid with ScrollView */}
-                    <ScrollView
-                        style={styles.toolsScrollView}
-                        showsVerticalScrollIndicator={false}
-                        bounces={true}
-                        scrollEnabled={true}
-                    >
-                        <View style={styles.toolsGrid}>
-                            {tools.map((tool, index) => {
-                                const isTopFour = index < 4;
-                                const IconComponent = tool.iconLibrary === 'Ionicons' ? Ionicons : MaterialIcons;
-                                // Check if this tool is active (match tool.id for most, but sketch-to-image maps to sketch_to_image)
-                                const toolActiveId = tool.id === 'sketch-to-image' ? 'sketch_to_image' : tool.id;
-                                const isActive = activeTool === toolActiveId || selectedToolId === toolActiveId;
+                    {/* Tools Grid - 3 columns, 2 rows */}
+                    <View style={styles.toolsGrid}>
+                        {tools.map((tool, index) => {
+                            const IconComponent = tool.iconLibrary === 'Ionicons' ? Ionicons : MaterialIcons;
+                            const toolActiveId = tool.id === 'sketch-to-image' ? 'sketch_to_image' : tool.id;
+                            const isActive = activeTool === toolActiveId || selectedToolId === toolActiveId;
 
-                                return (
-                                    <TouchableOpacity
-                                        key={tool.id}
-                                        style={[
-                                            styles.toolButton,
-                                            isTopFour && styles.toolButtonPurple,
-                                            isActive && styles.toolButtonActive
-                                        ]}
-                                        onPress={tool.onPress}
-                                        disabled={disabled}
-                                    >
-                                        <IconComponent
-                                            name={tool.icon as any}
-                                            size={32}
-                                            color={isActive ? "#31a8ff" : "#ffffff"}
-                                        />
-                                        <Text style={[styles.toolLabel, isActive && styles.toolLabelActive]}>{tool.label}</Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    </ScrollView>
+                            return (
+                                <TouchableOpacity
+                                    key={tool.id}
+                                    style={[
+                                        styles.toolButton,
+                                        isActive && styles.toolButtonActive
+                                    ]}
+                                    onPress={tool.onPress}
+                                    disabled={disabled}
+                                >
+                                    <IconComponent
+                                        name={tool.icon as any}
+                                        size={32}
+                                        color={isActive ? "#31a8ff" : "#ffffff"}
+                                    />
+                                    <Text style={[styles.toolLabel, isActive && styles.toolLabelActive]}>{tool.label}</Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
                 </BlurView>
             </View>
         </>
@@ -209,7 +203,7 @@ const styles = StyleSheet.create({
         left: 8,
         right: 8,
         bottom: 88,
-        maxHeight: 280,
+        maxHeight: 220,
         borderRadius: 12,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: -4 },
@@ -220,7 +214,8 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgb(0,0,0,1)', // hidden = transparent
     },
     modalContainer: {
-        height: 280,
+        minHeight: 200,
+        maxHeight: 220,
         borderRadius: 12,
         overflow: 'hidden',
         borderWidth: 1,
@@ -250,9 +245,6 @@ const styles = StyleSheet.create({
     closeButton: {
         padding: 4,
     },
-    toolsScrollView: {
-        flex: 1,
-    },
     toolsGrid: {
         paddingTop: 16,
         paddingHorizontal: 16,
@@ -260,9 +252,10 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 12,
+        justifyContent: 'space-between',
     },
     toolButton: {
-        width: '22%',
+        width: '30%', // 3 columns: ~30% each with gaps
         height: 90,
         alignItems: 'center',
         justifyContent: 'flex-start',
@@ -274,10 +267,6 @@ const styles = StyleSheet.create({
         borderRadius: 18,
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.15)',
-    },
-    toolButtonPurple: {
-        backgroundColor: 'rgba(138, 43, 226, 0.18)',
-        borderColor: 'rgba(138, 43, 226, 0.35)',
     },
     toolButtonActive: {
         backgroundColor: 'rgba(49, 168, 255, 0.15)',

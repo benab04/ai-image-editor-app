@@ -6,7 +6,7 @@ import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formD
 
 // API Base URLs
 const ADOBE_API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
-const API_TIMEOUT = 420000;
+const API_TIMEOUT = 180000; // 3 minutes
 
 let lastRequestTimes = { suggestions: 0, process: 0 };
 
