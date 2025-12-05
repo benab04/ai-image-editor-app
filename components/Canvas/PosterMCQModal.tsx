@@ -203,7 +203,9 @@ export default function PosterMCQModal({
                     <View style={styles.headerTitleContainer}>
                         <Text style={styles.headerTitle}>Customize Your Poster</Text>
                         <Text style={styles.headerSubtitle}>
-                            {answeredCount} of {questions.length} answered
+                            {isTextOverlayStage && questions.length === 0 
+                                ? 'Text Overlay' 
+                                : `${answeredCount} of ${questions.length} answered`}
                         </Text>
                     </View>
 
@@ -218,16 +220,29 @@ export default function PosterMCQModal({
                     keyboardShouldPersistTaps="handled"
                 >
                     {/* Generated Image Preview (for text overlay stage) - Now inside ScrollView */}
-                    {generatedImageBase64 && isTextOverlayStage && (
-                        <View style={styles.imagePreviewContainer}>
-                            <Text style={styles.imagePreviewTitle}>Generated Poster</Text>
-                            <Image
-                                source={{ uri: generatedImageBase64 }}
-                                style={styles.imagePreview}
-                                resizeMode="contain"
-                            />
-                        </View>
-                    )}
+                    {(() => {
+                        console.log('🖼️ PosterMCQModal image check:', {
+                            hasGeneratedImageBase64: !!generatedImageBase64,
+                            isTextOverlayStage,
+                            imageUri: generatedImageBase64 ? generatedImageBase64.substring(0, 50) + '...' : null,
+                        });
+                        return generatedImageBase64 && isTextOverlayStage ? (
+                            <View style={styles.imagePreviewContainer}>
+                                <Text style={styles.imagePreviewTitle}>Generated Poster</Text>
+                                <Image
+                                    source={{ uri: generatedImageBase64 }}
+                                    style={styles.imagePreview}
+                                    resizeMode="contain"
+                                    onError={(error) => {
+                                        console.error('❌ Image load error:', error);
+                                    }}
+                                    onLoad={() => {
+                                        console.log('✅ Image loaded successfully');
+                                    }}
+                                />
+                            </View>
+                        ) : null;
+                    })()}
                     {questions.map((question, qIndex) => {
                         const hasCustomText = customTexts[question.id]?.trim();
                         const hasRegularAnswer = selectedAnswers[question.id] && !hasCustomText && selectedAnswers[question.id] !== customTexts[question.id];
@@ -284,7 +299,14 @@ export default function PosterMCQModal({
                                                             styles.optionValue,
                                                             isSelected && styles.optionValueSelected
                                                         ]}>
-                                                            {option.value || 'Option'}
+                                                            {(() => {
+                                                                let value = option.value || 'Option';
+                                                                // Remove array brackets if present
+                                                                if (typeof value === 'string') {
+                                                                    value = value.replace(/^\[|\]$/g, '').trim();
+                                                                }
+                                                                return value;
+                                                            })()}
                                                         </Text>
                                                     </View>
 
@@ -293,7 +315,14 @@ export default function PosterMCQModal({
                                                             styles.optionEffect,
                                                             isSelected && styles.optionEffectSelected
                                                         ]}>
-                                                            {Array.isArray(option.effect) ? option.effect.join(', ') : option.effect}
+                                                            {(() => {
+                                                                let effect = Array.isArray(option.effect) ? option.effect.join(', ') : option.effect;
+                                                                // Remove array brackets if present
+                                                                if (typeof effect === 'string') {
+                                                                    effect = effect.replace(/^\[|\]$/g, '').trim();
+                                                                }
+                                                                return effect;
+                                                            })()}
                                                         </Text>
                                                     )}
                                                 </TouchableOpacity>

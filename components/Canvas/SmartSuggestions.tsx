@@ -187,7 +187,8 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
           ? imageBase64
           : `data:image/png;base64,${imageBase64}`;
         onApplyImage(finalImageUri);
-        setTimeout(() => onClose(), 300000); // 5 minutes = 300000ms
+        // Auto close modal immediately after output is fetched
+        onClose();
       } else {
         throw new Error('Invalid process response');
       }

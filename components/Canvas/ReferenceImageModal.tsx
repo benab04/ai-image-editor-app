@@ -15,6 +15,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import CatalogueSourceModal from '../HomePage/CatalogueSourceModal';
+import AdobeStockModal from '../HomePage/AdobeStockModal';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -30,6 +32,8 @@ export default function ReferenceImageModal({ visible, onClose, onImageSelected,
   const [showCropView, setShowCropView] = useState(false);
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
   const [displaySize, setDisplaySize] = useState({ width: 0, height: 0 });
+  const [showSourceModal, setShowSourceModal] = useState(false);
+  const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
 
   // Crop rectangle state
   const [crop, setCrop] = useState({
@@ -84,6 +88,11 @@ export default function ReferenceImageModal({ visible, onClose, onImageSelected,
   }, [initialImageUri, visible]);
 
   const handleSelectImage = async () => {
+    setShowSourceModal(true);
+  };
+
+  const handleSelectFromGallery = async () => {
+    setShowSourceModal(false);
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       alert('Sorry, we need camera roll permissions to upload images!');
@@ -98,46 +107,49 @@ export default function ReferenceImageModal({ visible, onClose, onImageSelected,
 
     if (!result.canceled) {
       const uri = result.assets[0].uri;
-
-      // Get image dimensions
-      Image.getSize(
-        uri,
-        (width, height) => {
-          // Calculate display dimensions
-          const maxWidth = SCREEN_WIDTH * 0.85;
-          const maxHeight = SCREEN_HEIGHT * 0.6;
-          const aspectRatio = width / height;
-
-          let displayWidth = maxWidth;
-          let displayHeight = displayWidth / aspectRatio;
-
-          if (displayHeight > maxHeight) {
-            displayHeight = maxHeight;
-            displayWidth = displayHeight * aspectRatio;
-          }
-
-          setImageSize({ width, height });
-          setDisplaySize({ width: displayWidth, height: displayHeight });
-
-          // Initialize crop rectangle with padding
-          setCrop({
-            left: 10,
-            top: 10,
-            right: displayWidth - 10,
-            bottom: displayHeight - 10,
-          });
-
-          setTempImageUri(uri);
-          setShowCropView(true);
-        },
-        (error) => {
-          console.error('Failed to get image size:', error);
-          // Fallback: use image directly without crop
-          onImageSelected(uri);
-          handleClose();
-        }
-      );
+      processSelectedImage(uri);
     }
+  };
+
+  const processSelectedImage = (uri: string) => {
+    // Get image dimensions
+    Image.getSize(
+      uri,
+      (width, height) => {
+        // Calculate display dimensions
+        const maxWidth = SCREEN_WIDTH * 0.85;
+        const maxHeight = SCREEN_HEIGHT * 0.6;
+        const aspectRatio = width / height;
+
+        let displayWidth = maxWidth;
+        let displayHeight = displayWidth / aspectRatio;
+
+        if (displayHeight > maxHeight) {
+          displayHeight = maxHeight;
+          displayWidth = displayHeight * aspectRatio;
+        }
+
+        setImageSize({ width, height });
+        setDisplaySize({ width: displayWidth, height: displayHeight });
+
+        // Initialize crop rectangle with padding
+        setCrop({
+          left: 10,
+          top: 10,
+          right: displayWidth - 10,
+          bottom: displayHeight - 10,
+        });
+
+        setTempImageUri(uri);
+        setShowCropView(true);
+      },
+      (error) => {
+        console.error('Failed to get image size:', error);
+        // Fallback: use image directly without crop
+        onImageSelected(uri);
+        handleClose();
+      }
+    );
   };
 
   const handleCropConfirm = async () => {
@@ -577,6 +589,27 @@ export default function ReferenceImageModal({ visible, onClose, onImageSelected,
           </View>
         </View>
       </Modal>
+
+      {/* Source Selection Modal (Gallery or Adobe Stock) */}
+      <CatalogueSourceModal
+        visible={showSourceModal}
+        onClose={() => setShowSourceModal(false)}
+        onSelectGallery={handleSelectFromGallery}
+        onSelectAdobeStock={() => {
+          setShowSourceModal(false);
+          setShowAdobeStockModal(true);
+        }}
+      />
+
+      {/* Adobe Stock Modal */}
+      <AdobeStockModal
+        visible={showAdobeStockModal}
+        onClose={() => setShowAdobeStockModal(false)}
+        onImageSelect={(imageUrl) => {
+          processSelectedImage(imageUrl);
+          setShowAdobeStockModal(false);
+        }}
+      />
     </>
   );
 }

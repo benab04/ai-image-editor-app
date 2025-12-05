@@ -22,7 +22,56 @@ import PermissionModal from '../../components/PermissionModal';
 import { useCameraFlow } from '../../contexts/CameraFlowContext';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
+import { useImage } from '../../contexts/ImageContext';
 import whiteImage from '../../components/assets/images/white_image.jpeg';
+
+// Adobe Stock Categories
+const STOCK_CATEGORIES = [
+    {
+        name: 'Food',
+        images: [
+            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400',
+            'https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400',
+            'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400',
+            'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400',
+            'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=400',
+            'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=400',
+        ],
+    },
+    {
+        name: 'Technology',
+        images: [
+            'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400',
+            'https://images.unsplash.com/photo-1484417894907-623942c8ee29?w=400',
+            'https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=400',
+            'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=400',
+            'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400',
+            'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400',
+        ],
+    },
+    {
+        name: 'Nature',
+        images: [
+            'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=400',
+            'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400',
+            'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400',
+            'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?w=400',
+            'https://images.unsplash.com/photo-1426604966848-d7adac402bff?w=400',
+            'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400',
+        ],
+    },
+    {
+        name: 'Portraits',
+        images: [
+            'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
+            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
+            'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400',
+            'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=400',
+            'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400',
+            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
+        ],
+    },
+];
 
 // Detect whether Clerk publishable key is present at module load time.
 const _publishableKey =
@@ -41,6 +90,7 @@ export default function HomeScreen() {
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
   const { setCameraImage } = useCameraFlow();
+  const { setSharedImage } = useImage();
   const router = useRouter();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
@@ -102,7 +152,7 @@ export default function HomeScreen() {
 
   // Load projects when screen comes into focus
   useFocusEffect(
-    useCallback(() => {
+    useCallback(() => { 
     }, [])
   );
 
@@ -272,7 +322,7 @@ export default function HomeScreen() {
               }
             }}
           >
-            <View style={styles.profileIcon}>
+            {/* <View style={styles.profileIcon}>
               <Text style={styles.profileText}>
                 {isSignedIn && user ? (
                   // First letter of display name / firstName / username / email
@@ -284,7 +334,7 @@ export default function HomeScreen() {
                   <Ionicons name="person-add" size={22} color="#ffffff" />
                 )}
               </Text>
-            </View>
+            </View> */}
           </TouchableOpacity>
         </View>
       </View>
@@ -348,6 +398,79 @@ export default function HomeScreen() {
             </LinearGradient>
             <Text style={{ color: '#fff', fontSize: 14, fontWeight: '500' }}>Canvas</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Adobe Stock Image Buttons */}
+        <View style={[styles.stockImagesContainer, { marginTop: 28, paddingHorizontal: 20, flexDirection: 'row', gap: 16, justifyContent: 'center' }]}>
+          <TouchableOpacity
+            style={styles.stockImageButton}
+            onPress={() => {
+              // Open first Adobe Stock image directly in canvas
+              const stockImageUrl = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400';
+              setSharedImage(stockImageUrl);
+              setEditorMode('ai');
+              router.push('/canvas-editor');
+            }}
+          >
+            <Image
+              source={{ uri: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200&h=200' }}
+              style={styles.stockImageThumbnail}
+              resizeMode="cover"
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.stockImageButton}
+            onPress={() => {
+              // Open second Adobe Stock image directly in canvas
+              const stockImageUrl = 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400';
+              setSharedImage(stockImageUrl);
+              setEditorMode('ai');
+              router.push('/canvas-editor');
+            }}
+          >
+            <Image
+              source={{ uri: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=200&h=200' }}
+              style={styles.stockImageThumbnail}
+              resizeMode="cover"
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Adobe Stock Section */}
+        <View style={styles.adobeStockSection}>
+          <Text style={styles.adobeStockHeading}>Adobe Stock</Text>
+          
+          {STOCK_CATEGORIES.map((category, categoryIndex) => (
+            <View key={categoryIndex} style={styles.categoryContainer}>
+              <Text style={styles.categoryName}>{category.name}</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.horizontalScroll}
+                contentContainerStyle={styles.horizontalScrollContent}
+              >
+                {category.images.map((imageUrl, imageIndex) => (
+                  <TouchableOpacity
+                    key={imageIndex}
+                    style={styles.stockImageCard}
+                    onPress={() => {
+                      setSharedImage(imageUrl);
+                      setEditorMode('ai');
+                      router.push('/canvas-editor');
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Image
+                      source={{ uri: imageUrl }}
+                      style={styles.stockImageCardImage}
+                      resizeMode="cover"
+                    />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          ))}
         </View>
 
       </ScrollView>
@@ -532,6 +655,45 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 8,
+  },
+  adobeStockSection: {
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+  },
+  adobeStockHeading: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginBottom: 20,
+  },
+  categoryContainer: {
+    marginBottom: 24,
+  },
+  categoryName: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 12,
+    paddingLeft: 4,
+  },
+  horizontalScroll: {
+    marginLeft: -4,
+  },
+  horizontalScrollContent: {
+    paddingRight: 20,
+    gap: 12,
+  },
+  stockImageCard: {
+    width: 140,
+    height: 180,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#2a2a2a',
+    marginRight: 12,
+  },
+  stockImageCardImage: {
+    width: '100%',
+    height: '100%',
   },
   actionText: {
     color: '#ffffff',

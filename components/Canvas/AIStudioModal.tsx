@@ -76,7 +76,7 @@ export default function AIStudioModal({ visible, onClose, currentImage }: AIStud
                         <TouchableOpacity style={styles.headerButton} onPress={handleRedo}>
                             <MaterialIcons name="redo" size={24} color="#ffffff" />
                         </TouchableOpacity>
-                        <ShareButton isDarkMode={true} />
+                        {/* <ShareButton isDarkMode={true} /> */}
                     </View>
                 </View>
 

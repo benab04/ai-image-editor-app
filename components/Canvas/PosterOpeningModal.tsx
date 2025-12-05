@@ -1,8 +1,15 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Keyboard, Modal, PanResponder, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Image, Keyboard, Modal, PanResponder, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCanvas } from '../../contexts/CanvasContext';
+import { useEditor } from '../../contexts/EditorContext';
+import { useImage } from '../../contexts/ImageContext';
+import { PosterService, GenerateResponse } from '../../services/PosterService';
+import AdobeStockModal from '../HomePage/AdobeStockModal';
+import PosterMCQModal from './PosterMCQModal';
 import whiteimg from '../assets/images/white_image.jpeg';
 
 // Props: visible, onClose, onSend, onAddReferenceImage, referenceImage, canvasUri
@@ -27,6 +34,14 @@ export default function PosterOpeningModal({
     const [inputFocused, setInputFocused] = useState(false);
     const [showComparisonSlider, setShowComparisonSlider] = useState(false);
     const [sliderPosition, setSliderPosition] = useState(0.5);
+    const [posterLoading, setPosterLoading] = useState(false);
+    const [showPosterMCQModal, setShowPosterMCQModal] = useState(false);
+    const [posterMCQData, setPosterMCQData] = useState<(GenerateResponse & { generated_image_base64?: string; text_question?: any }) | null>(null);
+    const [generatedImageUri, setGeneratedImageUri] = useState<string | null>(null);
+    const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
+    const { setEditorMode } = useEditor();
+    const { setSharedImage } = useImage();
+    const router = useRouter();
     const { dimensions } = useCanvas();
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
     const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
@@ -112,13 +127,72 @@ export default function PosterOpeningModal({
         };
     };
 
-    // When user presses send, use referenceImage if present, else canvasUri
-    const handleSend = () => {
+    // When user presses send, call PosterService API
+    const handleSend = async () => {
         if (!prompt.trim()) return;
+        
         const mainImage = referenceImage || canvasUri;
-        onSend(prompt.trim(), mainImage);
-        setPrompt('');
+        setPosterLoading(true);
         Keyboard.dismiss();
+
+        try {
+            console.log('📸 Poster: Uploading image and getting questions...');
+            const result = await PosterService.uploadImageAndGetQuestions(
+                mainImage,
+                prompt.trim(),
+                referenceImage || null
+            );
+
+            if (result.success && result.data) {
+                console.log('✅ Got MCQ questions:', result.data.questions.length);
+                
+                // Transform questions to ensure options are in the correct format
+                const transformedQuestions = result.data.questions.map((q: any, qIdx: number) => {
+                    const question = { ...q };
+
+                    if (Array.isArray(question.options) && question.options.length > 0) {
+                        const firstOption = question.options[0];
+
+                        if (firstOption && typeof firstOption === 'object' && firstOption.key !== undefined && firstOption.value !== undefined) {
+                            question.options = question.options.map((opt: any) => ({
+                                key: String(opt.key || '').trim(),
+                                value: String(opt.value || '').trim(),
+                                effect: String(opt.effect || '').trim()
+                            }));
+                        } else if (typeof firstOption === 'string') {
+                            question.options = question.options.map((opt: string, idx: number) => ({
+                                key: String.fromCharCode(65 + idx),
+                                value: String(opt).trim(),
+                                effect: ''
+                            }));
+                        } else {
+                            question.options = question.options.map((opt: any, idx: number) => ({
+                                key: String(opt.key || String.fromCharCode(65 + idx)).trim(),
+                                value: String(opt.value || opt.text || opt.label || '').trim(),
+                                effect: String(opt.effect || opt.description || '').trim()
+                            }));
+                        }
+                    }
+
+                    return question;
+                });
+
+                setPosterMCQData({
+                    ...result.data,
+                    questions: transformedQuestions
+                });
+                setShowPosterMCQModal(true);
+                // Don't close the modal - keep it open
+            } else {
+                const errorMsg = result.errorMessage || 'Failed to get poster questions';
+                Alert.alert('Error', errorMsg);
+            }
+        } catch (error: any) {
+            console.error('❌ Error in handleSend:', error);
+            Alert.alert('Error', error.message || 'Failed to process request');
+        } finally {
+            setPosterLoading(false);
+        }
     };
 
 
@@ -126,12 +200,15 @@ export default function PosterOpeningModal({
         <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
             <SafeAreaView style={styles.modalContainer} edges={['top']}>
                 <View style={styles.topBar}>
-                    <View style={[styles.topBarActions, { flexDirection: 'row' }]}>
-                        <TouchableOpacity style={styles.iconButton} disabled>
-                            <MaterialIcons name="undo" size={22} color="#444" />
-                        </TouchableOpacity>
+                    <TouchableOpacity onPress={onClose} style={styles.iconButton}>
+                        <MaterialIcons name="arrow-back" size={22} color="#fff" />
+                    </TouchableOpacity>
+                    <View style={[styles.topBarActions, { flexDirection: 'row', marginLeft: 'auto' }]}>
                         <TouchableOpacity style={styles.iconButton} disabled>
                             <MaterialIcons name="redo" size={22} color="#444" />
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.iconButton} disabled>
+                            <MaterialIcons name="undo" size={22} color="#444" />
                         </TouchableOpacity>
                         {/* Comparison slider button */}
                         <TouchableOpacity
@@ -153,9 +230,6 @@ export default function PosterOpeningModal({
                             <MaterialIcons name="share" size={22} color="#fff" />
                         </TouchableOpacity>
                     </View>
-                    <TouchableOpacity onPress={onClose} style={[styles.iconButton, { marginLeft: 'auto' }]}>
-                        <MaterialIcons name="arrow-back" size={22} color="#fff" />
-                    </TouchableOpacity>
                 </View>
 
                 {/* White Canvas Area (use canvasUri with correct dimensions) */}
@@ -245,9 +319,9 @@ export default function PosterOpeningModal({
                             </View>
                         </View>
                     ) : (
-                        // Normal mode - show white canvas
+                        // Normal mode - show white canvas or generated image
                         <Image
-                            source={{ uri: canvasUri }}
+                            source={{ uri: generatedImageUri || canvasUri }}
                             style={[styles.canvas, getCanvasStyle(), { backgroundColor: '#fff' }]}
                             resizeMode="contain"
                         />
@@ -256,8 +330,22 @@ export default function PosterOpeningModal({
 
                 {/* Bottom Bar Input (only plus, mic, and input) */}
                 <View style={styles.inputBar}>
-                    <TouchableOpacity style={styles.plusButton} onPress={() => {
-                        onAddReferenceImage && onAddReferenceImage('');
+                    <TouchableOpacity style={styles.plusButton} onPress={async () => {
+                        try {
+                            const result = await ImagePicker.launchImageLibraryAsync({
+                                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                                allowsEditing: false,
+                                quality: 1,
+                            });
+
+                            if (!result.canceled && result.assets[0]) {
+                                const uri = result.assets[0].uri;
+                                onAddReferenceImage && onAddReferenceImage(uri);
+                            }
+                        } catch (error) {
+                            console.error('Error picking image:', error);
+                            Alert.alert('Error', 'Failed to pick image from gallery');
+                        }
                     }}>
                         <MaterialIcons name="add" size={22} color="#fff" />
                     </TouchableOpacity>
@@ -273,11 +361,267 @@ export default function PosterOpeningModal({
                         onSubmitEditing={handleSend}
                         returnKeyType="send"
                     />
-                    <TouchableOpacity style={styles.micButton}>
-                        <MaterialIcons name="mic" size={22} color="#fff" />
+                    <TouchableOpacity 
+                        style={[styles.micButton, (!prompt.trim() || posterLoading || loading) && styles.micButtonDisabled]} 
+                        onPress={handleSend}
+                        disabled={!prompt.trim() || posterLoading || loading}
+                    >
+                        {posterLoading ? (
+                            <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                            <MaterialIcons name="send" size={22} color={prompt.trim() && !posterLoading && !loading ? '#fff' : '#666'} />
+                        )}
                     </TouchableOpacity>
                 </View>
             </SafeAreaView>
+
+            {/* Poster MCQ Modal */}
+            {posterMCQData && (
+                <PosterMCQModal
+                    visible={showPosterMCQModal}
+                    onClose={() => {
+                        setShowPosterMCQModal(false);
+                        setPosterMCQData(null);
+                    }}
+                    questions={posterMCQData.questions}
+                    onSubmit={async (answers: Record<string, string>) => {
+                        setPosterLoading(true);
+                        try {
+                            const result = await PosterService.submitAnswers(
+                                posterMCQData.session_id,
+                                answers,
+                                posterMCQData.questions
+                            );
+
+                            if (result.success) {
+                                // Check if there are follow-up questions
+                                if (result.hasFollowUpQuestions && result.followUpQuestions) {
+                                    console.log('🔄 Received follow-up questions, showing MCQ modal again...');
+                                    
+                                    setPosterMCQData({
+                                        session_id: result.sessionId || posterMCQData.session_id,
+                                        questions: result.followUpQuestions,
+                                        message: 'Follow-up questions',
+                                        hint: 'Please answer these additional questions to refine your poster',
+                                    });
+                                    setPosterLoading(false);
+                                    return;
+                                }
+
+                                // Check if there's a text overlay question
+                                if (result.stage === 'text_question' && result.text_question) {
+                                    console.log('📝 Text overlay stage reached');
+                                    console.log('📝 Text question:', result.text_question);
+                                    
+                                    // Get image_base64 (could be image_base64 or generated_image_base64)
+                                    const imageBase64 = result.image_base64 || result.generated_image_base64;
+                                    
+                                    if (imageBase64) {
+                                        // Convert base64 to data URI
+                                        let cleanBase64 = imageBase64.trim().replace(/\s/g, '');
+                                        
+                                        // Remove data URI prefix if present
+                                        if (cleanBase64.startsWith('data:')) {
+                                            const commaIndex = cleanBase64.indexOf(',');
+                                            if (commaIndex !== -1) {
+                                                cleanBase64 = cleanBase64.substring(commaIndex + 1);
+                                            }
+                                        }
+                                        
+                                        // Determine image type from base64 signature
+                                        let imageType = 'image/jpeg'; // Default to JPEG since /9j/ indicates JPEG
+                                        if (cleanBase64.startsWith('/9j/') || cleanBase64.startsWith('i/9j/')) {
+                                            imageType = 'image/jpeg';
+                                        } else if (cleanBase64.startsWith('iVBORw0KGgo') || cleanBase64.startsWith('iVBOR')) {
+                                            imageType = 'image/png';
+                                        } else if (cleanBase64.startsWith('UklGR')) {
+                                            imageType = 'image/webp';
+                                        }
+                                        
+                                        const textOverlayImageUri = `data:${imageType};base64,${cleanBase64}`;
+                                        console.log('🖼️ Text overlay image URI created:', textOverlayImageUri.substring(0, 50) + '...');
+                                        console.log('🖼️ Image URI length:', textOverlayImageUri.length);
+                                        setGeneratedImageUri(textOverlayImageUri);
+                                        
+                                        // Update posterMCQData with the image and text question
+                                        const updatedMCQData = {
+                                            ...posterMCQData,
+                                            questions: [], // Empty questions array indicates text overlay stage
+                                            message: result.message || 'Image generated',
+                                            hint: '',
+                                            generated_image_base64: textOverlayImageUri, // Pass as generated_image_base64 for the modal
+                                            text_question: result.text_question, // Store text question
+                                        };
+                                        console.log('📝 Updated MCQ data:', {
+                                            hasImage: !!updatedMCQData.generated_image_base64,
+                                            hasTextQuestion: !!updatedMCQData.text_question,
+                                            questionsLength: updatedMCQData.questions.length,
+                                        });
+                                        setPosterMCQData(updatedMCQData);
+                                    } else {
+                                        console.warn('⚠️ No image_base64 in text_question response');
+                                        // No image, but still show text question
+                                        setPosterMCQData({
+                                            ...posterMCQData,
+                                            questions: [],
+                                            message: result.message || 'Image generated',
+                                            hint: '',
+                                            text_question: result.text_question,
+                                        });
+                                    }
+                                    
+                                    // Show text question in modal
+                                    // The PosterMCQModal will handle text overlay stage
+                                    setPosterLoading(false);
+                                    return;
+                                }
+
+                                // Final image generated (skip text overlay if this is the final image)
+                                if (result.generated_image_base64 && result.stage !== 'text_question') {
+                                    console.log('✅ Poster generated successfully! Final image received.');
+                                    
+                                    // Convert base64 to data URI for display
+                                    let cleanBase64 = result.generated_image_base64.trim().replace(/\s/g, '');
+                                    
+                                    // Remove data URI prefix if present
+                                    if (cleanBase64.startsWith('data:')) {
+                                        const commaIndex = cleanBase64.indexOf(',');
+                                        if (commaIndex !== -1) {
+                                            cleanBase64 = cleanBase64.substring(commaIndex + 1);
+                                        }
+                                    }
+                                    
+                                    // Determine image type from base64 signature
+                                    let imageType = 'image/jpeg'; // Default to JPEG
+                                    if (cleanBase64.startsWith('/9j/') || cleanBase64.startsWith('i/9j/')) {
+                                        imageType = 'image/jpeg';
+                                    } else if (cleanBase64.startsWith('iVBORw0KGgo') || cleanBase64.startsWith('iVBOR')) {
+                                        imageType = 'image/png';
+                                    } else if (cleanBase64.startsWith('UklGR')) {
+                                        imageType = 'image/webp';
+                                    }
+                                    
+                                    // Create data URI
+                                    const finalImageUri = `data:${imageType};base64,${cleanBase64}`;
+                                    console.log('🖼️ Final image URI format:', finalImageUri.substring(0, 50) + '...');
+                                    
+                                    // Store the generated image URI
+                                    setGeneratedImageUri(finalImageUri);
+                                    
+                                    // Close MCQ modal
+                                    setShowPosterMCQModal(false);
+                                    setPosterMCQData(null);
+                                    
+                                    // Set the image in canvas context and navigate to canvas editor
+                                    setSharedImage(finalImageUri);
+                                    setEditorMode('ai');
+                                    
+                                    // Close poster modal and navigate to canvas
+                                    onClose();
+                                    router.push('/canvas-editor');
+                                    
+                                    // Notify parent component about completion
+                                    if (onPosterComplete) {
+                                        onPosterComplete(finalImageUri);
+                                    }
+                                    
+                                    // Clear the prompt
+                                    setPrompt('');
+                                    
+                                    setPosterLoading(false);
+                                    return;
+                                }
+                            } else {
+                                const errorMsg = result.errorMessage || 'Failed to generate poster';
+                                Alert.alert('Error', errorMsg);
+                            }
+                        } catch (error: any) {
+                            console.error('❌ Error submitting MCQ answers:', error);
+                            Alert.alert('Error', error.message || 'Failed to submit answers');
+                        } finally {
+                            setPosterLoading(false);
+                        }
+                    }}
+                    loading={posterLoading}
+                    generatedImageBase64={posterMCQData?.generated_image_base64 || null}
+                    isTextOverlayStage={!!(posterMCQData?.questions?.length === 0 && posterMCQData?.text_question)}
+                    textQuestion={posterMCQData?.text_question || null}
+                    onTextDecision={async (answer: string) => {
+                        if (!posterMCQData) return;
+                        
+                        setPosterLoading(true);
+                        try {
+                            // Submit text decision using handleTextDecision
+                            const textResult = await PosterService.handleTextDecision(
+                                answer,
+                                posterMCQData.session_id
+                            );
+                            
+                            if (textResult.success) {
+                                // Check if there are more questions
+                                if (textResult.needs_more_info && textResult.questions && textResult.questions.length > 0) {
+                                    // Transform questions
+                                    const transformedQuestions = textResult.questions.map((q: any) => {
+                                        const question = { ...q };
+                                        if (Array.isArray(question.options) && question.options.length > 0) {
+                                            const firstOption = question.options[0];
+                                            if (firstOption && typeof firstOption === 'object' && firstOption.key !== undefined) {
+                                                question.options = question.options.map((opt: any) => ({
+                                                    key: String(opt.key || '').trim(),
+                                                    value: String(opt.value || '').trim(),
+                                                    effect: String(opt.effect || '').trim()
+                                                }));
+                                            } else if (typeof firstOption === 'string') {
+                                                question.options = question.options.map((opt: string, idx: number) => ({
+                                                    key: String.fromCharCode(65 + idx),
+                                                    value: String(opt).trim(),
+                                                    effect: ''
+                                                }));
+                                            }
+                                        }
+                                        return question;
+                                    });
+                                    
+                                    setPosterMCQData({
+                                        ...posterMCQData,
+                                        questions: transformedQuestions,
+                                        text_question: undefined,
+                                        generated_image_base64: undefined,
+                                    });
+                                    setPosterLoading(false);
+                                    return;
+                                }
+                                
+                                // Final image - use the already generated image
+                                setShowPosterMCQModal(false);
+                                setPosterMCQData(null);
+                                
+                                if (onPosterComplete && generatedImageUri) {
+                                    onPosterComplete(generatedImageUri);
+                                }
+                            } else {
+                                const errorMsg = textResult.errorMessage || 'Failed to apply text overlay';
+                                Alert.alert('Error', errorMsg);
+                            }
+                        } catch (error: any) {
+                            console.error('❌ Error submitting text decision:', error);
+                            Alert.alert('Error', error.message || 'Failed to submit text decision');
+                        } finally {
+                            setPosterLoading(false);
+                        }
+                    }}
+                    />
+            )}
+
+            {/* Adobe Stock Modal */}
+            <AdobeStockModal
+                visible={showAdobeStockModal}
+                onClose={() => setShowAdobeStockModal(false)}
+                onImageSelect={(imageUrl) => {
+                    onAddReferenceImage && onAddReferenceImage(imageUrl);
+                    setShowAdobeStockModal(false);
+                }}
+            />
         </Modal>
     );
 }
@@ -347,6 +691,9 @@ const styles = StyleSheet.create({
         marginLeft: 4,
         backgroundColor: '#222',
         borderRadius: 16,
+    },
+    micButtonDisabled: {
+        opacity: 0.5,
     },
     iconButtonActive: {
         backgroundColor: 'rgba(49, 168, 255, 0.2)',

@@ -42,7 +42,6 @@ import DoodleLoading from '../Loading Screens/DoodleLoading';
 import LayerSegmentationLoading from '../Loading Screens/LayerSegmentationLoading';
 import PosterLoading from '../Loading Screens/PosterLoading';
 import StyleTransferByTextLoading from '../Loading Screens/StyleTransferByTextLoading';
-import AIToolsModal from './AIToolsModal';
 import AspectRatioModal from './AspectRatioModal';
 import BlurPenImage, { BlurPathData } from './BlurPenImage';
 import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './ColorAdjustmentPanel';
@@ -61,7 +60,6 @@ import PosterMCQModal from './PosterMCQModal';
 import PromptInputModal from './PromptInputModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
-import ShareButton from './ShareButton';
 // import SharpenModal from './SharpenModal';
 import SketchColorModal from './SketchColorModal';
 import SmartSuggestions from './SmartSuggestions';
@@ -541,6 +539,27 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setSharedImage(capturedCompositeImage);
     }
   }, [capturedCompositeImage]);
+
+  // Watch sharedImage directly to handle images from external sources (like AdobeStockModal)
+  useEffect(() => {
+    if (sharedImage && sharedImage !== currentImage && sharedImage !== canvasImage) {
+      console.log('🖼️ Shared image changed from external source (e.g., AdobeStockModal)');
+      
+      // Only update if we don't already have this image
+      if (!currentImage || (currentImage !== sharedImage && !currentImage.includes(sharedImage) && !sharedImage.includes(currentImage))) {
+        console.log('✅ Loading shared image into canvas');
+        setOriginalImage(sharedImage);
+        setCurrentImage(sharedImage);
+        setPreviousImage(null);
+        setHasRedoAvailable(false);
+        setReferenceImage(sharedImage);
+        setCapturedCompositeImage(sharedImage);
+        setIsBlankCanvas(false);
+        addToHistory(sharedImage);
+        setCanvasImage(sharedImage);
+      }
+    }
+  }, [sharedImage, currentImage, canvasImage]);
 
   useEffect(() => {
     const existingPaths = getCurrentPaths();
@@ -1194,11 +1213,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
     const initializeBlankCanvas = async () => {
       // Only create blank canvas if we have absolutely no images at all
-      const hasAnyImage = currentImage || cameraImage || paramImageUri || sharedImage || originalImage;
+      // Check canvasImage from context as well (it might be set before currentImage state updates)
+      const hasAnyImage = currentImage || cameraImage || paramImageUri || sharedImage || originalImage || canvasImage;
 
       if (hasAnyImage) {
         // If we have any image, don't create blank canvas
-        // console.log('📸 Image exists, skipping blank canvas creation');
+        console.log('📸 Image exists, skipping blank canvas creation');
         setHasInitialized(true);
         return;
       }
@@ -1236,7 +1256,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     };
 
     initializeBlankCanvas();
-  }, [dimensions, currentImage, cameraImage, paramImageUri, sharedImage, originalImage, hasInitialized, isInitializing]);
+  }, [dimensions, currentImage, cameraImage, paramImageUri, sharedImage, originalImage, canvasImage, hasInitialized, isInitializing]);
 
   useEffect(() => {
     const backAction = () => {
@@ -2269,6 +2289,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 paddingHorizontal: topBarPaddingH,
                 paddingVertical: topBarPaddingV,
                 minHeight: isVerySmallScreen ? 40 : isSmallScreen ? 44 : isMediumScreen ? 48 : isLargeScreen ? 52 : 56,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
               }
             ]}
             onLayout={(event) => {
@@ -2279,40 +2302,24 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               setTopBarHeight(totalHeight);
             }}
           >
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
+            {/* Back button on the left */}
+            <TouchableOpacity
               style={[
-                styles.topBarActionsScroll,
+                styles.iconButton,
                 {
-                  marginRight: topBarActionsMarginL,
+                  padding: iconButtonPadding,
+                  minWidth: iconButtonMinSize,
+                  minHeight: iconButtonMinSize,
+                  flexShrink: 0,
                 }
               ]}
-              contentContainerStyle={[
-                styles.topBarActions,
-                {
-                  gap: topBarActionsGap,
-                  paddingRight: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
-                  flexShrink: 0, // Don't shrink buttons
-                }
-              ]}
+              onPress={handleLeave}
             >
-              <TouchableOpacity
-                style={[
-                  styles.iconButton,
-                  {
-                    padding: iconButtonPadding,
-                    minWidth: iconButtonMinSize,
-                    minHeight: iconButtonMinSize,
-                  },
-                  !canUndo && styles.iconButtonDisabled
-                ]}
-                onPress={handleUndo}
-                disabled={!canUndo || loading}
-              >
-                <MaterialIcons name="undo" size={iconSize} color={canUndo && !loading ? '#ffffff' : '#666'} />
-              </TouchableOpacity>
+              <MaterialIcons name="arrow-back" size={iconSize} color="#ffffff" />
+            </TouchableOpacity>
 
+            {/* Action buttons: Undo, Redo, Compare, Share on the right */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: topBarActionsGap }}>
               <TouchableOpacity
                 style={[
                   styles.iconButton,
@@ -2337,6 +2344,22 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     minWidth: iconButtonMinSize,
                     minHeight: iconButtonMinSize,
                   },
+                  !canUndo && styles.iconButtonDisabled
+                ]}
+                onPress={handleUndo}
+                disabled={!canUndo || loading}
+              >
+                <MaterialIcons name="undo" size={iconSize} color={canUndo && !loading ? '#ffffff' : '#666'} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.iconButton,
+                  {
+                    padding: iconButtonPadding,
+                    minWidth: iconButtonMinSize,
+                    minHeight: iconButtonMinSize,
+                  },
                   showComparisonSlider && styles.iconButtonActive,
                   !canShowSlider && styles.iconButtonDisabled
                 ]}
@@ -2350,24 +2373,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 />
               </TouchableOpacity>
 
-              <ShareButton canvasRef={canvasRef} isDarkMode={true} />
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[
-                styles.iconButton,
-                {
-                  padding: iconButtonPadding,
-                  minWidth: iconButtonMinSize,
-                  minHeight: iconButtonMinSize,
-                  flexShrink: 0, // Prevent back button from shrinking
-                  marginLeft: 'auto', // Push to right
-                }
-              ]}
-              onPress={handleLeave}
-            >
-              <MaterialIcons name="arrow-back" size={iconSize} color="#ffffff" />
-            </TouchableOpacity>
+              {/* <ShareButton canvasRef={canvasRef} isDarkMode={true} /> */}
+            </View>
           </View>
         </View>
       )}
@@ -2577,14 +2584,21 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </View>
             ) : (
               // PATH 2: Zoom/Drag-drop mode - WITH GestureCoordinator AND ZoomableCanvasView
-              <ZoomableCanvasView
-                width={canvasDimensions.width}
-                height={canvasDimensions.height}
-                isDrawingEnabled={false}
-                isDragDropEnabled={isDragDropEnabled}
-                isDragging={isDragDropDragging}
-              >
-                <GestureCoordinator
+              <View style={{ position: 'relative' }}>
+                {/* Drag & Drop Hint */}
+                {isDragDropModeActive && shownImage && !isDragDropDragging && (
+                  <View style={styles.dragDropHint}>
+                    <Text style={styles.dragDropHintText}>Double Tap to Select the Object</Text>
+                  </View>
+                )}
+                <ZoomableCanvasView
+                  width={canvasDimensions.width}
+                  height={canvasDimensions.height}
+                  isDrawingEnabled={false}
+                  isDragDropEnabled={isDragDropEnabled}
+                  isDragging={isDragDropDragging}
+                >
+                  <GestureCoordinator
                   imageUri={shownImage}
                   canvasWidth={canvasDimensions.width}
                   canvasHeight={canvasDimensions.height}
@@ -2655,7 +2669,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     )}
                   </ViewShot>
                 </GestureCoordinator>
-              </ZoomableCanvasView>
+                </ZoomableCanvasView>
+              </View>
             )
           )
         ) : (
@@ -3124,14 +3139,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           targetImage={currentImage}
         />
 
-        <AIToolsModal
+        {/* <AIToolsModal
           visible={showAIStudioModal}
           onClose={() => setShowAIStudioModal(false)}
           disabled={loading}
           onToolSelect={handleToolSelect}
           onTextToolPress={handleTextToolPress}
           selectedToolId={selectedTool}
-        />
+        /> */}
 
         {/* Filters Modal */}
         {
@@ -4174,6 +4189,25 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   textToolHintText: {
+    color: '#31a8ff',
+    fontSize: 14,
+    fontWeight: '500',
+    backgroundColor: 'rgba(26, 26, 26, 0.9)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#31a8ff',
+  },
+  dragDropHint: {
+    position: 'absolute',
+    top: -50,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  dragDropHintText: {
     color: '#31a8ff',
     fontSize: 14,
     fontWeight: '500',

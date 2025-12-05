@@ -12,6 +12,7 @@ import {
     View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCanvas } from '../../contexts/CanvasContext';
 import { useDoodle } from '../../contexts/DoodleContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
@@ -135,6 +136,7 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
     const { setSharedImage } = useImage();
     const { setCanvasImage, addToHistory, setEditorMode } = useEditor();
     const { setOriginalImage, setCapturedCompositeImage } = useDoodle();
+    const { setCanvasData } = useCanvas();
     const router = useRouter();
 
     const handleImageSelect = async (imageUrl: string) => {
@@ -150,6 +152,9 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
             }
 
             // Otherwise, do the full navigation flow
+            // Set canvas size (use default if not already set)
+            setCanvasData('Custom', '1920 x 1080', 'ai');
+            
             // Set the image in all relevant contexts
             setSharedImage(imageUrl);
             setCanvasImage(imageUrl);
@@ -162,7 +167,11 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
 
             // Close modal and navigate to canvas editor
             onClose();
-            router.push('/canvas-editor');
+            
+            // Small delay to ensure contexts are set before navigation
+            setTimeout(() => {
+                router.push('/canvas-editor');
+            }, 100);
         } catch (error) {
             console.error('❌ Error loading stock image:', error);
         } finally {
@@ -184,27 +193,32 @@ export default function AdobeStockModal({ visible, onClose, onImageSelect }: Ado
                         <MaterialIcons name="arrow-back" size={24} color="#ffffff" />
                     </TouchableOpacity>
 
-                    <Text style={styles.headerTitle}>Search Stock</Text>
+                    <Text style={styles.headerTitle}>Adobe Stock</Text>
 
                     <View style={{ width: 40 }} />
                 </View>
 
-                {/* Categories */}
+                {/* Main Content */}
                 <ScrollView
                     style={styles.scrollView}
                     contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={true}
                 >
+                    {/* Categories with horizontal scrolling images */}
                     {STOCK_CATEGORIES.map((category, categoryIndex) => (
                         <View key={categoryIndex} style={styles.categorySection}>
+                            {/* Category Title */}
                             <View style={styles.categoryHeader}>
                                 <Text style={styles.categoryTitle}>{category.name}</Text>
                             </View>
 
+                            {/* Horizontal scrolling images */}
                             <ScrollView
                                 horizontal
                                 showsHorizontalScrollIndicator={false}
                                 style={styles.categoryScroll}
                                 contentContainerStyle={styles.categoryScrollContent}
+                                directionalLockEnabled={true}
                             >
                                 {category.images.map((imageUrl, imageIndex) => (
                                     <TouchableOpacity
