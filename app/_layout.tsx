@@ -9,6 +9,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -30,6 +31,55 @@ export const unstable_settings = {
 
 function AppContent() {
   const colorScheme = useColorScheme();
+  const healthCheckIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Health check function
+  const checkHealth = async () => {
+    const apiBase = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
+    if (!apiBase) {
+      console.warn('EXPO_PUBLIC_ADOBE_API_BASE is not configured, skipping health check');
+      return;
+    }
+
+    try {
+      // Remove trailing slash if present
+      const baseUrl = apiBase.endsWith('/') ? apiBase.slice(0, -1) : apiBase;
+      const healthUrl = `${baseUrl}/wake`;
+
+      const response = await fetch(healthUrl, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        console.log('✅ Health check passed');
+      } else {
+        console.warn(`⚠️ Health check returned status: ${response.status}`);
+      }
+    } catch (error) {
+      console.error('❌ Health check failed:', error);
+    }
+  };
+
+  // Set up health check on app start and every 3 minutes
+  useEffect(() => {
+    // Call immediately on app start
+    checkHealth();
+
+    // Set up interval to call every 3 minutes (180000 ms)
+    healthCheckIntervalRef.current = setInterval(() => {
+      checkHealth();
+    }, 180000); // 3 minutes
+
+    // Cleanup interval on unmount
+    return () => {
+      if (healthCheckIntervalRef.current) {
+        clearInterval(healthCheckIntervalRef.current);
+      }
+    };
+  }, []);
 
   return (
     <SessionProvider>

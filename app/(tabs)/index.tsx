@@ -27,50 +27,50 @@ import whiteImage from '../../components/assets/images/white_image.jpeg';
 
 // Adobe Stock Categories
 const STOCK_CATEGORIES = [
-    {
-        name: 'Food',
-        images: [
-            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400',
-            'https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400',
-            'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400',
-            'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400',
-            'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=400',
-            'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=400',
-        ],
-    },
-    {
-        name: 'Technology',
-        images: [
-            'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400',
-            'https://images.unsplash.com/photo-1484417894907-623942c8ee29?w=400',
-            'https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=400',
-            'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=400',
-            'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400',
-            'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400',
-        ],
-    },
-    {
-        name: 'Nature',
-        images: [
-            'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=400',
-            'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400',
-            'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400',
-            'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?w=400',
-            'https://images.unsplash.com/photo-1426604966848-d7adac402bff?w=400',
-            'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400',
-        ],
-    },
-    {
-        name: 'Portraits',
-        images: [
-            'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
-            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
-            'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400',
-            'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=400',
-            'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400',
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
-        ],
-    },
+  {
+    name: 'Food',
+    images: [
+      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400',
+      'https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=400',
+      'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400',
+      'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400',
+      'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=400',
+      'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=400',
+    ],
+  },
+  {
+    name: 'Technology',
+    images: [
+      'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400',
+      'https://images.unsplash.com/photo-1484417894907-623942c8ee29?w=400',
+      'https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=400',
+      'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=400',
+      'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400',
+      'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400',
+    ],
+  },
+  {
+    name: 'Nature',
+    images: [
+      'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=400',
+      'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400',
+      'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400',
+      'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?w=400',
+      'https://images.unsplash.com/photo-1426604966848-d7adac402bff?w=400',
+      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400',
+    ],
+  },
+  {
+    name: 'Portraits',
+    images: [
+      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
+      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
+      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400',
+      'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=400',
+      'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400',
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
+    ],
+  },
 ];
 
 // Detect whether Clerk publishable key is present at module load time.
@@ -85,7 +85,7 @@ const _publishableKey =
 const clerkEnabled = Boolean(_publishableKey);
 
 export default function HomeScreen() {
-  console.log("Here first");
+
 
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
@@ -152,7 +152,7 @@ export default function HomeScreen() {
 
   // Load projects when screen comes into focus
   useFocusEffect(
-    useCallback(() => { 
+    useCallback(() => {
     }, [])
   );
 
@@ -440,7 +440,7 @@ export default function HomeScreen() {
         {/* Adobe Stock Section */}
         <View style={styles.adobeStockSection}>
           <Text style={styles.adobeStockHeading}>Adobe Stock</Text>
-          
+
           {STOCK_CATEGORIES.map((category, categoryIndex) => (
             <View key={categoryIndex} style={styles.categoryContainer}>
               <Text style={styles.categoryName}>{category.name}</Text>
@@ -612,7 +612,7 @@ export default function HomeScreen() {
         onSizeSelected={async (label: string, size: string) => {
           const action = canvasSizeModalAction;
           setCanvasSizeModalAction(null);
-          
+
           if (action === 'poster') {
             // For poster: generate blank canvas and show poster modal
             try {
