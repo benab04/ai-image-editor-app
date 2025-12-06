@@ -125,7 +125,7 @@ export async function generateBlankCanvas(dimensions: string): Promise<string> {
 
     // For smaller dimensions (common screen sizes), create optimal white canvas
     // Use a solid white 1x1 pixel and scale it - this ensures instant rendering
-    const whitePixelBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+    const whitePixelBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/////wYAAAD/Av4Cl7wAAAAASUVORK5CYII=';
     const whitePixelUri = `data:image/png;base64,${whitePixelBase64}`;
 
     console.log('📄 Creating optimized white canvas');
