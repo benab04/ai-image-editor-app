@@ -31,6 +31,7 @@ import { useImage } from '../../contexts/ImageContext';
 import { usePromptSaving } from '../../contexts/PromptSavingContext';
 import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
+import whiteimg from '../assets/images/white_image.jpeg';
 
 import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
 import LayerSegmentationService from '../../services/LayerSegmentationService';
@@ -52,6 +53,7 @@ import FilteredImage from './FilteredImage';
 import FiltersModal from './FiltersModal';
 import GestureCoordinator from './GestureCoordinator';
 import ImageRefineModal from './ImageRefineModal';
+import LayersComposition from './LayersComposition';
 import LayerThumbnail from './LayerThumbnail';
 import CropModal from './Manual Editor Tools/CropModal';
 import LayersModal from './Manual Editor Tools/LayersModal';
@@ -60,7 +62,9 @@ import PosterMCQModal from './PosterMCQModal';
 import PromptInputModal from './PromptInputModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
+import ShareModal from './ShareModal';
 // import SharpenModal from './SharpenModal';
+import toast from 'react-hot-toast';
 import SketchColorModal from './SketchColorModal';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
@@ -104,6 +108,35 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   // Layer management
   const [layers, setLayers] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }[]>([]);
   const [selectedLayer, setSelectedLayer] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null>(null);
+  const [deletedLayersHistory, setDeletedLayersHistory] = useState<{ id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number; deletedAt: number }[]>([]);
+  const [layer0Visible, setLayer0Visible] = useState<boolean>(true);
+  const [hasLayerized, setHasLayerized] = useState<boolean>(false); // Track if layerize has been pressed
+  const [isolatedLayerId, setIsolatedLayerId] = useState<string | null>(null);
+  
+  // Handle layer deletion with undo support
+  const handleDeleteLayer = (layerId: string, deletedLayer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }) => {
+    // Add to deleted history for undo
+    setDeletedLayersHistory(prev => [...prev, { ...deletedLayer, deletedAt: Date.now() }]);
+  };
+  
+  // Handle undo delete
+  const handleUndoDelete = () => {
+    if (deletedLayersHistory.length > 0) {
+      const lastDeleted = deletedLayersHistory[deletedLayersHistory.length - 1];
+      // Restore the layer at the end
+      setLayers(prev => {
+        const updated = [...prev, { ...lastDeleted }];
+        // Update all layer names to reflect correct indices
+        return updated.map((layer, index) => ({
+          ...layer,
+          name: `Layer ${index + 1}`,
+        }));
+      });
+      // Remove from history
+      setDeletedLayersHistory(prev => prev.slice(0, -1));
+    }
+  };
+  
   const [showPromptInputModal, setShowPromptInputModal] = useState(false);
   const [editingLoading, setEditingLoading] = useState(false);
   const [isBlankCanvas, setIsBlankCanvas] = useState(false);
@@ -186,6 +219,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showSmartLasso, setShowSmartLasso] = useState(false);
   const [showReferenceImageModal, setShowReferenceImageModal] = useState(false);
   const [tempReferenceImageUri, setTempReferenceImageUri] = useState<string | null>(null);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   // Color adjustment states
   const [showColorAdjustment, setShowColorAdjustment] = useState(false);
@@ -1121,12 +1155,32 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setOriginalImage(null);
     clearDoodleHistory();
     setLayers([]);
+    setHasLayerized(false); // Reset layerize state when canvas is cleared
     setTextElements([]);
     setIsTextToolActive(false);
+    // Clear old generated images
+    setPosterGeneratedImage(null);
+    setPosterMCQData(null);
+    setShowPosterMCQModal(false);
+    setIsPosterMode(false);
+    setIsPosterActive(false);
+    setIsTextOverlayStage(false);
+    setPosterTextQuestion(null);
+    setPosterSessionId(null);
   }
 
   useEffect(() => { if (clear === '1') clearCanvasState(); }, [clear]);
   useEffect(() => { if (initialMode) setEditorMode(initialMode); }, [initialMode]);
+
+  // Clear old generated images when component unmounts or when navigating away
+  useEffect(() => {
+    return () => {
+      // Cleanup: clear old generated images when component unmounts
+      setPosterGeneratedImage(null);
+      setPosterMCQData(null);
+      setShowPosterMCQModal(false);
+    };
+  }, []);
 
   useEffect(() => {
     const kShowListener = Keyboard.addListener(
@@ -1162,8 +1216,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setCapturedCompositeImage(cameraImage);
       setSharedImage(cameraImage);
 
-      // 🔍 AUTO-SEGMENT IMAGE INTO LAYERS
-      handleSegmentImage(cameraImage);
+      // Note: Layerize button should be pressed manually to segment image
+      // Removed automatic segmentation call
     }
   }, [cameraImage]);
 
@@ -1226,7 +1280,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       // Only create blank canvas if dimensions are set (meaning user selected an option)
       if (!dimensions) {
         console.log('⏳ Waiting for dimensions to be set...');
+        // Show white image immediately while waiting for dimensions
+        if (!currentImage) {
+          setCurrentImage(whiteimg);
+        }
         return;
+      }
+
+      // Show white image immediately while generating blank canvas
+      if (!currentImage) {
+        setCurrentImage(whiteimg);
       }
 
       try {
@@ -1250,6 +1313,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setIsInitializing(false);
       } catch (error) {
         console.error('❌ Failed to initialize blank canvas:', error);
+        // Keep white image if generation fails
+        if (!currentImage) {
+          setCurrentImage(whiteimg);
+        }
         setHasInitialized(true);
         setIsInitializing(false);
       }
@@ -1910,8 +1977,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCapturedCompositeImage(imageUri);
     setSharedImage(imageUri);
 
-    // 🔍 AUTO-SEGMENT IMAGE INTO LAYERS
-    await handleSegmentImage(imageUri);
+    // Note: Layerize button should be pressed manually to segment image
+    // Removed automatic segmentation call
   };
 
   const handlePickImage = async () => {
@@ -1952,17 +2019,50 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
   };
 
+
   const handleSegmentImage = async (imageUri: string) => {
     console.log('🔍 Starting image segmentation...');
 
-    // Call segmentation API with file URI (send as multipart/form-data)
-    const segmentedLayers = await LayerSegmentationService.segmentImage(imageUri);
+    try {
+      // Call segmentation API with file URI (send as multipart/form-data)
+      const segmentedLayers = await LayerSegmentationService.segmentImage(imageUri);
 
-    // Convert API response to Layer format
-    const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
+      // Convert API response to Layer format
+      const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
 
-    setLayers(newLayers);
-    console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
+      setLayers(newLayers);
+      console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
+    } catch (error: any) {
+      console.error('❌ Error in handleSegmentImage:', error);
+      
+      // Extract error message
+      let errorMessage = 'Layer segmentation failed';
+      
+      if (error.response?.data) {
+        if (error.response.data.error) {
+          errorMessage = typeof error.response.data.error === 'string' 
+            ? error.response.data.error 
+            : JSON.stringify(error.response.data.error);
+        } else if (error.response.data.message) {
+          errorMessage = error.response.data.message;
+        } else if (error.response.data.detail) {
+          errorMessage = typeof error.response.data.detail === 'string'
+            ? error.response.data.detail
+            : JSON.stringify(error.response.data.detail);
+        }
+      } else if (error.message) {
+        if (error.message.includes('Network Error') || error.code === 'ERR_NETWORK') {
+          errorMessage = 'Network error. Please check your connection and try again.';
+        } else if (error.message.includes('timeout')) {
+          errorMessage = 'Request timed out. Please try again.';
+        } else {
+          errorMessage = error.message;
+        }
+      }
+      
+      toast.error(errorMessage);
+      throw error; // Re-throw to let caller handle if needed
+    }
   };
 
   /**
@@ -2123,6 +2223,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     clearCameraFlow();
     clearCanvasData();
     clearAllDoodle();
+    // Clear old generated images
+    setPosterGeneratedImage(null);
+    setPosterMCQData(null);
+    setShowPosterMCQModal(false);
+    setIsPosterMode(false);
+    setIsPosterActive(false);
+    setIsTextOverlayStage(false);
+    setPosterTextQuestion(null);
+    setPosterSessionId(null);
     router.replace('/');
   };
 
@@ -2186,7 +2295,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const canvasDimensions = getCanvasDimensions();
-  const shownImage = currentImage;
+  // Show white image when no image is loaded (when opened)
+  const shownImage = currentImage || whiteimg;
 
   // When image loads, request SAM masks in background
   useEffect(() => {
@@ -2371,7 +2481,29 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 />
               </TouchableOpacity>
 
-              {/* <ShareButton canvasRef={canvasRef} isDarkMode={true} /> */}
+              <TouchableOpacity
+                style={[
+                  styles.iconButton,
+                  {
+                    padding: iconButtonPadding,
+                    minWidth: iconButtonMinSize,
+                    minHeight: iconButtonMinSize,
+                  },
+                  !currentImage && styles.iconButtonDisabled
+                ]}
+                onPress={() => {
+                  if (currentImage) {
+                    setShowShareModal(true);
+                  }
+                }}
+                disabled={!currentImage || loading}
+              >
+                <MaterialIcons
+                  name="share"
+                  size={iconSize}
+                  color={currentImage && !loading ? '#ffffff' : '#666'}
+                />
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -2394,7 +2526,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <View style={[styles.imageWrapper, { width: canvasDimensions.width, height: canvasDimensions.height }]}>
                   {showColorAdjustment ? (
                     <FilteredImage
-                      uri={currentImage}
+                      uri={currentImage || whiteimg}
                       adjustments={colorAdjustments}
                       width={canvasDimensions.width}
                       height={canvasDimensions.height}
@@ -2402,7 +2534,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     />
                   ) : (
                     <Image
-                      source={{ uri: currentImage }}
+                      source={{ uri: currentImage || whiteimg }}
                       style={[styles.comparisonImage, { width: canvasDimensions.width, height: canvasDimensions.height }]}
                       resizeMode="contain"
                     />
@@ -2500,6 +2632,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                           width={canvasDimensions.width}
                           height={canvasDimensions.height}
                           resizeMode="contain"
+                        />
+                      ) : isolatedLayerId ? (
+                        // Show isolated layer on checkerboard
+                        <LayersComposition
+                          layers={layers}
+                          originalImageUri={currentImage || shownImage}
+                          width={canvasDimensions.width}
+                          height={canvasDimensions.height}
+                          layer0Visible={layer0Visible}
                         />
                       ) : (
                         <Image
@@ -2639,6 +2780,24 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                           height={canvasDimensions.height}
                           resizeMode="contain"
                         />
+                      ) : isolatedLayerId ? (
+                        // Show isolated layer on checkerboard
+                        <LayersComposition
+                          layers={layers}
+                          originalImageUri={currentImage || shownImage}
+                          width={canvasDimensions.width}
+                          height={canvasDimensions.height}
+                          layer0Visible={layer0Visible}
+                        />
+                      ) : isolatedLayerId ? (
+                        // Show isolated layer on checkerboard
+                        <LayersComposition
+                          layers={layers}
+                          originalImageUri={currentImage || shownImage}
+                          width={canvasDimensions.width}
+                          height={canvasDimensions.height}
+                          layer0Visible={layer0Visible}
+                        />
                       ) : (
                         <Image
                           key={shownImage}
@@ -2720,24 +2879,31 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               <TouchableOpacity
                 style={[styles.bottomActionButtonWithLabel, (isDragDropDragging || isDragDropModeActive) && styles.bottomActionButtonActive]}
                 onPress={() => {
-                  // Activate drag-drop mode
-                  setSelectedTool('drag-drop');
-                  setIsDragDropModeActive(true);
-                  // Close other modals
-                  setShowReplicationModal(false);
-                  setShowIdeationModal(false);
-                  setShowAIStudioModal(false);
-                  setShowSuggestions(false);
-                  setShowSketchColorModal(false);
+                  // Toggle drag-drop mode - if already active, deselect it
+                  if (isDragDropModeActive || selectedTool === 'drag-drop') {
+                    setSelectedTool(null);
+                    setIsDragDropModeActive(false);
+                    setIsDragDropDragging(false);
+                  } else {
+                    // Activate drag-drop mode
+                    setSelectedTool('drag-drop');
+                    setIsDragDropModeActive(true);
+                    // Close other modals
+                    setShowReplicationModal(false);
+                    setShowIdeationModal(false);
+                    setShowAIStudioModal(false);
+                    setShowSuggestions(false);
+                    setShowSketchColorModal(false);
+                  }
                 }}
-                disabled={loading || !currentImage}
+                disabled={loading || !currentImage || showLayersModal || currentApiType === 'layerSegmentation' || hasLayerized}
               >
                 <MaterialIcons
                   name="open-with"
                   size={24}
-                  color={loading || !currentImage ? "#666666" : isDragDropDragging ? "#31a8ff" : "#ffffff"}
+                  color={loading || !currentImage || showLayersModal || currentApiType === 'layerSegmentation' || hasLayerized ? "#666666" : isDragDropDragging || isDragDropModeActive ? "#31a8ff" : "#ffffff"}
                 />
-                <Text style={[styles.bottomActionLabel, (isDragDropDragging || (!loading && currentImage)) && styles.bottomActionLabelActive]}>
+                <Text style={[styles.bottomActionLabel, ((isDragDropDragging || isDragDropModeActive) || (!loading && currentImage && !showLayersModal && currentApiType !== 'layerSegmentation' && !hasLayerized)) && styles.bottomActionLabelActive]}>
                   Drag & Drop
                 </Text>
               </TouchableOpacity>
@@ -2771,21 +2937,28 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               <TouchableOpacity
                 style={[styles.bottomActionButtonWithLabel, selectedTool === 'sketch_to_image' && styles.bottomActionButtonActive]}
                 onPress={() => {
-                  setIsDragDropModeActive(false);
-                  setShowSketchColorModal(true);
-                  setShowReplicationModal(false);
-                  setShowIdeationModal(false);
-                  setShowAIStudioModal(false);
-                  setShowSuggestions(false);
+                  // Toggle sketch to image - if already active, deselect it
+                  if (selectedTool === 'sketch_to_image') {
+                    setSelectedTool(null);
+                    setShowSketchColorModal(false);
+                    setCurrentDrawingPaths([]);
+                  } else {
+                    setIsDragDropModeActive(false);
+                    setShowSketchColorModal(true);
+                    setShowReplicationModal(false);
+                    setShowIdeationModal(false);
+                    setShowAIStudioModal(false);
+                    setShowSuggestions(false);
+                  }
                 }}
-                disabled={loading || !currentImage}
+                disabled={loading || !currentImage || showLayersModal || currentApiType === 'layerSegmentation' || hasLayerized}
               >
                 <MaterialIcons
                   name="edit"
                   size={24}
-                  color={loading || !currentImage ? "#666666" : selectedTool === 'sketch_to_image' ? "#31a8ff" : "#ffffff"}
+                  color={loading || !currentImage || showLayersModal || currentApiType === 'layerSegmentation' || hasLayerized ? "#666666" : selectedTool === 'sketch_to_image' ? "#31a8ff" : "#ffffff"}
                 />
-                <Text style={[styles.bottomActionLabel, (selectedTool === 'sketch_to_image' || (!loading && currentImage)) && styles.bottomActionLabelActive]}>
+                <Text style={[styles.bottomActionLabel, (selectedTool === 'sketch_to_image' || (!loading && currentImage && !showLayersModal && currentApiType !== 'layerSegmentation' && !hasLayerized)) && styles.bottomActionLabelActive]}>
                   Sketch to Image
                 </Text>
               </TouchableOpacity>
@@ -2835,16 +3008,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
               {/* Layerize - New button */}
               <TouchableOpacity
-                style={[styles.bottomActionButtonWithLabel, (layers.length > 0 || currentApiType === 'layerSegmentation') && styles.bottomActionButtonActive]}
+                style={[styles.bottomActionButtonWithLabel, (layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionButtonActive]}
                 onPress={async () => {
                   if (!currentImage) return;
                   setIsDragDropModeActive(false);
+                  setHasLayerized(true); // Mark that layerize has been pressed - disable drag & drop and sketch to image permanently
                   setCurrentApiType('layerSegmentation');
                   setLoading(true);
                   try {
                     await handleSegmentImage(currentImage);
                     // Layers will be shown on the right automatically if successful (via floatingLayerThumbnail)
                   } catch (error) {
+                    // Error is already handled in handleSegmentImage with toast
                     console.error('Layer segmentation failed:', error);
                   } finally {
                     setLoading(false);
@@ -2856,10 +3031,35 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <MaterialIcons
                   name="layers"
                   size={24}
-                  color={loading || !currentImage ? "#666666" : (layers.length > 0) ? "#31a8ff" : "#ffffff"}
+                  color={loading || !currentImage ? "#666666" : (layers.length > 0 && currentApiType !== 'layerSegmentation') ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (!loading && currentImage && layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionLabelActive]}>
+                  Layerize
+                </Text>
+              </TouchableOpacity>
+
+              {/* Image Refine */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, showRefineModal && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setIsDragDropModeActive(false);
+                  setShowRefineModal(true);
+                  setShowReplicationModal(false);
+                  setShowIdeationModal(false);
+                  setShowAIStudioModal(false);
+                  setShowFiltersModal(false);
+                  setShowSuggestions(false);
+                  setSelectedTool(null);
+                }}
+                disabled={loading || !currentImage}
+              >
+                <MaterialIcons
+                  name="tune"
+                  size={24}
+                  color={loading || !currentImage ? "#666666" : showRefineModal ? "#31a8ff" : "#ffffff"}
                 />
                 <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
-                  Layerize
+                  Strength Control
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -2931,7 +3131,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           transparent={true}
           onRequestClose={closePromptModal}
         >
-          <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
+          <SafeAreaView style={{ flex: 1 }} edges={[]}>
             <TouchableWithoutFeedback onPress={closePromptModal}>
               <View style={styles.promptOverlay}>
                 <TouchableWithoutFeedback>
@@ -3021,11 +3221,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         {/* Layers Modal */}
         <LayersModal
           visible={showLayersModal}
-          onClose={() => setShowLayersModal(false)}
+          onClose={() => {
+            setShowLayersModal(false);
+            setIsolatedLayerId(null); // Reset isolated layer when modal closes
+          }}
           layers={layers}
-          onLayersChange={setLayers}
+          onLayersChange={(updatedLayers) => {
+            setLayers(updatedLayers);
+            // Force canvas update when layers change
+          }}
           onLayerSelect={handleLayerSelect}
           selectedLayerId={selectedLayer?.id}
+          originalImageUri={currentImage || shownImage}
+          onDeleteLayer={handleDeleteLayer}
+          onUndoDelete={handleUndoDelete}
+          canUndoDelete={deletedLayersHistory.length > 0}
+          onLayer0VisibilityChange={setLayer0Visible}
+          onIsolatedLayerChange={setIsolatedLayerId}
         />
 
         {/* Prompt Input Modal for Layer Editing */}
@@ -3374,6 +3586,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
         {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
         <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
+
+        {/* Share Modal */}
+        <ShareModal
+          visible={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          imageUri={currentImage}
+        />
+
+        {/* Toast Notification */}
       </>
     </SafeAreaView>
   );
@@ -3644,7 +3865,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderRadius: 24,
     marginBottom: 8,
-    marginTop: 4,
+    marginTop: -1, // Moved up by 5px (was 4, now -1)
   },
   inputBarWrapperInnerDivider: {
     flexDirection: 'row',
@@ -3691,6 +3912,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 16,
+    paddingBottom: 5,
   },
   chatScroll: {
     paddingHorizontal: 16,
@@ -3738,10 +3960,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 12,
     marginBottom: 12,
-    marginTop: 8,
+    marginTop: 3, // Moved up by 5px (was 8, now 3)
     borderRadius: 24,
     paddingHorizontal: 12,
     paddingVertical: 6,
+    paddingBottom: 5,
     gap: 8,
     backgroundColor: '#2a2a2c',
   },

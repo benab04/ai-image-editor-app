@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { Platform } from 'react-native';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
@@ -35,31 +37,17 @@ export class StyleTransferByTextandImageService {
     sourceImageUri: string,
     prompt: string
   ): Promise<AIServiceResponse> {
-    let tempFilePath: string | null = null;
-
     try {
-      // Convert image URI to base64
-      const imgBase64 = await this.toBase64(sourceImageUri);
-
       console.log('🎨 Style transfer with fixed slider value: 0.5');
-
-      // Write base64 to temporary file for FormData
-      tempFilePath = `${cacheDirectory}refine_${Date.now()}.jpg`;
-      await writeAsStringAsync(tempFilePath, imgBase64, {
-        encoding: 'base64',
-      });
 
       // Create FormData for multipart/form-data request
       const formData = new FormData();
 
-      // Add image file as blob (React Native FormData format)
-      const imageBlob = {
-        uri: tempFilePath,
+      // Add image file using utility that handles web/native compatibility
+      await appendImageToFormData(formData, 'file', sourceImageUri, {
         type: 'image/jpeg',
         name: 'image.jpg',
-      } as any;
-
-      formData.append('file', imageBlob);
+      });
 
       formData.append('prompt', prompt.trim());
       formData.append('slider_value', 0.5 as any);
@@ -75,21 +63,10 @@ export class StyleTransferByTextandImageService {
         GENERATE_ENDPOINT2,
         formData,
         {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
           timeout: TIMEOUT_DURATION,
+          ...getFormDataAxiosConfig(),
         }
       );
-
-      // Clean up temporary file
-      if (tempFilePath) {
-        try {
-          await deleteAsync(tempFilePath, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-        }
-      }
 
       if (response.data.success && response.data.image_base64) {
         console.log('✅ Style transfer successful');
@@ -109,15 +86,6 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      // Clean up temporary file on error
-      if (tempFilePath) {
-        try {
-          await deleteAsync(tempFilePath, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-        }
-      }
-
       let errMessage = this.handleTimeout(err);
 
       if (!errMessage) {
@@ -150,67 +118,26 @@ export class StyleTransferByTextandImageService {
     sourceImageUri: string,
     referenceImageUri: string
   ): Promise<AIServiceResponse> {
-    let tempSourcePath: string | null = null;
-    let tempRefPath: string | null = null;
-
     try {
-      const sourceBase64 = await this.toBase64(sourceImageUri);
-      const refBase64 = await this.toBase64(referenceImageUri);
-
-      // Write base64 to temporary files for FormData
-      tempSourcePath = `${cacheDirectory}source_${Date.now()}.jpg`;
-      tempRefPath = `${cacheDirectory}ref_${Date.now()}.jpg`;
-
-      await writeAsStringAsync(tempSourcePath, sourceBase64, {
-        encoding: 'base64',
-      });
-
-      await writeAsStringAsync(tempRefPath, refBase64, {
-        encoding: 'base64',
-      });
-
       // Create FormData for multipart/form-data request
       const formData = new FormData();
 
-      // Add source image
-      const sourceBlob = {
-        uri: tempSourcePath,
+      // Add source image using utility that handles web/native compatibility
+      await appendImageToFormData(formData, 'source_image', sourceImageUri, {
         type: 'image/jpeg',
         name: 'source_image.jpg',
-      } as any;
+      });
 
-      // Add reference image
-      const refBlob = {
-        uri: tempRefPath,
+      // Add reference image using utility that handles web/native compatibility
+      await appendImageToFormData(formData, 'target_image', referenceImageUri, {
         type: 'image/jpeg',
         name: 'target_image.jpg',
-      } as any;
-
-      formData.append('source_image', sourceBlob);
-      formData.append('target_image', refBlob);
+      });
 
       const response = await axios.post(Generate_Endpoint, formData, {
         timeout: TIMEOUT_DURATION,
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
+        ...getFormDataAxiosConfig(),
       });
-
-      // Clean up temporary files
-      if (tempSourcePath) {
-        try {
-          await deleteAsync(tempSourcePath, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp source file:', cleanupError);
-        }
-      }
-      if (tempRefPath) {
-        try {
-          await deleteAsync(tempRefPath, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp ref file:', cleanupError);
-        }
-      }
 
       let resultBase64 = response.data?.result_image || response.data?.result || response.data;
 
@@ -235,22 +162,6 @@ export class StyleTransferByTextandImageService {
         };
       }
     } catch (err: any) {
-      // Clean up temporary files on error
-      if (tempSourcePath) {
-        try {
-          await deleteAsync(tempSourcePath, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp source file:', cleanupError);
-        }
-      }
-      if (tempRefPath) {
-        try {
-          await deleteAsync(tempRefPath, { idempotent: true });
-        } catch (cleanupError) {
-          console.warn('⚠️ Failed to cleanup temp ref file:', cleanupError);
-        }
-      }
-
       let errMessage = this.handleTimeout(err);
 
       if (!errMessage) {

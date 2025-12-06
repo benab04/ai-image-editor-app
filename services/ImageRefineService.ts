@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 import { convertImageToBase64 } from '../utils/imageUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
@@ -37,8 +38,6 @@ export async function refineImage(
     prompt: string,
     sliderValue: number
 ): Promise<string> {
-    let tempFilePath: string | null = null;
-
     try {
         // Check cache first
         const cacheKey = getCacheKey(imageUri, prompt, sliderValue);
@@ -49,20 +48,6 @@ export async function refineImage(
             return cachedResult;
         }
 
-        // Convert image URI to base64 (handles all URI types: file://, content://, data:, http://, https://)
-        // This is the same approach used in styleTransferByText
-        const imgBase64 = await convertImageToBase64(imageUri);
-
-        console.log('📁 Converted image URI to base64, length:', imgBase64.length);
-
-        // Write base64 to temporary file for FormData
-        tempFilePath = `${cacheDirectory}refine_${Date.now()}.jpg`;
-        await writeAsStringAsync(tempFilePath, imgBase64, {
-            encoding: 'base64',
-        });
-
-        const filePathForFormData = tempFilePath;
-
         // Convert slider value from 0-10 to 0.0-1.0
         const normalizedValue = sliderValue / 10;
 
@@ -71,14 +56,11 @@ export async function refineImage(
         // Create FormData for multipart/form-data request
         const formData = new FormData();
 
-        // Add image file as blob (React Native FormData format)
-        const imageBlob = {
-            uri: filePathForFormData,
+        // Add image file using utility that handles web/native compatibility
+        await appendImageToFormData(formData, 'file', imageUri, {
             type: 'image/jpeg',
             name: 'image.jpg',
-        } as any;
-
-        formData.append('file', imageBlob);
+        });
         formData.append('prompt', prompt);
         console.log('prompt in refine image', prompt);
 
@@ -90,21 +72,10 @@ export async function refineImage(
             GENERATE_ENDPOINT,
             formData,
             {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                },
                 timeout: 180000, // 3 minutes timeout
+                ...getFormDataAxiosConfig(),
             }
         );
-
-        // Clean up temporary file
-        if (tempFilePath) {
-            try {
-                await deleteAsync(tempFilePath, { idempotent: true });
-            } catch (cleanupError) {
-                console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-            }
-        }
 
         if (response.data.success && response.data.image_base64) {
             console.log('✅ Image refined successfully');
@@ -118,15 +89,6 @@ export async function refineImage(
             throw new Error(response.data.error || response.data.message || 'Failed to refine image');
         }
     } catch (error: any) {
-        // Clean up temporary file on error
-        if (tempFilePath) {
-            try {
-                await deleteAsync(tempFilePath, { idempotent: true });
-            } catch (cleanupError) {
-                console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-            }
-        }
-
         console.error('❌ Image refinement error:', error.message);
         throw error;
     }
@@ -136,8 +98,6 @@ export async function refineImageWithFixedValue(
     imageBase64: string,
     prompt: string
 ): Promise<string> {
-    let tempFilePath: string | null = null;
-
     try {
         // Check cache first (using a unique key for fixed value)
         const cacheKey = getCacheKey(imageBase64.substring(0, 100), prompt, 5); // 5 represents 0.5 slider value
@@ -150,23 +110,18 @@ export async function refineImageWithFixedValue(
 
         console.log('🎨 Refining image with fixed slider value: 0.5');
 
-        // Write base64 to temporary file for FormData
-        tempFilePath = `${cacheDirectory}refine_${Date.now()}.jpg`;
-        await writeAsStringAsync(tempFilePath, imageBase64, {
-            encoding: 'base64',
-        });
+        // Convert base64 to data URI for appendImageToFormData
+        const imageUri = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
 
         // Create FormData for multipart/form-data request
         const formData = new FormData();
 
-        // Add image file as blob (React Native FormData format)
-        const imageBlob = {
-            uri: tempFilePath,
+        // Add image file using utility that handles web/native compatibility
+        await appendImageToFormData(formData, 'file', imageUri, {
             type: 'image/jpeg',
             name: 'image.jpg',
-        } as any;
+        });
 
-        formData.append('file', imageBlob);
         formData.append('prompt', prompt);
         formData.append('slider_value', 0.5 as any);
         formData.append('num_inference_steps', '10');
@@ -176,21 +131,10 @@ export async function refineImageWithFixedValue(
             GENERATE_ENDPOINT2,
             formData,
             {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                },
                 timeout: 180000, // 3 minutes timeout
+                ...getFormDataAxiosConfig(),
             }
         );
-
-        // Clean up temporary file
-        if (tempFilePath) {
-            try {
-                await deleteAsync(tempFilePath, { idempotent: true });
-            } catch (cleanupError) {
-                console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-            }
-        }
 
         if (response.data.success && response.data.image_base64) {
             console.log('✅ Image refined successfully');
@@ -204,15 +148,6 @@ export async function refineImageWithFixedValue(
             throw new Error(response.data.error || response.data.message || 'Failed to refine image');
         }
     } catch (error: any) {
-        // Clean up temporary file on error
-        if (tempFilePath) {
-            try {
-                await deleteAsync(tempFilePath, { idempotent: true });
-            } catch (cleanupError) {
-                console.warn('⚠️ Failed to cleanup temp file:', cleanupError);
-            }
-        }
-
         console.error('❌ Image refinement error:', error.message);
         throw error;
     }

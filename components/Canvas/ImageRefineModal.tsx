@@ -206,7 +206,7 @@ export default function ImageRefineModal({
                     {/* Header */}
                     <View style={styles.header}>
                         <View style={styles.titleContainer}>
-                            <Text style={styles.title}>Refine Image</Text>
+                            <Text style={styles.title}>Strength Control</Text>
                             {processing && (
                                 <ActivityIndicator 
                                     size="small" 

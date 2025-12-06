@@ -9,7 +9,9 @@ import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
 import { PosterService, GenerateResponse } from '../../services/PosterService';
 import AdobeStockModal from '../HomePage/AdobeStockModal';
+import IdeationModal from './IdeationModal';
 import PosterMCQModal from './PosterMCQModal';
+import ShareModal from './ShareModal';
 import whiteimg from '../assets/images/white_image.jpeg';
 
 // Props: visible, onClose, onSend, onAddReferenceImage, referenceImage, canvasUri
@@ -25,7 +27,7 @@ export default function PosterOpeningModal({
     visible: boolean;
     onClose: () => void;
     onSend: (prompt: string, mainImage: string) => void;
-    onAddReferenceImage: (uri: string) => void;
+    onAddReferenceImage: (uri: string | null) => void;
     referenceImage: string | null;
     canvasUri: string;
     loading?: boolean;
@@ -39,6 +41,11 @@ export default function PosterOpeningModal({
     const [posterMCQData, setPosterMCQData] = useState<(GenerateResponse & { generated_image_base64?: string; text_question?: any }) | null>(null);
     const [generatedImageUri, setGeneratedImageUri] = useState<string | null>(null);
     const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
+    const [hasSentPrompt, setHasSentPrompt] = useState(false); // Track if user has sent the prompt
+    const [showIdeationModal, setShowIdeationModal] = useState(false);
+    const [initialPrompt, setInitialPrompt] = useState<string>('');
+    const [initialAIResponse, setInitialAIResponse] = useState<string>('');
+    const [showShareModal, setShowShareModal] = useState(false);
     const { setEditorMode } = useEditor();
     const { setSharedImage } = useImage();
     const router = useRouter();
@@ -47,9 +54,27 @@ export default function PosterOpeningModal({
     const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
     const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
 
+    // Reset all states when modal closes
+    useEffect(() => {
+        if (!visible) {
+            // Clear all states when modal is closed
+            setPrompt('');
+            setHasSentPrompt(false);
+            setPosterLoading(false);
+            setShowPosterMCQModal(false);
+            setPosterMCQData(null);
+            setGeneratedImageUri(null);
+            setShowComparisonSlider(false);
+            setSliderPosition(0.5);
+            setShowIdeationModal(false);
+            setInitialPrompt('');
+            setInitialAIResponse('');
+        }
+    }, [visible]);
+
     // Calculate canvas display dimensions based on selected size
     useEffect(() => {
-        if (dimensions && canvasUri) {
+        if (dimensions) {
             const [widthStr, heightStr] = dimensions.split('x').map(s => s.trim());
             const width = parseInt(widthStr);
             const height = parseInt(heightStr);
@@ -72,7 +97,7 @@ export default function PosterOpeningModal({
                 setCanvasDimensions({ width: displayWidth, height: displayHeight });
             }
         }
-    }, [dimensions, canvasUri, screenWidth, screenHeight]);
+    }, [dimensions, screenWidth, screenHeight]);
 
     // Pan responder for slider
     const panResponder = useMemo(
@@ -131,20 +156,33 @@ export default function PosterOpeningModal({
     const handleSend = async () => {
         if (!prompt.trim()) return;
         
+        // Mark that prompt has been sent - hide close button
+        setHasSentPrompt(true);
+        
         const mainImage = referenceImage || canvasUri;
         setPosterLoading(true);
         Keyboard.dismiss();
+
+        // Store user's prompt and open IdeationModal immediately
+        const userPrompt = prompt.trim();
+        setInitialPrompt(userPrompt);
+        setInitialAIResponse(''); // Will be updated when API response arrives
+        setShowIdeationModal(true);
+        setPrompt(''); // Clear prompt in input field
 
         try {
             console.log('📸 Poster: Uploading image and getting questions...');
             const result = await PosterService.uploadImageAndGetQuestions(
                 mainImage,
-                prompt.trim(),
+                userPrompt,
                 referenceImage || null
             );
 
             if (result.success && result.data) {
                 console.log('✅ Got MCQ questions:', result.data.questions.length);
+                
+                // Update AI response in IdeationModal
+                setInitialAIResponse(result.data.message || 'I received your request. Let me help you with that!');
                 
                 // Transform questions to ensure options are in the correct format
                 const transformedQuestions = result.data.questions.map((q: any, qIdx: number) => {
@@ -181,8 +219,7 @@ export default function PosterOpeningModal({
                     ...result.data,
                     questions: transformedQuestions
                 });
-                setShowPosterMCQModal(true);
-                // Don't close the modal - keep it open
+                // Don't show MCQ modal immediately - show IdeationModal instead
             } else {
                 const errorMsg = result.errorMessage || 'Failed to get poster questions';
                 Alert.alert('Error', errorMsg);
@@ -200,7 +237,22 @@ export default function PosterOpeningModal({
         <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
             <SafeAreaView style={styles.modalContainer} edges={['top']}>
                 <View style={styles.topBar}>
-                    <TouchableOpacity onPress={onClose} style={styles.iconButton}>
+                    <TouchableOpacity onPress={() => {
+                        // Clear all states when back button is pressed
+                        setPrompt('');
+                        setHasSentPrompt(false);
+                        setPosterLoading(false);
+                        setShowPosterMCQModal(false);
+                        setPosterMCQData(null);
+                        setGeneratedImageUri(null);
+                        setShowComparisonSlider(false);
+                        setSliderPosition(0.5);
+                        // Clear reference image
+                        if (onAddReferenceImage) {
+                            onAddReferenceImage(null);
+                        }
+                        onClose();
+                    }} style={styles.iconButton}>
                         <MaterialIcons name="arrow-back" size={22} color="#fff" />
                     </TouchableOpacity>
                     <View style={[styles.topBarActions, { flexDirection: 'row', marginLeft: 'auto' }]}>
@@ -226,13 +278,24 @@ export default function PosterOpeningModal({
                                 color={showComparisonSlider ? '#31a8ff' : (canShowSlider ? '#fff' : '#444')}
                             />
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.iconButton}>
+                        <TouchableOpacity 
+                            style={styles.iconButton}
+                            onPress={() => {
+                                // Use generated image if available, otherwise use canvas or reference image
+                                const imageToShare = generatedImageUri || canvasUri || referenceImage;
+                                if (imageToShare) {
+                                    setShowShareModal(true);
+                                } else {
+                                    Alert.alert('No Image', 'No image available to share.');
+                                }
+                            }}
+                        >
                             <MaterialIcons name="share" size={22} color="#fff" />
                         </TouchableOpacity>
                     </View>
                 </View>
 
-                {/* White Canvas Area (use canvasUri with correct dimensions) */}
+                {/* Canvas Area - Show reference image when added, otherwise show white canvas */}
                 <View style={styles.canvasArea}>
                     {showComparisonSlider && canShowSlider && referenceImage && canvasDimensions.width > 0 ? (
                         // Comparison slider mode
@@ -319,14 +382,51 @@ export default function PosterOpeningModal({
                             </View>
                         </View>
                     ) : (
-                        // Normal mode - show white canvas or generated image
+                        // Normal mode - show white canvas (never show generated image here, it's old)
                         <Image
-                            source={{ uri: generatedImageUri || canvasUri }}
+                            source={canvasUri ? { uri: canvasUri } : whiteimg}
                             style={[styles.canvas, getCanvasStyle(), { backgroundColor: '#fff' }]}
                             resizeMode="contain"
                         />
                     )}
                 </View>
+
+                {/* Reference Image Display Above Keyboard */}
+                {referenceImage && (
+                    <View style={styles.referenceImageContainer}>
+                        <View style={styles.referenceImageWrapper}>
+                            <Image
+                                source={{ uri: referenceImage }}
+                                style={styles.referenceImageThumbnail}
+                                resizeMode="cover"
+                            />
+                            {/* Only show close button if prompt hasn't been sent */}
+                            {!hasSentPrompt && (
+                                <TouchableOpacity
+                                    style={styles.referenceImageCloseButton}
+                                    onPress={() => {
+                                        if (onAddReferenceImage) {
+                                            onAddReferenceImage(null);
+                                        }
+                                    }}
+                                >
+                                    <MaterialIcons name="close" size={16} color="#fff" />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    </View>
+                )}
+
+                {/* Small div to reopen IdeationModal (shown after prompt is sent) */}
+                {hasSentPrompt && !showIdeationModal && (
+                    <TouchableOpacity 
+                        style={styles.ideationButton}
+                        onPress={() => setShowIdeationModal(true)}
+                    >
+                        <MaterialIcons name="lightbulb" size={16} color="#fff" />
+                        <Text style={styles.ideationButtonText}>Continue Conversation</Text>
+                    </TouchableOpacity>
+                )}
 
                 {/* Bottom Bar Input (only plus, mic, and input) */}
                 <View style={styles.inputBar}>
@@ -518,12 +618,11 @@ export default function PosterOpeningModal({
                                     
                                     // Close poster modal and navigate to canvas
                                     onClose();
-                                    router.push('/canvas-editor');
                                     
-                                    // Notify parent component about completion
-                                    if (onPosterComplete) {
-                                        onPosterComplete(finalImageUri);
-                                    }
+                                    // Small delay to ensure contexts are set before navigation
+                                    setTimeout(() => {
+                                        router.push('/canvas-editor');
+                                    }, 100);
                                     
                                     // Clear the prompt
                                     setPrompt('');
@@ -596,8 +695,18 @@ export default function PosterOpeningModal({
                                 setShowPosterMCQModal(false);
                                 setPosterMCQData(null);
                                 
-                                if (onPosterComplete && generatedImageUri) {
-                                    onPosterComplete(generatedImageUri);
+                                // Set the image in all contexts
+                                if (generatedImageUri) {
+                                    setSharedImage(generatedImageUri);
+                                    setEditorMode('ai');
+                                    
+                                    // Close poster modal and navigate to canvas
+                                    onClose();
+                                    
+                                    // Small delay to ensure contexts are set before navigation
+                                    setTimeout(() => {
+                                        router.push('/canvas-editor');
+                                    }, 100);
                                 }
                             } else {
                                 const errorMsg = textResult.errorMessage || 'Failed to apply text overlay';
@@ -612,6 +721,22 @@ export default function PosterOpeningModal({
                     }}
                     />
             )}
+
+            {/* Ideation Modal */}
+            <IdeationModal
+                visible={showIdeationModal}
+                onClose={() => setShowIdeationModal(false)}
+                onBack={() => setShowIdeationModal(false)}
+                initialPrompt={initialPrompt}
+                initialAIResponse={initialAIResponse}
+            />
+
+            {/* Share Modal */}
+            <ShareModal
+                visible={showShareModal}
+                onClose={() => setShowShareModal(false)}
+                imageUri={generatedImageUri || canvasUri || referenceImage}
+            />
 
             {/* Adobe Stock Modal */}
             <AdobeStockModal
@@ -670,6 +795,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#232323',
         borderRadius: 24,
         margin: 16,
+        marginTop: 11, // Moved up by 5px (was 16, now 11)
         paddingHorizontal: 12,
         paddingVertical: 8,
     },
@@ -761,5 +887,54 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 12,
         fontWeight: '600',
+    },
+    referenceImageContainer: {
+        position: 'absolute',
+        bottom: 100, // Above the input bar (input bar height + margin)
+        left: 16,
+        alignItems: 'flex-start',
+        zIndex: 10,
+    },
+    referenceImageWrapper: {
+        position: 'relative',
+        width: 80,
+        height: 80,
+        borderRadius: 8,
+        overflow: 'hidden',
+        backgroundColor: '#2a2a2a',
+        borderWidth: 2,
+        borderColor: '#31a8ff',
+    },
+    referenceImageThumbnail: {
+        width: '100%',
+        height: '100%',
+    },
+    referenceImageCloseButton: {
+        position: 'absolute',
+        top: 4,
+        right: 4,
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        zIndex: 11,
+    },
+    ideationButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#31a8ff',
+        borderRadius: 20,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        marginHorizontal: 16,
+        marginBottom: 8,
+        gap: 6,
+    },
+    ideationButtonText: {
+        color: '#fff',
+        fontSize: 14,
+        fontWeight: '500',
     },
 });

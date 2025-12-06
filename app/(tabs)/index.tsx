@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
-import { Animated, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import PosterOpeningModal from '../../components/Canvas/PosterOpeningModal';
 
@@ -25,7 +25,7 @@ import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
 import whiteImage from '../../components/assets/images/white_image.jpeg';
 
-// Adobe Stock Categories
+// Adobe Stock Categories - Complete list with all categories and images
 const STOCK_CATEGORIES = [
   {
     name: 'Food',
@@ -36,6 +36,8 @@ const STOCK_CATEGORIES = [
       'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=400',
       'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=400',
       'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=400',
+      'https://images.unsplash.com/photo-1565299507177-b0ac66763828?w=400',
+      'https://images.unsplash.com/photo-1563379926898-05f4575a45d8?w=400',
     ],
   },
   {
@@ -47,6 +49,8 @@ const STOCK_CATEGORIES = [
       'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=400',
       'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400',
       'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400',
+      'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=400',
+      'https://images.unsplash.com/photo-1531297484001-80022131f5a1?w=400',
     ],
   },
   {
@@ -58,6 +62,21 @@ const STOCK_CATEGORIES = [
       'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?w=400',
       'https://images.unsplash.com/photo-1426604966848-d7adac402bff?w=400',
       'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400',
+      'https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=400',
+      'https://images.unsplash.com/photo-1511884642898-4c92249e20b6?w=400',
+    ],
+  },
+  {
+    name: 'Textures',
+    images: [
+      'https://images.pexels.com/photos/235985/pexels-photo-235985.jpeg',
+      'https://images.pexels.com/photos/1509534/pexels-photo-1509534.jpeg',
+      'https://images.pexels.com/photos/172289/pexels-photo-172289.jpeg',
+      'https://images.pexels.com/photos/207300/pexels-photo-207300.jpeg',
+      'https://images.pexels.com/photos/235525/pexels-photo-235525.jpeg',
+      'https://images.pexels.com/photos/2117937/pexels-photo-2117937.jpeg',
+      'https://images.pexels.com/photos/317333/pexels-photo-317333.jpeg',
+      'https://images.pexels.com/photos/355288/pexels-photo-355288.jpeg',
     ],
   },
   {
@@ -69,6 +88,47 @@ const STOCK_CATEGORIES = [
       'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=400',
       'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400',
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
+      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400',
+      'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=400',
+    ],
+  },
+  {
+    name: 'Objects',
+    images: [
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400',
+      'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=400',
+      'https://images.unsplash.com/photo-1485955900006-10f4d324d411?w=400',
+      'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=400',
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400',
+      'https://images.unsplash.com/photo-1560343090-f0409e92791a?w=400',
+      'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=400',
+      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400',
+    ],
+  },
+  {
+    name: 'Backgrounds',
+    images: [
+      'https://images.unsplash.com/photo-1557682224-5b8590cd9ec5?w=400',
+      'https://images.unsplash.com/photo-1557682250-33bd709cbe85?w=400',
+      'https://images.unsplash.com/photo-1579546929662-711aa81148cf?w=400',
+      'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=400',
+      'https://images.unsplash.com/photo-1553356084-58ef4a67b2a7?w=400',
+      'https://images.unsplash.com/photo-1557683316-973673baf926?w=400',
+      'https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?w=400',
+      'https://images.pexels.com/photos/1323712/pexels-photo-1323712.jpeg',
+    ],
+  },
+  {
+    name: 'Abstract',
+    images: [
+      'https://images.unsplash.com/photo-1541701494587-cb58502866ab?w=400',
+      'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=400',
+      'https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=400',
+      'https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?w=400',
+      'https://images.unsplash.com/photo-1557682224-5b8590cd9ec5?w=400',
+      'https://images.unsplash.com/photo-1553356084-58ef4a67b2a7?w=400',
+      'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=400',
+      'https://images.unsplash.com/photo-1550859492-d5da9d8e45f3?w=400',
     ],
   },
 ];
@@ -85,7 +145,8 @@ const _publishableKey =
 const clerkEnabled = Boolean(_publishableKey);
 
 export default function HomeScreen() {
-
+  const { width: screenWidth } = useWindowDimensions();
+  const isLaptopView = screenWidth > 800;
 
   const { setCanvasData } = useCanvas();
   const { setEditorMode, clearAllState } = useEditor();
@@ -376,7 +437,7 @@ export default function HomeScreen() {
               // TODO: Implement API call for poster creation
               setShowPosterModal(false);
             }}
-            onAddReferenceImage={(uri: string) => setPosterReferenceImage(uri)}
+            onAddReferenceImage={(uri: string | null) => setPosterReferenceImage(uri)}
             referenceImage={posterReferenceImage}
             canvasUri={posterCanvasUri}
           />
@@ -438,7 +499,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Adobe Stock Section */}
-        <View style={styles.adobeStockSection}>
+        <View style={[styles.adobeStockSection, isLaptopView && styles.adobeStockSectionCentered]}>
           <Text style={styles.adobeStockHeading}>Adobe Stock</Text>
 
           {STOCK_CATEGORIES.map((category, categoryIndex) => (
@@ -448,7 +509,7 @@ export default function HomeScreen() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={styles.horizontalScroll}
-                contentContainerStyle={styles.horizontalScrollContent}
+                contentContainerStyle={[styles.horizontalScrollContent, isLaptopView && styles.horizontalScrollContentCentered]}
               >
                 {category.images.map((imageUrl, imageIndex) => (
                   <TouchableOpacity
@@ -660,6 +721,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 24,
   },
+  adobeStockSectionCentered: {
+    alignItems: 'center',
+    maxWidth: 1200,
+    alignSelf: 'center',
+    width: '100%',
+  },
   adobeStockHeading: {
     fontSize: 24,
     fontWeight: '700',
@@ -668,6 +735,7 @@ const styles = StyleSheet.create({
   },
   categoryContainer: {
     marginBottom: 24,
+    width: '100%',
   },
   categoryName: {
     fontSize: 18,
@@ -682,6 +750,9 @@ const styles = StyleSheet.create({
   horizontalScrollContent: {
     paddingRight: 20,
     gap: 12,
+  },
+  horizontalScrollContentCentered: {
+    justifyContent: 'center',
   },
   stockImageCard: {
     width: 140,

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
 import { convertImageToBase64 } from '../../utils/imageUtils';
+import SegmentationLoading from '../Loading Screens/SegmentationLoading';
 
 // Animated dots component for DND processing
 const AnimatedDots = () => {
@@ -944,6 +945,9 @@ export default function GestureCoordinator({
         )}
       </Animated.View>
       {/* Segmenting overlay - simple transparent overlay */}
+      {/* Segmentation Loading Modal */}
+      <SegmentationLoading visible={isSegmenting} />
+
       {isSegmenting && (
         <View style={styles.segmentingOverlay} pointerEvents="none" />
       )}

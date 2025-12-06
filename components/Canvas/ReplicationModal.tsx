@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PosterLoading from '../Loading Screens/PosterLoading';
+import toast from 'react-hot-toast';
 import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -103,7 +104,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const handleSelectImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      alert('Sorry, we need camera roll permissions to upload images!');
+      toast.error('Sorry, we need camera roll permissions to upload images!');
       return;
     }
 
@@ -345,14 +346,14 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
   const handleReplicate = async () => {
     if (!referenceImage || !targetImage) {
-      alert('Please select both reference and target images');
+      toast.error('Please select both reference and target images');
       return;
     }
 
     // Validate API base URL
     if (!API_BASE) {
       console.error('❌ API_BASE is not configured. Set EXPO_PUBLIC_ADOBE_API_BASE environment variable.');
-      alert('API configuration error. Please check your environment variables.');
+      toast.error('API configuration error. Please check your environment variables.');
       return;
     }
 
@@ -549,13 +550,13 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           console.error('❌ No image found in response.');
           console.error('📦 Response data:', JSON.stringify(response.data, null, 2).substring(0, 500));
           console.error('🔑 Response keys:', Object.keys(response.data || {}));
-          alert(`Replication failed: No image data in response. ${response.data?.error || 'Unknown error'}`);
+          toast.error(`Replication failed: No image data in response. ${response.data?.error || 'Unknown error'}`);
         }
       } else {
         // HTTP error status
         console.error('❌ Replication HTTP error:', response.status, response.statusText);
         const errorMsg = response.data?.error || response.data?.message || `HTTP ${response.status}: ${response.statusText}`;
-        alert(`Replication failed: ${errorMsg}`);
+        toast.error(`Replication failed: ${errorMsg}`);
         setShowLoadingAnimation(false);
       }
     } catch (error: any) {
@@ -608,7 +609,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       }
       
       console.error('❌ Final error message:', errorMessage);
-      alert(`Replication failed: ${errorMessage}`);
+      toast.error(`Replication failed: ${errorMessage}`);
     } finally {
       setLoading(false);
     }

@@ -32,6 +32,12 @@ interface LayersModalProps {
   onLayersChange: (layers: Layer[]) => void;
   onLayerSelect?: (layer: Layer) => void;  // Callback when layer is selected for editing
   selectedLayerId?: string | null;          // Currently selected layer
+  originalImageUri?: string | null;         // Original/main image to show as Layer 0
+  onDeleteLayer?: (layerId: string, deletedLayer: Layer) => void; // Callback for undo functionality
+  onUndoDelete?: () => void; // Callback to undo last deletion
+  canUndoDelete?: boolean; // Whether undo is available
+  onLayer0VisibilityChange?: (visible: boolean) => void; // Callback when Layer 0 visibility changes
+  onIsolatedLayerChange?: (layerId: string | null) => void; // Callback when isolated layer changes
 }
 
 export default function LayersModal({
@@ -41,10 +47,93 @@ export default function LayersModal({
   onLayersChange,
   onLayerSelect,
   selectedLayerId: externalSelectedLayerId,
+  originalImageUri,
+  onDeleteLayer,
+  onUndoDelete,
+  canUndoDelete = false,
+  onLayer0VisibilityChange,
+  onIsolatedLayerChange,
 }: LayersModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(externalSelectedLayerId || null);
+  const [isolatedLayerId, setIsolatedLayerId] = useState<string | null>(null);
+  const [layer0Visible, setLayer0Visible] = useState<boolean>(true);
+  const [lockedLayers, setLockedLayers] = useState<Set<string>>(new Set());
+  const [showOptionsMenu, setShowOptionsMenu] = useState<string | null>(null);
+  
+  // Create Layer 0 from original image with current visibility state
+  const layer0: Layer | null = originalImageUri ? {
+    id: 'layer-0',
+    uri: originalImageUri,
+    name: 'Layer 0',
+    visible: layer0Visible,
+    opacity: 100,
+  } : null;
+  
+  // Combine Layer 0 with other layers
+  const allLayers = layer0 ? [layer0, ...layers] : layers;
+  
+  // Handle layer isolation - show only the clicked layer, hide others
+  const handleIsolateLayer = (layerId: string) => {
+    if (isolatedLayerId === layerId) {
+      // If clicking the same layer, show all layers again
+      setIsolatedLayerId(null);
+      setLayer0Visible(true);
+      const updatedLayers = layers.map((layer) => ({
+        ...layer,
+        visible: true,
+      }));
+      onLayersChange(updatedLayers);
+      if (onIsolatedLayerChange) {
+        onIsolatedLayerChange(null);
+      }
+    } else {
+      // Isolate this layer - hide all others
+      setIsolatedLayerId(layerId);
+      if (onIsolatedLayerChange) {
+        onIsolatedLayerChange(layerId);
+      }
+      if (layerId === 'layer-0') {
+        setLayer0Visible(true);
+        const updatedLayers = layers.map((layer) => ({
+          ...layer,
+          visible: false,
+        }));
+        onLayersChange(updatedLayers);
+      } else {
+        setLayer0Visible(false);
+        const updatedLayers = layers.map((layer) => ({
+          ...layer,
+          visible: layer.id === layerId,
+        }));
+        onLayersChange(updatedLayers);
+      }
+    }
+  };
+
+  // Handle lock toggle
+  const handleToggleLock = (layerId: string) => {
+    setLockedLayers(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(layerId)) {
+        newSet.delete(layerId);
+      } else {
+        newSet.add(layerId);
+      }
+      return newSet;
+    });
+  };
+  
+  // Handle visibility toggle for Layer 0
+  const handleToggleLayer0Visibility = () => {
+    const newVisibility = !layer0Visible;
+    setLayer0Visible(newVisibility);
+    // Notify parent about visibility change
+    if (onLayer0VisibilityChange) {
+      onLayer0VisibilityChange(newVisibility);
+    }
+  };
 
   const handleAddLayer = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -72,8 +161,22 @@ export default function LayersModal({
   };
 
   const handleDeleteLayer = (layerId: string) => {
-    const updatedLayers = layers.filter((layer) => layer.id !== layerId);
-    onLayersChange(updatedLayers);
+    const layerToDelete = layers.find((layer) => layer.id === layerId);
+    if (layerToDelete) {
+      // Update layer indices (names) for remaining layers
+      const updatedLayers = layers
+        .filter((layer) => layer.id !== layerId)
+        .map((layer, index) => ({
+          ...layer,
+          name: `Layer ${index + 1}`, // Update index
+        }));
+      onLayersChange(updatedLayers);
+      
+      // Notify parent about deletion for undo functionality
+      if (onDeleteLayer) {
+        onDeleteLayer(layerId, layerToDelete);
+      }
+    }
   };
 
   const handleOpacityChange = (layerId: string, opacity: number) => {
@@ -83,17 +186,75 @@ export default function LayersModal({
     onLayersChange(updatedLayers);
   };
 
+  const handleToggleVisibility = (layerId: string) => {
+    if (layerId === 'layer-0') {
+      handleToggleLayer0Visibility();
+      return;
+    }
+    
+    const updatedLayers = layers.map((layer) =>
+      layer.id === layerId ? { ...layer, visible: !layer.visible } : layer
+    );
+    onLayersChange(updatedLayers);
+  };
+
+  const handleShowOnlyLayer = (layerId: string) => {
+    // Show only the clicked layer, hide all others
+    // Layer 0 is always visible, but we can hide other layers
+    if (layerId === 'layer-0') {
+      // Show only Layer 0 - hide all other layers
+      const updatedLayers = layers.map((layer) => ({
+        ...layer,
+        visible: false,
+      }));
+      onLayersChange(updatedLayers);
+    } else {
+      // Show only the selected layer - hide Layer 0 and all other layers
+      const updatedLayers = layers.map((layer) => ({
+        ...layer,
+        visible: layer.id === layerId,
+      }));
+      onLayersChange(updatedLayers);
+    }
+  };
+
   const handleCopyLayer = async (layer: Layer) => {
     try {
       let uriToCopy = layer.uri;
       
-      // On web, Clipboard.setImageAsync expects a base64 data URI
-      // Convert the URI to a proper base64 data URI if needed
+      // Always convert to data URI for clipboard to ensure image is copied, not just URI
+      // This works for both web and native platforms
       if (Platform.OS === 'web') {
         uriToCopy = await convertUriToDataUriForClipboard(uriToCopy);
+      } else {
+        // On native, also convert to data URI to ensure we copy the image data
+        // If it's already a data URI, use it directly
+        if (!uriToCopy.startsWith('data:')) {
+          // Convert file:// or other URIs to data URI
+          try {
+            const response = await fetch(uriToCopy);
+            const blob = await response.blob();
+            uriToCopy = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => {
+                const result = reader.result;
+                if (typeof result === 'string' && result.startsWith('data:')) {
+                  resolve(result);
+                } else {
+                  reject(new Error('Failed to convert to data URI'));
+                }
+              };
+              reader.onerror = () => reject(new Error('Failed to read blob'));
+              reader.readAsDataURL(blob);
+            });
+          } catch (error) {
+            console.error('Error converting URI to data URI:', error);
+            // Fallback: try to use the URI directly
+          }
+        }
       }
       
-      // Copy the image to clipboard
+      // Copy the image to clipboard (not the URI string)
       await Clipboard.setImageAsync(uriToCopy);
       Alert.alert('Layer Copied', `"${layer.name}" image has been copied to clipboard`);
     } catch (error) {
@@ -189,35 +350,28 @@ export default function LayersModal({
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <TouchableWithoutFeedback onPress={onClose}>
+      <TouchableWithoutFeedback onPress={() => {
+        setShowOptionsMenu(null);
+        onClose();
+      }}>
         <View style={styles.modalOverlay}>
-          <TouchableWithoutFeedback>
+          <TouchableWithoutFeedback onPress={(e) => {
+            e.stopPropagation();
+            setShowOptionsMenu(null);
+          }}>
             <View style={[styles.modalContainer, isDarkMode && styles.modalContainerDark]}>
               {/* Header */}
               <View style={styles.header}>
                 <Text style={[styles.title, isDarkMode && styles.titleDark]}>
-                  Layers ({layers.length})
+                  Layers ({allLayers.length})
                 </Text>
                 <TouchableOpacity onPress={onClose}>
                   <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
                 </TouchableOpacity>
               </View>
 
-              {/* Blend Mode Section */}
-              <View style={styles.blendSection}>
-                <Text style={[styles.sectionLabel, isDarkMode && styles.textDark]}>Blend Mode</Text>
-                <TouchableOpacity style={[styles.blendButton, isDarkMode && styles.blendButtonDark]}>
-                  <Text style={[styles.blendText, isDarkMode && styles.textDark]}>Normal</Text>
-                  <MaterialIcons
-                    name="keyboard-arrow-down"
-                    size={20}
-                    color={isDarkMode ? '#ffffff' : '#000000'}
-                  />
-                </TouchableOpacity>
-              </View>
-
               {/* Layers List */}
-              {layers.length === 0 ? (
+              {allLayers.length === 0 ? (
                 <View style={styles.emptyContainer}>
                   <MaterialIcons name="layers-clear" size={64} color="#666" />
                   <Text style={[styles.emptyText, isDarkMode && styles.textDark]}>No layers yet</Text>
@@ -227,51 +381,144 @@ export default function LayersModal({
                 </View>
               ) : (
                 <ScrollView style={styles.layersList}>
-                  {layers.map((layer) => (
-                    <View
-                      key={layer.id}
-                      style={[
-                        styles.layerItem,
-                        selectedLayerId === layer.id && styles.layerItemSelected,
-                        isDarkMode && styles.layerItemDark,
-                      ]}
-                    >
-                      <TouchableOpacity
-                        style={styles.layerContent}
-                        onPress={() => {
-                          setSelectedLayerId(layer.id);
-                          if (onLayerSelect) {
-                            onLayerSelect(layer);
-                            onClose();  // Close modal after selection
-                          }
-                        }}
+                  {allLayers.map((layer) => {
+                    const isLocked = lockedLayers.has(layer.id);
+                    const isOptionsMenuOpen = showOptionsMenu === layer.id;
+                    
+                    return (
+                      <View
+                        key={layer.id}
+                        style={[
+                          styles.layerItem,
+                          selectedLayerId === layer.id && styles.layerItemSelected,
+                          isDarkMode && styles.layerItemDark,
+                        ]}
                       >
-                        <Image source={{ uri: layer.uri }} style={styles.layerThumbnail} />
-                        <View style={styles.layerInfo}>
-                          <Text style={[styles.layerName, isDarkMode && styles.textDark]}>
-                            {layer.name}
-                          </Text>
-                          <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
-                            {layer.opacity}%
-                          </Text>
+                        <View style={styles.layerContent}>
+                          <View style={styles.layerThumbnailContainer}>
+                            {/* Checkerboard background pattern - simplified */}
+                            <View style={styles.checkerboardBackground}>
+                              {Array.from({ length: 4 }).map((_, row) => (
+                                <View key={row} style={styles.checkerboardRow}>
+                                  {Array.from({ length: 4 }).map((_, col) => (
+                                    <View
+                                      key={col}
+                                      style={[
+                                        styles.checkerboardSquare,
+                                        (row + col) % 2 === 0 ? styles.checkerboardSquareLight : styles.checkerboardSquareDark
+                                      ]}
+                                    />
+                                  ))}
+                                </View>
+                              ))}
+                            </View>
+                            <Image 
+                              source={{ uri: layer.uri }} 
+                              style={[styles.layerThumbnail, !layer.visible && styles.layerThumbnailOpacity]} 
+                            />
+                          </View>
+                          <TouchableOpacity
+                            style={styles.layerInfo}
+                            onPress={() => handleIsolateLayer(layer.id)}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={[styles.layerName, isDarkMode && styles.textDark, !layer.visible && styles.layerNameHidden]}>
+                              {layer.name}
+                            </Text>
+                            <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
+                              {layer.opacity}%
+                            </Text>
+                          </TouchableOpacity>
                         </View>
-                      </TouchableOpacity>
 
-                      <View style={styles.layerActions}>
-                        <TouchableOpacity
-                          onPress={() => handleCopyLayer(layer)}
-                        >
-                          <MaterialIcons name="content-copy" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleDeleteLayer(layer.id)}
-                          style={{ marginLeft: 12 }}
-                        >
-                          <MaterialIcons name="delete" size={24} color="#e84545" />
-                        </TouchableOpacity>
+                        <View style={styles.layerActions}>
+                          {/* Options menu (3 dots) - leftmost */}
+                          <View style={styles.optionsMenuContainer}>
+                            <TouchableOpacity
+                              onPress={() => setShowOptionsMenu(isOptionsMenuOpen ? null : layer.id)}
+                              style={styles.actionButton}
+                            >
+                              <MaterialIcons
+                                name="more-horiz"
+                                size={24}
+                                color={isDarkMode ? '#ffffff' : '#000000'}
+                              />
+                            </TouchableOpacity>
+
+                            {/* Options menu dropdown */}
+                            {isOptionsMenuOpen && (
+                              <View style={[styles.optionsMenu, isDarkMode && styles.optionsMenuDark]}>
+                                {/* Edit/Pencil button */}
+                                {layer.id !== 'layer-0' && (
+                                  <TouchableOpacity
+                                    style={styles.optionsMenuItem}
+                                    onPress={() => {
+                                      setShowOptionsMenu(null);
+                                      if (onLayerSelect) {
+                                        onLayerSelect(layer);
+                                        onClose();
+                                      }
+                                    }}
+                                  >
+                                    <MaterialIcons name="edit" size={20} color="#ffffff" />
+                                    <Text style={styles.optionsMenuText}>Edit</Text>
+                                  </TouchableOpacity>
+                                )}
+                                
+                                {/* Copy button */}
+                                <TouchableOpacity
+                                  style={styles.optionsMenuItem}
+                                  onPress={() => {
+                                    setShowOptionsMenu(null);
+                                    handleCopyLayer(layer);
+                                  }}
+                                >
+                                  <MaterialIcons name="content-copy" size={20} color="#ffffff" />
+                                  <Text style={styles.optionsMenuText}>Copy</Text>
+                                </TouchableOpacity>
+                                
+                                {/* Delete button */}
+                                <TouchableOpacity
+                                  style={styles.optionsMenuItem}
+                                  onPress={() => {
+                                    setShowOptionsMenu(null);
+                                    handleDeleteLayer(layer.id);
+                                  }}
+                                >
+                                  <MaterialIcons name="delete" size={20} color="#e84545" />
+                                  <Text style={[styles.optionsMenuText, { color: '#e84545' }]}>Delete</Text>
+                                </TouchableOpacity>
+                              </View>
+                            )}
+                          </View>
+
+                          {/* Lock button */}
+                          <TouchableOpacity
+                            onPress={() => handleToggleLock(layer.id)}
+                            style={styles.actionButton}
+                          >
+                            <MaterialIcons
+                              name={isLocked ? 'lock' : 'lock-open'}
+                              size={24}
+                              color={isDarkMode ? '#ffffff' : '#000000'}
+                            />
+                          </TouchableOpacity>
+
+                          {/* Eye button - rightmost */}
+                          <TouchableOpacity
+                            onPress={() => handleToggleVisibility(layer.id)}
+                            style={styles.actionButton}
+                          >
+                            <MaterialIcons
+                              name={layer.visible ? 'visibility' : 'visibility-off'}
+                              size={24}
+                              color={layer.visible ? (isDarkMode ? '#ffffff' : '#000000') : '#666666'}
+                            />
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </ScrollView>
               )}
 
@@ -315,31 +562,6 @@ const styles = StyleSheet.create({
   titleDark: {
     color: '#ffffff',
   },
-  blendSection: {
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
-  },
-  sectionLabel: {
-    fontSize: 12,
-    color: '#666666',
-    marginBottom: 8,
-  },
-  blendButton: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    padding: 12,
-    borderRadius: 8,
-  },
-  blendButtonDark: {
-    backgroundColor: '#2a2a2a',
-  },
-  blendText: {
-    fontSize: 14,
-    color: '#000000',
-  },
   emptyContainer: {
     padding: 40,
     alignItems: 'center',
@@ -374,20 +596,61 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: '#31a8ff',
   },
+  actionButton: {
+    padding: 8,
+    marginLeft: 8,
+  },
   layerContent: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
   },
+  layerThumbnailContainer: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  checkerboardBackground: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 60,
+    height: 60,
+    flexDirection: 'column',
+  },
+  checkerboardRow: {
+    flexDirection: 'row',
+    height: 15, // 60 / 4
+  },
+  checkerboardSquare: {
+    width: 15, // 60 / 4
+    height: 15,
+  },
+  checkerboardSquareLight: {
+    backgroundColor: '#2a2a2c',
+  },
+  checkerboardSquareDark: {
+    backgroundColor: '#333333',
+  },
   layerThumbnail: {
     width: 60,
     height: 60,
     borderRadius: 8,
-    backgroundColor: '#2a2a2c',
+    position: 'relative',
+    zIndex: 1,
+  },
+  layerThumbnailOpacity: {
+    opacity: 0.3,
   },
   layerInfo: {
     marginLeft: 12,
     flex: 1,
+  },
+  layerNameHidden: {
+    opacity: 0.5,
+    textDecorationLine: 'line-through',
   },
   layerName: {
     color: '#000000',
@@ -405,6 +668,10 @@ const styles = StyleSheet.create({
   layerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    position: 'relative',
+  },
+  optionsMenuContainer: {
+    position: 'relative',
   },
   bottomActions: {
     flexDirection: 'row',
@@ -435,5 +702,40 @@ const styles = StyleSheet.create({
   },
   textDark: {
     color: '#ffffff',
+  },
+  undoButton: {
+    padding: 8,
+  },
+  optionsMenu: {
+    position: 'absolute',
+    left: 0,
+    top: 40,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 12,
+    padding: 8,
+    minWidth: 140,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    elevation: 10,
+    zIndex: 1000,
+    borderWidth: 1,
+    borderColor: '#333333',
+  },
+  optionsMenuDark: {
+    backgroundColor: '#1a1a1a',
+  },
+  optionsMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    gap: 12,
+    borderRadius: 8,
+  },
+  optionsMenuText: {
+    fontSize: 14,
+    color: '#ffffff',
+    fontWeight: '500',
   },
 });

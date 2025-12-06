@@ -72,6 +72,8 @@ class LayerSegmentationService {
         }
       );
 
+      console.log('🔍 SEGMENT_API response:', response.data);
+
       if (response.status !== 200) {
         throw new Error(`SEGMENT_API failed: ${response.status}`);
       }

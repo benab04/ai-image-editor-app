@@ -9,7 +9,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useRef } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -19,6 +19,7 @@ import { CanvasProvider } from '../contexts/CanvasContext';
 import { DoodleProvider } from '../contexts/DoodleContext';
 import { EditorProvider } from '../contexts/EditorContext';
 import { SessionProvider } from '../contexts/SessionContext';
+import { getOrCreateSessionId } from '../utils/sessionUtils';
 
 // Configure Reanimated logger to suppress warnings
 configureReanimatedLogger({
@@ -32,6 +33,15 @@ export const unstable_settings = {
 function AppContent() {
   const colorScheme = useColorScheme();
   const healthCheckIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Initialize session ID on app start
+  useEffect(() => {
+    getOrCreateSessionId().then(sessionId => {
+      console.log('📱 Session ID initialized:', sessionId);
+    }).catch(error => {
+      console.error('❌ Failed to initialize session ID:', error);
+    });
+  }, []);
 
   // Health check function
   const checkHealth = async () => {
