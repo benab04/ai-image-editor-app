@@ -40,6 +40,7 @@ export default function PosterOpeningModal({
     const [showPosterMCQModal, setShowPosterMCQModal] = useState(false);
     const [posterMCQData, setPosterMCQData] = useState<(GenerateResponse & { generated_image_base64?: string; text_question?: any }) | null>(null);
     const [generatedImageUri, setGeneratedImageUri] = useState<string | null>(null);
+    const [previousImageUri, setPreviousImageUri] = useState<string | null>(null); // Track the image before generation
     const [showAdobeStockModal, setShowAdobeStockModal] = useState(false);
     const [hasSentPrompt, setHasSentPrompt] = useState(false); // Track if user has sent the prompt
     const [showIdeationModal, setShowIdeationModal] = useState(false);
@@ -54,6 +55,22 @@ export default function PosterOpeningModal({
     const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
     const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
 
+    // Screen size breakpoints (matching CanvasEditor)
+    const isVerySmallScreen = screenWidth < 360;
+    const isSmallScreen = screenWidth >= 360 && screenWidth < 400;
+    const isMediumScreen = screenWidth >= 400 && screenWidth < 768;
+    const isLargeScreen = screenWidth >= 768 && screenWidth < 1024;
+    const isVeryLargeScreen = screenWidth >= 1024;
+
+    // Responsive icon sizes and padding (matching CanvasEditor)
+    const iconSize = isVerySmallScreen ? 19 : isSmallScreen ? 20 : isMediumScreen ? 21 : isLargeScreen ? 22 : 23;
+    const iconButtonPadding = isVerySmallScreen ? 3 : isSmallScreen ? 4 : isMediumScreen ? 5 : isLargeScreen ? 6 : 7;
+    const iconButtonMinSize = isVerySmallScreen ? 30 : isSmallScreen ? 32 : isMediumScreen ? 36 : 40;
+    const topBarPaddingH = isVerySmallScreen ? 6 : isSmallScreen ? 8 : isMediumScreen ? 12 : isLargeScreen ? 16 : 20;
+    const topBarPaddingV = isVerySmallScreen ? 6 : isSmallScreen ? 8 : isMediumScreen ? 10 : isLargeScreen ? 12 : 14;
+    const topBarMarginH = isVerySmallScreen ? 2 : isSmallScreen ? 4 : isMediumScreen ? 8 : isLargeScreen ? 12 : 16;
+    const topBarActionsGap = isVerySmallScreen ? 2 : isSmallScreen ? 3 : isMediumScreen ? 4 : isLargeScreen ? 5 : 6;
+
     // Reset all states when modal closes
     useEffect(() => {
         if (!visible) {
@@ -64,6 +81,7 @@ export default function PosterOpeningModal({
             setShowPosterMCQModal(false);
             setPosterMCQData(null);
             setGeneratedImageUri(null);
+            setPreviousImageUri(null);
             setShowComparisonSlider(false);
             setSliderPosition(0.5);
             setShowIdeationModal(false);
@@ -125,7 +143,8 @@ export default function PosterOpeningModal({
         }
     };
 
-    const canShowSlider = referenceImage !== null;
+    // Can show slider if we have both previous and current images (before and after)
+    const canShowSlider = previousImageUri !== null && (generatedImageUri !== null || canvasUri !== null);
 
     // Calculate display dimensions maintaining aspect ratio
     const getCanvasStyle = () => {
@@ -236,69 +255,147 @@ export default function PosterOpeningModal({
     return (
         <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
             <SafeAreaView style={styles.modalContainer} edges={['top']}>
-                <View style={styles.topBar}>
-                    <TouchableOpacity onPress={() => {
-                        // Clear all states when back button is pressed
-                        setPrompt('');
-                        setHasSentPrompt(false);
-                        setPosterLoading(false);
-                        setShowPosterMCQModal(false);
-                        setPosterMCQData(null);
-                        setGeneratedImageUri(null);
-                        setShowComparisonSlider(false);
-                        setSliderPosition(0.5);
-                        // Clear reference image
-                        if (onAddReferenceImage) {
-                            onAddReferenceImage(null);
+                {/* Top Bar - Matching CanvasEditor style */}
+                <View
+                    style={[
+                        styles.topBarWrapper,
+                        {
+                            paddingHorizontal: topBarMarginH,
+                            paddingTop: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
+                            paddingBottom: isVerySmallScreen ? 4 : isSmallScreen ? 6 : isMediumScreen ? 8 : 10,
                         }
-                        onClose();
-                    }} style={styles.iconButton}>
-                        <MaterialIcons name="arrow-back" size={22} color="#fff" />
-                    </TouchableOpacity>
-                    <View style={[styles.topBarActions, { flexDirection: 'row', marginLeft: 'auto' }]}>
-                        <TouchableOpacity style={styles.iconButton} disabled>
-                            <MaterialIcons name="redo" size={22} color="#444" />
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.iconButton} disabled>
-                            <MaterialIcons name="undo" size={22} color="#444" />
-                        </TouchableOpacity>
-                        {/* Comparison slider button */}
+                    ]}
+                >
+                    <View
+                        style={[
+                            styles.topBar,
+                            {
+                                paddingHorizontal: topBarPaddingH,
+                                paddingVertical: topBarPaddingV,
+                                minHeight: isVerySmallScreen ? 40 : isSmallScreen ? 44 : isMediumScreen ? 48 : isLargeScreen ? 52 : 56,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                            }
+                        ]}
+                    >
+                        {/* Back button on the left */}
                         <TouchableOpacity
                             style={[
                                 styles.iconButton,
-                                showComparisonSlider && styles.iconButtonActive,
-                                !canShowSlider && styles.iconButtonDisabled
-                            ]}
-                            onPress={toggleComparisonSlider}
-                            disabled={!canShowSlider}
-                        >
-                            <MaterialIcons
-                                name="compare"
-                                size={22}
-                                color={showComparisonSlider ? '#31a8ff' : (canShowSlider ? '#fff' : '#444')}
-                            />
-                        </TouchableOpacity>
-                        <TouchableOpacity 
-                            style={styles.iconButton}
-                            onPress={() => {
-                                // Use generated image if available, otherwise use canvas or reference image
-                                const imageToShare = generatedImageUri || canvasUri || referenceImage;
-                                if (imageToShare) {
-                                    setShowShareModal(true);
-                                } else {
-                                    Alert.alert('No Image', 'No image available to share.');
+                                {
+                                    padding: iconButtonPadding,
+                                    minWidth: iconButtonMinSize,
+                                    minHeight: iconButtonMinSize,
+                                    flexShrink: 0,
                                 }
+                            ]}
+                            onPress={() => {
+                                // Clear all states when back button is pressed
+                                setPrompt('');
+                                setHasSentPrompt(false);
+                                setPosterLoading(false);
+                                setShowPosterMCQModal(false);
+                                setPosterMCQData(null);
+                                setGeneratedImageUri(null);
+                                setShowComparisonSlider(false);
+                                setSliderPosition(0.5);
+                                // Clear reference image
+                                if (onAddReferenceImage) {
+                                    onAddReferenceImage(null);
+                                }
+                                onClose();
                             }}
                         >
-                            <MaterialIcons name="share" size={22} color="#fff" />
+                            <MaterialIcons name="arrow-back" size={iconSize} color="#ffffff" />
                         </TouchableOpacity>
+
+                        {/* Action buttons: Redo, Undo, Compare, Share on the right */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: topBarActionsGap }}>
+                            <TouchableOpacity
+                                style={[
+                                    styles.iconButton,
+                                    {
+                                        padding: iconButtonPadding,
+                                        minWidth: iconButtonMinSize,
+                                        minHeight: iconButtonMinSize,
+                                    },
+                                    styles.iconButtonDisabled
+                                ]}
+                                disabled
+                            >
+                                <MaterialIcons name="redo" size={iconSize} color="#666" />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.iconButton,
+                                    {
+                                        padding: iconButtonPadding,
+                                        minWidth: iconButtonMinSize,
+                                        minHeight: iconButtonMinSize,
+                                    },
+                                    styles.iconButtonDisabled
+                                ]}
+                                disabled
+                            >
+                                <MaterialIcons name="undo" size={iconSize} color="#666" />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.iconButton,
+                                    {
+                                        padding: iconButtonPadding,
+                                        minWidth: iconButtonMinSize,
+                                        minHeight: iconButtonMinSize,
+                                    },
+                                    showComparisonSlider && styles.iconButtonActive,
+                                    !canShowSlider && styles.iconButtonDisabled
+                                ]}
+                                onPress={toggleComparisonSlider}
+                                disabled={!canShowSlider || loading || posterLoading}
+                            >
+                                <MaterialIcons
+                                    name="compare"
+                                    size={iconSize}
+                                    color={showComparisonSlider ? '#31a8ff' : (canShowSlider && !loading && !posterLoading ? '#ffffff' : '#666')}
+                                />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.iconButton,
+                                    {
+                                        padding: iconButtonPadding,
+                                        minWidth: iconButtonMinSize,
+                                        minHeight: iconButtonMinSize,
+                                    },
+                                    !(generatedImageUri || canvasUri || referenceImage) && styles.iconButtonDisabled
+                                ]}
+                                onPress={() => {
+                                    // Use generated image if available, otherwise use canvas or reference image
+                                    const imageToShare = generatedImageUri || canvasUri || referenceImage;
+                                    if (imageToShare) {
+                                        setShowShareModal(true);
+                                    }
+                                }}
+                                disabled={!(generatedImageUri || canvasUri || referenceImage) || loading || posterLoading}
+                            >
+                                <MaterialIcons
+                                    name="share"
+                                    size={iconSize}
+                                    color={(generatedImageUri || canvasUri || referenceImage) && !loading && !posterLoading ? '#ffffff' : '#666'}
+                                />
+                            </TouchableOpacity>
+                        </View>
                     </View>
                 </View>
 
                 {/* Canvas Area - Show reference image when added, otherwise show white canvas */}
                 <View style={styles.canvasArea}>
-                    {showComparisonSlider && canShowSlider && referenceImage && canvasDimensions.width > 0 ? (
-                        // Comparison slider mode
+                    {showComparisonSlider && canShowSlider && previousImageUri && (generatedImageUri || canvasUri) && canvasDimensions.width > 0 ? (
+                        // Comparison slider mode - Before (left) vs After (right)
                         <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
                             <View style={[
                                 styles.comparisonContainer,
@@ -307,13 +404,13 @@ export default function PosterOpeningModal({
                                     height: canvasDimensions.height,
                                 }
                             ]}>
-                                {/* Reference Image (right side - full) */}
+                                {/* After Image (right side - full) - Current/Final state */}
                                 <View style={[styles.imageWrapper, {
                                     width: canvasDimensions.width,
                                     height: canvasDimensions.height,
                                 }]}>
                                     <Image
-                                        source={{ uri: referenceImage }}
+                                        source={{ uri: generatedImageUri || canvasUri }}
                                         style={[styles.comparisonImage, {
                                             width: canvasDimensions.width,
                                             height: canvasDimensions.height,
@@ -322,7 +419,7 @@ export default function PosterOpeningModal({
                                     />
                                 </View>
 
-                                {/* White Canvas (left side, clipped by slider) */}
+                                {/* Before Image (left side, clipped by slider) - Previous state */}
                                 <View style={[
                                     styles.imageWrapper,
                                     {
@@ -339,7 +436,7 @@ export default function PosterOpeningModal({
                                         height: '100%',
                                     }}>
                                         <Image
-                                            source={{ uri: canvasUri }}
+                                            source={{ uri: previousImageUri }}
                                             style={[styles.comparisonImage, {
                                                 width: canvasDimensions.width,
                                                 height: canvasDimensions.height,
@@ -370,12 +467,12 @@ export default function PosterOpeningModal({
                                 <View style={styles.labelContainer}>
                                     {sliderPosition > 0.3 && (
                                         <View style={[styles.label, { top: 10, left: 10 }]}>
-                                            <Text style={styles.labelText}>ORIGINAL</Text>
+                                            <Text style={styles.labelText}>Before</Text>
                                         </View>
                                     )}
                                     {sliderPosition < 0.7 && (
                                         <View style={[styles.label, { top: 10, right: 10 }]}>
-                                            <Text style={styles.labelText}>REFERENCE</Text>
+                                            <Text style={styles.labelText}>After</Text>
                                         </View>
                                     )}
                                 </View>
@@ -391,7 +488,7 @@ export default function PosterOpeningModal({
                     )}
                 </View>
 
-                {/* Reference Image Display Above Keyboard */}
+                {/* Reference Image Display in Center */}
                 {referenceImage && (
                     <View style={styles.referenceImageContainer}>
                         <View style={styles.referenceImageWrapper}>
@@ -417,62 +514,85 @@ export default function PosterOpeningModal({
                     </View>
                 )}
 
-                {/* Small div to reopen IdeationModal (shown after prompt is sent) */}
-                {hasSentPrompt && !showIdeationModal && (
-                    <TouchableOpacity 
-                        style={styles.ideationButton}
-                        onPress={() => setShowIdeationModal(true)}
-                    >
-                        <MaterialIcons name="lightbulb" size={16} color="#fff" />
-                        <Text style={styles.ideationButtonText}>Continue Conversation</Text>
-                    </TouchableOpacity>
-                )}
-
                 {/* Bottom Bar Input (only plus, mic, and input) */}
-                <View style={styles.inputBar}>
-                    <TouchableOpacity style={styles.plusButton} onPress={async () => {
-                        try {
-                            const result = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                                allowsEditing: false,
-                                quality: 1,
-                            });
-
-                            if (!result.canceled && result.assets[0]) {
-                                const uri = result.assets[0].uri;
-                                onAddReferenceImage && onAddReferenceImage(uri);
-                            }
-                        } catch (error) {
-                            console.error('Error picking image:', error);
-                            Alert.alert('Error', 'Failed to pick image from gallery');
+                <TouchableOpacity 
+                    style={styles.inputBar}
+                    activeOpacity={hasSentPrompt ? 0.7 : 1}
+                    onPress={() => {
+                        // Open IdeationModal when input bar is clicked (only if prompt was already sent)
+                        if (hasSentPrompt && !showIdeationModal) {
+                            setShowIdeationModal(true);
                         }
-                    }}>
-                        <MaterialIcons name="add" size={22} color="#fff" />
-                    </TouchableOpacity>
-                    <TextInput
-                        style={styles.input}
-                        placeholder="Type or say what you want to do?"
-                        placeholderTextColor="#aaa"
-                        value={prompt}
-                        onChangeText={setPrompt}
-                        onFocus={() => setInputFocused(true)}
-                        onBlur={() => setInputFocused(false)}
-                        editable={!loading}
-                        onSubmitEditing={handleSend}
-                        returnKeyType="send"
-                    />
-                    <TouchableOpacity 
-                        style={[styles.micButton, (!prompt.trim() || posterLoading || loading) && styles.micButtonDisabled]} 
-                        onPress={handleSend}
-                        disabled={!prompt.trim() || posterLoading || loading}
-                    >
-                        {posterLoading ? (
-                            <ActivityIndicator size="small" color="#fff" />
-                        ) : (
-                            <MaterialIcons name="send" size={22} color={prompt.trim() && !posterLoading && !loading ? '#fff' : '#666'} />
-                        )}
-                    </TouchableOpacity>
-                </View>
+                    }}
+                    disabled={!hasSentPrompt}
+                >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <TouchableOpacity 
+                            style={styles.plusButton} 
+                            onPress={async () => {
+                                if (hasSentPrompt) {
+                                    // If prompt was sent, open IdeationModal instead
+                                    setShowIdeationModal(true);
+                                    return;
+                                }
+                                try {
+                                    const result = await ImagePicker.launchImageLibraryAsync({
+                                        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                                        allowsEditing: false,
+                                        quality: 1,
+                                    });
+
+                                    if (!result.canceled && result.assets[0]) {
+                                        const uri = result.assets[0].uri;
+                                        onAddReferenceImage && onAddReferenceImage(uri);
+                                    }
+                                } catch (error) {
+                                    console.error('Error picking image:', error);
+                                    Alert.alert('Error', 'Failed to pick image from gallery');
+                                }
+                            }}
+                        >
+                            <MaterialIcons name="add" size={22} color="#fff" />
+                        </TouchableOpacity>
+                        <TextInput
+                            style={styles.input}
+                            placeholder="Type or say what you want to do?"
+                            placeholderTextColor="#aaa"
+                            value={prompt}
+                            onChangeText={setPrompt}
+                            onFocus={() => {
+                                setInputFocused(true);
+                                // Open IdeationModal when input is focused (only if prompt was already sent)
+                                if (hasSentPrompt && !showIdeationModal) {
+                                    setShowIdeationModal(true);
+                                }
+                            }}
+                            onBlur={() => setInputFocused(false)}
+                            editable={!loading && !hasSentPrompt}
+                            onSubmitEditing={handleSend}
+                            returnKeyType="send"
+                            pointerEvents={hasSentPrompt ? 'none' : 'auto'}
+                        />
+                        <TouchableOpacity 
+                            style={[styles.micButton, (!prompt.trim() || posterLoading || loading || hasSentPrompt) && styles.micButtonDisabled]} 
+                            onPress={() => {
+                                if (hasSentPrompt) {
+                                    // If prompt was sent, open IdeationModal instead
+                                    setShowIdeationModal(true);
+                                    return;
+                                }
+                                handleSend();
+                            }}
+                            disabled={hasSentPrompt || !prompt.trim() || posterLoading || loading}
+                        >
+                            {posterLoading ? (
+                                <ActivityIndicator size="small" color="#fff" />
+                            ) : (
+                                <MaterialIcons name="send" size={22} color={prompt.trim() && !posterLoading && !loading && !hasSentPrompt ? '#fff' : '#666'} />
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                </TouchableOpacity>
             </SafeAreaView>
 
             {/* Poster MCQ Modal */}
@@ -604,6 +724,12 @@ export default function PosterOpeningModal({
                                     // Create data URI
                                     const finalImageUri = `data:${imageType};base64,${cleanBase64}`;
                                     console.log('🖼️ Final image URI format:', finalImageUri.substring(0, 50) + '...');
+                                    
+                                    // Store the current state as "previous" before setting the new generated image
+                                    // This allows comparison between before (canvasUri/referenceImage) and after (generated image)
+                                    if (!previousImageUri) {
+                                        setPreviousImageUri(canvasUri || referenceImage || null);
+                                    }
                                     
                                     // Store the generated image URI
                                     setGeneratedImageUri(finalImageUri);
@@ -757,20 +883,27 @@ const styles = StyleSheet.create({
         backgroundColor: '#111',
         justifyContent: 'flex-start',
     },
+    topBarWrapper: {
+        width: '100%',
+        alignSelf: 'stretch',
+    },
     topBar: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 12,
-        paddingTop: Platform.OS === 'ios' ? 8 : 4,
-        paddingBottom: 8,
-        backgroundColor: '#181818',
+        backgroundColor: '#1a1a1a',
         borderBottomWidth: 1,
-        borderBottomColor: '#222',
+        borderBottomColor: '#333',
+        borderRadius: 50,
+        zIndex: 1000,
+        position: 'relative',
+        overflow: 'hidden',
+        width: '100%',
     },
     iconButton: {
-        padding: 8,
-        marginHorizontal: 2,
+        borderRadius: 8,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     topBarActions: {
         flexDirection: 'row',
@@ -891,8 +1024,10 @@ const styles = StyleSheet.create({
     referenceImageContainer: {
         position: 'absolute',
         bottom: 100, // Above the input bar (input bar height + margin)
-        left: 16,
-        alignItems: 'flex-start',
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
         zIndex: 10,
     },
     referenceImageWrapper: {

@@ -432,65 +432,49 @@ export default function LayersModal({
                         </View>
 
                         <View style={styles.layerActions}>
-                          {/* Options menu (3 dots) - leftmost */}
-                          <View style={styles.optionsMenuContainer}>
-                            <TouchableOpacity
-                              onPress={() => setShowOptionsMenu(isOptionsMenuOpen ? null : layer.id)}
-                              style={styles.actionButton}
-                            >
-                              <MaterialIcons
-                                name="more-horiz"
-                                size={24}
-                                color={isDarkMode ? '#ffffff' : '#000000'}
-                              />
-                            </TouchableOpacity>
+                          {/* Options button (3 dots) - leftmost */}
+                          <TouchableOpacity
+                            onPress={() => setShowOptionsMenu(isOptionsMenuOpen ? null : layer.id)}
+                            style={styles.actionButton}
+                          >
+                            <MaterialIcons
+                              name="more-horiz"
+                              size={24}
+                              color={isDarkMode ? '#ffffff' : '#000000'}
+                            />
+                          </TouchableOpacity>
 
-                            {/* Options menu dropdown */}
-                            {isOptionsMenuOpen && (
-                              <View style={[styles.optionsMenu, isDarkMode && styles.optionsMenuDark]}>
-                                {/* Edit/Pencil button */}
-                                {layer.id !== 'layer-0' && (
-                                  <TouchableOpacity
-                                    style={styles.optionsMenuItem}
-                                    onPress={() => {
-                                      setShowOptionsMenu(null);
-                                      if (onLayerSelect) {
-                                        onLayerSelect(layer);
-                                        onClose();
-                                      }
-                                    }}
-                                  >
-                                    <MaterialIcons name="edit" size={20} color="#ffffff" />
-                                    <Text style={styles.optionsMenuText}>Edit</Text>
-                                  </TouchableOpacity>
-                                )}
-                                
-                                {/* Copy button */}
+                          {/* Edit and Delete buttons - shown horizontally when options is open */}
+                          {isOptionsMenuOpen && (
+                            <View style={styles.inlineActions}>
+                              {/* Edit/Pencil button */}
+                              {layer.id !== 'layer-0' && (
                                 <TouchableOpacity
-                                  style={styles.optionsMenuItem}
+                                  style={styles.inlineActionButton}
                                   onPress={() => {
                                     setShowOptionsMenu(null);
-                                    handleCopyLayer(layer);
+                                    if (onLayerSelect) {
+                                      onLayerSelect(layer);
+                                      onClose();
+                                    }
                                   }}
                                 >
-                                  <MaterialIcons name="content-copy" size={20} color="#ffffff" />
-                                  <Text style={styles.optionsMenuText}>Copy</Text>
+                                  <MaterialIcons name="edit" size={20} color="#ffffff" />
                                 </TouchableOpacity>
-                                
-                                {/* Delete button */}
-                                <TouchableOpacity
-                                  style={styles.optionsMenuItem}
-                                  onPress={() => {
-                                    setShowOptionsMenu(null);
-                                    handleDeleteLayer(layer.id);
-                                  }}
-                                >
-                                  <MaterialIcons name="delete" size={20} color="#e84545" />
-                                  <Text style={[styles.optionsMenuText, { color: '#e84545' }]}>Delete</Text>
-                                </TouchableOpacity>
-                              </View>
-                            )}
-                          </View>
+                              )}
+                              
+                              {/* Delete button */}
+                              <TouchableOpacity
+                                style={styles.inlineActionButton}
+                                onPress={() => {
+                                  setShowOptionsMenu(null);
+                                  handleDeleteLayer(layer.id);
+                                }}
+                              >
+                                <MaterialIcons name="delete" size={20} color="#e84545" />
+                              </TouchableOpacity>
+                            </View>
+                          )}
 
                           {/* Lock button */}
                           <TouchableOpacity
@@ -673,6 +657,17 @@ const styles = StyleSheet.create({
   optionsMenuContainer: {
     position: 'relative',
   },
+  inlineActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    gap: 8,
+  },
+  inlineActionButton: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#1a1a1a',
+  },
   bottomActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -710,21 +705,21 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 40,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#000000',
     borderRadius: 12,
     padding: 8,
     minWidth: 140,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
     shadowRadius: 8,
     elevation: 10,
-    zIndex: 1000,
     borderWidth: 1,
     borderColor: '#333333',
+    zIndex: 100000,
+    overflow: 'hidden',
   },
   optionsMenuDark: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#000000',
   },
   optionsMenuItem: {
     flexDirection: 'row',

@@ -65,6 +65,7 @@ import ReplicationModal from './ReplicationModal';
 import ShareModal from './ShareModal';
 // import SharpenModal from './SharpenModal';
 import toast from 'react-hot-toast';
+import AIToolsModal from './AIToolsModal';
 import SketchColorModal from './SketchColorModal';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
@@ -303,6 +304,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     setCanvasImage(dataUri);
     addToHistory(dataUri);
     setHasRedoAvailable(false);
+
+    // Update PromptSavingContext so ImageRefineModal slider can work
+    setGeneratedImage(dataUri);
+    setSavedPrompt('enhance image'); // Set a default prompt for SmartSuggestions
 
     console.log('✅ Smart Suggestion image applied to canvas');
   };
@@ -1086,12 +1091,24 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.error('❌ Doodle processing failed:', errMessage);
         setErrorMsg(errMessage);
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+        toast.error(errMessage);
       }
     } catch (err: any) {
-      const errMessage = err.message || "Doodle processing failed. Please try again.";
+      let errMessage = "Doodle processing failed. Please try again.";
+      
+      // Handle specific error types
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || err.message?.includes('Network Error')) {
+        errMessage = "Network error. Please check your internet connection and ensure the API server is accessible. If this is a CORS error, check server configuration.";
+      } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+        errMessage = "Request timeout. The server took too long to respond. Please try again.";
+      } else if (err.message) {
+        errMessage = err.message;
+      }
+      
       console.error('❌ Error processing doodle:', err);
       setErrorMsg(errMessage);
       setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+      toast.error(errMessage);
     } finally {
       setLoading(false);
       setCurrentApiType(null);
@@ -2633,8 +2650,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                           height={canvasDimensions.height}
                           resizeMode="contain"
                         />
-                      ) : isolatedLayerId ? (
-                        // Show isolated layer on checkerboard
+                      ) : layers.length > 0 ? (
+                        // Show layers composition (respects visibility)
                         <LayersComposition
                           layers={layers}
                           originalImageUri={currentImage || shownImage}
@@ -2780,17 +2797,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                           height={canvasDimensions.height}
                           resizeMode="contain"
                         />
-                      ) : isolatedLayerId ? (
-                        // Show isolated layer on checkerboard
-                        <LayersComposition
-                          layers={layers}
-                          originalImageUri={currentImage || shownImage}
-                          width={canvasDimensions.width}
-                          height={canvasDimensions.height}
-                          layer0Visible={layer0Visible}
-                        />
-                      ) : isolatedLayerId ? (
-                        // Show isolated layer on checkerboard
+                      ) : layers.length > 0 ? (
+                        // Show layers composition (respects visibility)
                         <LayersComposition
                           layers={layers}
                           originalImageUri={currentImage || shownImage}
@@ -2983,7 +2991,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </TouchableOpacity>
 
               {/* Tools */}
-              {/* <TouchableOpacity
+              <TouchableOpacity
                 style={[styles.bottomActionButtonWithLabel, showAIStudioModal && styles.bottomActionButtonActive]}
                 onPress={() => {
                   setIsDragDropModeActive(false);
@@ -3004,11 +3012,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <Text style={[styles.bottomActionLabel, (!disabledButtons.includes(4) && !loading) && styles.bottomActionLabelActive]}>
                   Tools
                 </Text>
-              </TouchableOpacity> */}
+              </TouchableOpacity>
 
               {/* Layerize - New button */}
               <TouchableOpacity
-                style={[styles.bottomActionButtonWithLabel, (layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionButtonActive]}
+                style={[styles.bottomActionButtonWithLabel, (showLayersModal && layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionButtonActive]}
                 onPress={async () => {
                   if (!currentImage) return;
                   setIsDragDropModeActive(false);
@@ -3031,9 +3039,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <MaterialIcons
                   name="layers"
                   size={24}
-                  color={loading || !currentImage ? "#666666" : (layers.length > 0 && currentApiType !== 'layerSegmentation') ? "#31a8ff" : "#ffffff"}
+                  color={loading || !currentImage ? "#666666" : (showLayersModal && layers.length > 0 && currentApiType !== 'layerSegmentation') ? "#31a8ff" : "#ffffff"}
                 />
-                <Text style={[styles.bottomActionLabel, (!loading && currentImage && layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionLabelActive]}>
+                <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
                   Layerize
                 </Text>
               </TouchableOpacity>
@@ -3354,14 +3362,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           targetImage={currentImage}
         />
 
-        {/* <AIToolsModal
+        <AIToolsModal
           visible={showAIStudioModal}
           onClose={() => setShowAIStudioModal(false)}
           disabled={loading}
           onToolSelect={handleToolSelect}
           onTextToolPress={handleTextToolPress}
           selectedToolId={selectedTool}
-        /> */}
+        />
 
         {/* Filters Modal */}
         {
@@ -3391,6 +3399,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <ImageRefineModal
           visible={showRefineModal}
           onClose={() => { setShowRefineModal(false); setSelectedTool(null); }}
+          currentImageUri={currentImage}
           onImageRefined={(refinedImageUri) => {
             console.log('✅ Image refined, updating canvas');
             setPreviousImage(currentImage); // Save current before updating for slider comparison

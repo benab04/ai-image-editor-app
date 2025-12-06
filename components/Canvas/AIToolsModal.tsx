@@ -3,6 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { BlurView } from 'expo-blur';
 import React, { useEffect, useState } from 'react';
 import {
+    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -151,7 +152,7 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
                     {/* Header */}
                     <View style={styles.header}>
                         <View style={styles.headerLeft}>
-                            <MaterialIcons name="tune" size={20} color="#ffffff" />
+                            <MaterialIcons name="build" size={20} color="#ffffff" />
                             <Text style={styles.headerTitle}>Tools</Text>
                         </View>
                         <TouchableOpacity onPress={onClose} style={styles.closeButton}>
@@ -159,8 +160,12 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
                         </TouchableOpacity>
                     </View>
 
-                    {/* Tools Grid - 3 columns, 2 rows */}
-                    <View style={styles.toolsGrid}>
+                    {/* Tools Grid - Scrollable */}
+                    <ScrollView
+                        style={styles.scrollView}
+                        contentContainerStyle={styles.toolsGrid}
+                        showsVerticalScrollIndicator={true}
+                    >
                         {tools.map((tool, index) => {
                             const IconComponent = tool.iconLibrary === 'Ionicons' ? Ionicons : MaterialIcons;
                             const toolActiveId = tool.id === 'sketch-to-image' ? 'sketch_to_image' : tool.id;
@@ -185,7 +190,7 @@ export default function AIToolsModal({ visible, onClose, disabled, onToolSelect,
                                 </TouchableOpacity>
                             );
                         })}
-                    </View>
+                    </ScrollView>
                 </BlurView>
             </View>
         </>
@@ -244,6 +249,9 @@ const styles = StyleSheet.create({
     },
     closeButton: {
         padding: 4,
+    },
+    scrollView: {
+        flex: 1,
     },
     toolsGrid: {
         paddingTop: 16,
