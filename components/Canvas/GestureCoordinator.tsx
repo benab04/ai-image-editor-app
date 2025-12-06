@@ -313,7 +313,7 @@ export default function GestureCoordinator({
             SEGMENT_API,
             formData,
             {
-              timeout: 180000, // 3 minute timeout
+              timeout: 300000, // 5 minute timeout
               validateStatus: (status) => status < 500, // Don't throw on 4xx errors
               ...getFormDataAxiosConfig(),
             }
@@ -363,7 +363,7 @@ export default function GestureCoordinator({
     } catch (error: any) {
       // Handle different types of errors (only shown after all retries fail)
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-        console.error('❌ Segmentation failed: Request timeout (3 minutes exceeded)');
+        console.error('❌ Segmentation failed: Request timeout (5 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
       } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
         console.error('❌ Segmentation failed: Network error (after 3 retries)');
@@ -450,7 +450,7 @@ export default function GestureCoordinator({
             COMPOSE_API,
             formData,
             {
-              timeout: 180000, // 3 minute timeout
+              timeout: 300000, // 5 minute timeout
               ...getFormDataAxiosConfig(),
             }
           );
@@ -488,7 +488,7 @@ export default function GestureCoordinator({
     } catch (error: any) {
       // Handle different types of errors (only shown after all retries fail)
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-        console.error('❌ Composition failed: Request timeout (3 minutes exceeded)');
+        console.error('❌ Composition failed: Request timeout (5 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
       } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
         console.error('❌ Composition failed: Network error (after 3 retries)');

@@ -67,7 +67,7 @@ class LayerSegmentationService {
         this.segmentApiUrl,
         formData,
         {
-          timeout: 180000, // 3 minutes timeout
+          timeout: 300000, // 5 minutes timeout
           ...getFormDataAxiosConfig(),
         }
       );
@@ -111,7 +111,7 @@ class LayerSegmentationService {
 
       // Create AbortController for timeout
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 180000); // 3 minutes timeout
+      const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes timeout
 
       try {
         const response = await fetch(this.editApiUrl, {
@@ -140,7 +140,7 @@ class LayerSegmentationService {
       } catch (fetchError: any) {
         clearTimeout(timeoutId);
         if (fetchError.name === 'AbortError') {
-          throw new Error('Request timeout after 3 minutes');
+          throw new Error('Request timeout after 5 minutes');
         }
         throw fetchError;
       }

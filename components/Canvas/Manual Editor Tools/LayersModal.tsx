@@ -170,7 +170,7 @@ export default function LayersModal({
           ...layer,
           name: `Layer ${index + 1}`, // Update index
         }));
-      onLayersChange(updatedLayers);
+    onLayersChange(updatedLayers);
       
       // Notify parent about deletion for undo functionality
       if (onDeleteLayer) {
@@ -386,14 +386,14 @@ export default function LayersModal({
                     const isOptionsMenuOpen = showOptionsMenu === layer.id;
                     
                     return (
-                      <View
-                        key={layer.id}
-                        style={[
-                          styles.layerItem,
-                          selectedLayerId === layer.id && styles.layerItemSelected,
-                          isDarkMode && styles.layerItemDark,
-                        ]}
-                      >
+                    <View
+                      key={layer.id}
+                      style={[
+                        styles.layerItem,
+                        selectedLayerId === layer.id && styles.layerItemSelected,
+                        isDarkMode && styles.layerItemDark,
+                      ]}
+                    >
                         <View style={styles.layerContent}>
                           <View style={styles.layerThumbnailContainer}>
                             {/* Checkerboard background pattern - simplified */}
@@ -417,17 +417,17 @@ export default function LayersModal({
                               style={[styles.layerThumbnail, !layer.visible && styles.layerThumbnailOpacity]} 
                             />
                           </View>
-                          <TouchableOpacity
+                      <TouchableOpacity
                             style={styles.layerInfo}
                             onPress={() => handleIsolateLayer(layer.id)}
                             activeOpacity={0.7}
                           >
                             <Text style={[styles.layerName, isDarkMode && styles.textDark, !layer.visible && styles.layerNameHidden]}>
-                              {layer.name}
-                            </Text>
-                            <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
-                              {layer.opacity}%
-                            </Text>
+                            {layer.name}
+                          </Text>
+                          <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
+                            {layer.opacity}%
+                          </Text>
                           </TouchableOpacity>
                         </View>
 
@@ -442,7 +442,7 @@ export default function LayersModal({
                               size={24}
                               color={isDarkMode ? '#ffffff' : '#000000'}
                             />
-                          </TouchableOpacity>
+                      </TouchableOpacity>
 
                           {/* Edit and Delete buttons - shown horizontally when options is open */}
                           {isOptionsMenuOpen && (
@@ -477,30 +477,30 @@ export default function LayersModal({
                           )}
 
                           {/* Lock button */}
-                          <TouchableOpacity
+                        <TouchableOpacity
                             onPress={() => handleToggleLock(layer.id)}
                             style={styles.actionButton}
-                          >
+                        >
                             <MaterialIcons
                               name={isLocked ? 'lock' : 'lock-open'}
                               size={24}
                               color={isDarkMode ? '#ffffff' : '#000000'}
                             />
-                          </TouchableOpacity>
+                        </TouchableOpacity>
 
                           {/* Eye button - rightmost */}
-                          <TouchableOpacity
+                        <TouchableOpacity
                             onPress={() => handleToggleVisibility(layer.id)}
                             style={styles.actionButton}
-                          >
+                        >
                             <MaterialIcons
                               name={layer.visible ? 'visibility' : 'visibility-off'}
                               size={24}
                               color={layer.visible ? (isDarkMode ? '#ffffff' : '#000000') : '#666666'}
                             />
-                          </TouchableOpacity>
-                        </View>
+                        </TouchableOpacity>
                       </View>
+                    </View>
                     );
                   })}
                 </ScrollView>

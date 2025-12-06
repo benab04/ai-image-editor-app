@@ -290,19 +290,19 @@ export default function ImageRefineModal({
                     behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                     style={styles.keyboardAvoidingView}
                     keyboardVerticalOffset={0}
-                >
-                    <View
-                        onStartShouldSetResponder={() => true}
-                        onTouchEnd={(e) => e.stopPropagation()}
-                        style={styles.modalContent}
+            >
+                <View
+                    onStartShouldSetResponder={() => true}
+                    onTouchEnd={(e) => e.stopPropagation()}
+                    style={styles.modalContent}
                     >
                         <ScrollView 
                             style={styles.scrollContent}
                             showsVerticalScrollIndicator
                             keyboardShouldPersistTaps="handled"
-                        >
-                        {/* Header */}
-                        <View style={styles.header}>
+                >
+                    {/* Header */}
+                    <View style={styles.header}>
                         <View style={styles.titleContainer}>
                             <Text style={styles.title}>Strength Control</Text>
                             {processing && (
@@ -512,7 +512,7 @@ export default function ImageRefineModal({
                             />
                         </TouchableOpacity>
                     )}
-                    </View>
+                </View>
                 </KeyboardAvoidingView>
             </TouchableOpacity>
         </Modal>

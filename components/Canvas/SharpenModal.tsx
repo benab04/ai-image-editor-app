@@ -1,16 +1,32 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
-import { Canvas, Image, RuntimeShader, useImage } from '@shopify/react-native-skia';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Dimensions,
+    Image,
     Modal,
+    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from 'react-native';
 import ViewShot from 'react-native-view-shot';
+
+// Only import Skia on native platforms
+let Canvas: any, SkiaImage: any, RuntimeShader: any, useImage: any;
+if (Platform.OS !== 'web') {
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const skia = require('@shopify/react-native-skia');
+        Canvas = skia.Canvas;
+        SkiaImage = skia.Image;
+        RuntimeShader = skia.RuntimeShader;
+        useImage = skia.useImage;
+    } catch {
+        // Skia not available
+    }
+}
 import { SharpenService } from '../../services/SharpenService';
 
 const { width: screenWidth } = Dimensions.get('window');
@@ -30,30 +46,165 @@ export default function SharpenModal({
 }: SharpenModalProps) {
     const [amount, setAmount] = useState(1.0);
     const [isApplying, setIsApplying] = useState(false);
-    const image = useImage(imageUri);
+    const [sharpenedImageUri, setSharpenedImageUri] = useState<string | null>(null);
+    
+    // Always call hooks (React requirement), but only use on native
+    // Use a no-op function if hooks don't exist
+    const safeUseImage = useImage || (() => null);
+    const skiaImage = Platform.OS !== 'web' ? safeUseImage(imageUri) : null;
     const viewShotRef = useRef<any>(null);
 
-    const handleApply = async () => {
-        if (!viewShotRef.current) {
-            console.warn('⚠️ ViewShot ref not available');
-            return;
+    // Apply sharpen on web using Canvas API
+    const applySharpenWeb = async (imageUri: string, amount: number): Promise<string> => {
+        if (Platform.OS !== 'web' || typeof window === 'undefined') {
+            return imageUri;
         }
 
+        return new Promise((resolve, reject) => {
+            const img = new (window as any).Image();
+            img.crossOrigin = 'anonymous';
+            
+            img.onload = () => {
+                try {
+                    const canvas = (document as any).createElement('canvas');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    const ctx = canvas.getContext('2d');
+                    
+                    if (!ctx) {
+                        reject(new Error('Could not get canvas context'));
+                        return;
+                    }
+                    
+                    ctx.drawImage(img, 0, 0);
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const data = imageData.data;
+                    
+                    // Unsharp mask algorithm
+                    const stride = 2; // Blur radius
+                    const width = canvas.width;
+                    const height = canvas.height;
+                    
+                    // Create a copy for blur calculation
+                    const blurred = new Uint8ClampedArray(data);
+                    
+                    // Apply simple box blur
+                    for (let y = stride; y < height - stride; y++) {
+                        for (let x = stride; x < width - stride; x++) {
+                            let r = 0, g = 0, b = 0, count = 0;
+                            
+                            for (let dy = -stride; dy <= stride; dy++) {
+                                for (let dx = -stride; dx <= stride; dx++) {
+                                    const idx = ((y + dy) * width + (x + dx)) * 4;
+                                    r += data[idx];
+                                    g += data[idx + 1];
+                                    b += data[idx + 2];
+                                    count++;
+                                }
+                            }
+                            
+                            const idx = (y * width + x) * 4;
+                            blurred[idx] = Math.round(r / count);
+                            blurred[idx + 1] = Math.round(g / count);
+                            blurred[idx + 2] = Math.round(b / count);
+                        }
+                    }
+                    
+                    // Apply unsharp mask: original + (original - blurred) * amount
+                    for (let i = 0; i < data.length; i += 4) {
+                        const r = data[i];
+                        const g = data[i + 1];
+                        const b = data[i + 2];
+                        
+                        const blurR = blurred[i];
+                        const blurG = blurred[i + 1];
+                        const blurB = blurred[i + 2];
+                        
+                        const newR = Math.max(0, Math.min(255, r + (r - blurR) * amount));
+                        const newG = Math.max(0, Math.min(255, g + (g - blurG) * amount));
+                        const newB = Math.max(0, Math.min(255, b + (b - blurB) * amount));
+                        
+                        data[i] = newR;
+                        data[i + 1] = newG;
+                        data[i + 2] = newB;
+                    }
+                    
+                    ctx.putImageData(imageData, 0, 0);
+                    const dataUri = canvas.toDataURL('image/png');
+                    resolve(dataUri);
+                } catch (error) {
+                    reject(error);
+                }
+            };
+            
+            img.onerror = () => reject(new Error('Failed to load image'));
+            img.src = imageUri;
+        });
+    };
+
+    // Update sharpened image when amount changes (web only)
+    useEffect(() => {
+        if (Platform.OS === 'web' && visible && imageUri) {
+            let cancelled = false;
+            
+            const processSharpen = async () => {
+                try {
+                    const uri = await applySharpenWeb(imageUri, amount);
+                    if (!cancelled) {
+                        setSharpenedImageUri(uri);
+                    }
+                } catch (error) {
+                    if (!cancelled) {
+                        console.error('❌ Error applying sharpen on web:', error);
+                        setSharpenedImageUri(imageUri);
+                    }
+                }
+            };
+            
+            processSharpen();
+            
+            return () => {
+                cancelled = true;
+            };
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [amount, imageUri, visible]);
+
+    const handleApply = async () => {
         setIsApplying(true);
 
         try {
-            // Capture the view as an image using ViewShot
-            const capturedUri = await viewShotRef.current.capture?.();
+            if (Platform.OS === 'web') {
+                // On web, use the pre-computed sharpened image
+                if (sharpenedImageUri) {
+                    console.log('✨ Sharpen applied (web), sending sharpened image to canvas');
+                    onApply(sharpenedImageUri);
+                } else {
+                    // Fallback: apply sharpen now
+                    const sharpened = await applySharpenWeb(imageUri, amount);
+                    onApply(sharpened);
+                }
+            } else {
+                // On native, use ViewShot
+                if (!viewShotRef.current) {
+                    console.warn('⚠️ ViewShot ref not available');
+                    return;
+                }
 
-            if (capturedUri) {
-                // Convert to base64 if needed
-                const dataUri = capturedUri.startsWith('data:')
-                    ? capturedUri
-                    : `data:image/png;base64,${capturedUri}`;
+                // Capture the view as an image using ViewShot
+                const capturedUri = await viewShotRef.current.capture?.();
 
-                onApply(dataUri);
-                onClose();
+                if (capturedUri) {
+                    // Convert to base64 if needed
+                    const dataUri = capturedUri.startsWith('data:')
+                        ? capturedUri
+                        : `data:image/png;base64,${capturedUri}`;
+
+                    console.log('✨ Sharpen applied (native), sending sharpened image to canvas');
+                    onApply(dataUri);
+                }
             }
+            onClose();
         } catch (error) {
             console.error('❌ Error capturing sharpen:', error);
         } finally {
@@ -64,11 +215,9 @@ export default function SharpenModal({
     const imageWidth = screenWidth - 32;
     const imageHeight = 400;
 
-    const sharpenShader = SharpenService.getSharpenShader(
-        imageWidth,
-        imageHeight,
-        amount
-    );
+    const sharpenShader = Platform.OS !== 'web' 
+        ? SharpenService.getSharpenShader(imageWidth, imageHeight, amount)
+        : null;
 
     return (
         <Modal
@@ -104,32 +253,41 @@ export default function SharpenModal({
 
                 {/* Preview */}
                 <View style={styles.previewContainer}>
-                    {image && sharpenShader ? (
-                        <ViewShot
-                            ref={viewShotRef}
-                            options={{ format: 'png', quality: 1.0 }}
-                            style={{ width: imageWidth, height: imageHeight }}
-                        >
-                            <Canvas style={styles.canvas}>
-                                <Image
-                                    image={image}
-                                    x={0}
-                                    y={0}
-                                    width={imageWidth}
-                                    height={imageHeight}
-                                    fit="contain"
-                                >
-                                    <RuntimeShader
-                                        source={sharpenShader.effect}
-                                        uniforms={sharpenShader.uniforms}
-                                    />
-                                </Image>
-                            </Canvas>
-                        </ViewShot>
+                    {Platform.OS === 'web' ? (
+                        // Web: Use React Native Image with sharpened URI
+                        <Image
+                            source={{ uri: sharpenedImageUri || imageUri }}
+                            style={{ width: imageWidth, height: imageHeight, resizeMode: 'contain' }}
+                        />
                     ) : (
-                        <View style={styles.loadingContainer}>
-                            <Text style={styles.loadingText}>Loading...</Text>
-                        </View>
+                        // Native: Use Skia
+                        skiaImage && sharpenShader && Canvas && SkiaImage && RuntimeShader ? (
+                            <ViewShot
+                                ref={viewShotRef}
+                                options={{ format: 'png', quality: 1.0 }}
+                                style={{ width: imageWidth, height: imageHeight }}
+                            >
+                                <Canvas style={styles.canvas}>
+                                    <SkiaImage
+                                        image={skiaImage}
+                                        x={0}
+                                        y={0}
+                                        width={imageWidth}
+                                        height={imageHeight}
+                                        fit="contain"
+                                    >
+                                        <RuntimeShader
+                                            source={sharpenShader.effect}
+                                            uniforms={sharpenShader.uniforms}
+                                        />
+                                    </SkiaImage>
+                                </Canvas>
+                            </ViewShot>
+                        ) : (
+                            <View style={styles.loadingContainer}>
+                                <Text style={styles.loadingText}>Loading...</Text>
+                            </View>
+                        )
                     )}
                 </View>
 

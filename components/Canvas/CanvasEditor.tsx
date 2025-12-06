@@ -1,9 +1,9 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -39,6 +39,7 @@ import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
 import { convertImageToBase64 } from '../../utils/imageUtils';
 import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
+import { clearCanvasSessionId, getOrCreateCanvasSessionId } from '../../utils/sessionUtils';
 import DoodleLoading from '../Loading Screens/DoodleLoading';
 import LayerSegmentationLoading from '../Loading Screens/LayerSegmentationLoading';
 import PosterLoading from '../Loading Screens/PosterLoading';
@@ -63,7 +64,7 @@ import PromptInputModal from './PromptInputModal';
 import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareModal from './ShareModal';
-// import SharpenModal from './SharpenModal';
+import SharpenModal from './SharpenModal';
 import toast from 'react-hot-toast';
 import AIToolsModal from './AIToolsModal';
 import SketchColorModal from './SketchColorModal';
@@ -113,6 +114,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [layer0Visible, setLayer0Visible] = useState<boolean>(true);
   const [hasLayerized, setHasLayerized] = useState<boolean>(false); // Track if layerize has been pressed
   const [isolatedLayerId, setIsolatedLayerId] = useState<string | null>(null);
+  const [canvasSessionId, setCanvasSessionId] = useState<string | null>(null);
   
   // Handle layer deletion with undo support
   const handleDeleteLayer = (layerId: string, deletedLayer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }) => {
@@ -1342,15 +1344,61 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     initializeBlankCanvas();
   }, [dimensions, currentImage, cameraImage, paramImageUri, sharedImage, originalImage, canvasImage, hasInitialized, isInitializing]);
 
+  // Generate canvas session ID when screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      // Clear any existing session ID first, then generate a new one
+      clearCanvasSessionId().then(() => {
+        getOrCreateCanvasSessionId().then((sessionId) => {
+          setCanvasSessionId(sessionId);
+          console.log('🎨 Canvas session ID generated:', sessionId);
+        });
+      });
+
+      // Cleanup: clear session ID when screen loses focus
+      return () => {
+        clearCanvasSessionId();
+        setCanvasSessionId(null);
+      };
+    }, [])
+  );
+
+  const handleLeave = useCallback(() => {
+    // Clear canvas session ID when leaving
+    clearCanvasSessionId();
+    setCanvasSessionId(null);
+    clearAllState();
+    clearCameraFlow();
+    clearCanvasData();
+    clearAllDoodle();
+    // Clear old generated images
+    setPosterGeneratedImage(null);
+    setPosterMCQData(null);
+    setShowPosterMCQModal(false);
+    setIsPosterMode(false);
+    setIsPosterActive(false);
+    setIsTextOverlayStage(false);
+    setPosterTextQuestion(null);
+    setPosterSessionId(null);
+    router.replace('/');
+  }, [clearAllState, clearCameraFlow, clearCanvasData, clearAllDoodle, router]);
+
   useEffect(() => {
     const backAction = () => {
+      // Clear canvas session ID when back button is pressed
+      handleLeave();
       return true;
     };
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
 
-    return () => backHandler.remove();
-  }, []);
+    return () => {
+      backHandler.remove();
+      // Clear session ID when component unmounts
+      clearCanvasSessionId();
+      setCanvasSessionId(null);
+    };
+  }, [handleLeave]);
 
   useEffect(() => {
     if (showPromptModal && chatMessages.length > 0) {
@@ -2235,22 +2283,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     console.log('✅ Advanced mode activated with layers');
   };
 
-  const handleLeave = () => {
-    clearAllState();
-    clearCameraFlow();
-    clearCanvasData();
-    clearAllDoodle();
-    // Clear old generated images
-    setPosterGeneratedImage(null);
-    setPosterMCQData(null);
-    setShowPosterMCQModal(false);
-    setIsPosterMode(false);
-    setIsPosterActive(false);
-    setIsTextOverlayStage(false);
-    setPosterTextQuestion(null);
-    setPosterSessionId(null);
-    router.replace('/');
-  };
 
   const handleAspectRatioSelect = async (label: string, size: string) => {
     if (!currentImage) {
@@ -3383,11 +3415,34 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               }}
               onFilterApply={(filteredImageUri) => {
                 console.log('✅ Applying filtered image to canvas');
+                console.log('📸 Filtered image URI length:', filteredImageUri?.length || 0);
+                console.log('📸 Current image before filter:', currentImage?.substring(0, 50) || 'null');
+                
+                if (!filteredImageUri || filteredImageUri.length < 100) {
+                  console.error('❌ Invalid filtered image URI provided');
+                  return;
+                }
+                
+                // Ensure we have a valid data URI
+                if (!filteredImageUri.startsWith('data:') && !filteredImageUri.startsWith('http') && !filteredImageUri.startsWith('file://')) {
+                  console.error('❌ Filtered image URI is not a valid format');
+                  return;
+                }
+                
+                console.log('📸 Filtered image URI preview:', filteredImageUri.substring(0, 100));
+                
                 setPreviousImage(currentImage);
                 setCurrentImage(filteredImageUri);
+                setHasRedoAvailable(false);
+                
                 setCanvasImage(filteredImageUri);
                 addToHistory(filteredImageUri);
-                setHasRedoAvailable(false);
+                setOriginalImage(filteredImageUri);
+                setCapturedCompositeImage(filteredImageUri);
+                setSharedImage(filteredImageUri);
+                
+                console.log('✅ All image states updated with filtered image');
+                
                 setShowFiltersModal(false);
                 setSelectedTool(null);
               }}
@@ -3503,7 +3558,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         }
 
         {/* Sharpen Modal */}
-        {/* {
+        {
           currentImage && (
             <SharpenModal
               visible={showSharpenModal}
@@ -3512,7 +3567,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               onApply={handleApplySharpen}
             />
           )
-        } */}
+        }
 
         {/* Crop Modal */}
         {

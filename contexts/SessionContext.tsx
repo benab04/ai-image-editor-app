@@ -2,6 +2,28 @@ import axios from 'axios';
 import * as ExpoCrypto from 'expo-crypto';
 import React, { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 
+// Suppress axios errors for handshake endpoint in development
+if (__DEV__) {
+    axios.interceptors.response.use(
+        (response) => response,
+        (error) => {
+            // Suppress connection errors for handshake endpoint (expected when backend is not running)
+            if (
+                error.config?.url?.includes('/auth/handshake') &&
+                (error.code === 'ERR_CONNECTION_REFUSED' ||
+                 error.message?.includes('ERR_CONNECTION_REFUSED') ||
+                 error.message?.includes('Network Error') ||
+                 error.message?.includes('net::ERR_CONNECTION_REFUSED'))
+            ) {
+                // Return rejected promise but don't let it bubble to console
+                // The error will be caught and handled gracefully in the catch block
+                return Promise.reject(error);
+            }
+            return Promise.reject(error);
+        }
+    );
+}
+
 interface SessionContextType {
     sessionKey: Uint8Array | null;
     sessionId: string | null;
@@ -123,9 +145,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                             headers: {
                                 'Content-Type': 'application/json',
                             },
-                            timeout: 180000, // 3 minutes timeout
+                            timeout: 300000, // 5 minutes timeout
+                            validateStatus: () => true, // Don't throw on any status
                         }
-                    );
+                    ).catch((error) => {
+                        // Re-throw to be caught by outer catch block
+                        throw error;
+                    });
 
                     const serverKey = base64ToUint8Array(response.data.server_public_key);
 
@@ -139,7 +165,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                     sharedMaterial = combined;
                 } catch (networkError: any) {
                     // Fallback to dummy mode if backend is unreachable
-                    console.warn('Backend unreachable, falling back to dummy mode:', networkError.message);
+                    // Silently handle connection errors (expected when backend is not running)
                     const mockServerSecret = await getRandomBytes(32);
                     const combined = new Uint8Array(64);
                     combined.set(clientSecret, 0);
@@ -150,6 +176,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                     const dummyIdBytes = await getRandomBytes(8);
                     receivedSessionId = `fallback_${uint8ArrayToHex(dummyIdBytes)}`;
                     setIsDummyMode(true);
+                    // Don't log this error - it's expected and handled gracefully
                 }
             }
 

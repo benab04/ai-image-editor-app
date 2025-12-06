@@ -1,9 +1,10 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
-const API_TIMEOUT = 180000; // 3 minutes
+const API_TIMEOUT = 300000; // 5 minutes
 
 // Rate limiting tracker for each endpoint
 let lastRequestTimes: Record<string, number> = {
@@ -22,7 +23,8 @@ function checkRateLimit(endpoint: string): void {
     const timeSinceLastRequest = now - lastTime;
 
     if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
-        const waitTime = Math.ceil((MIN_REQUEST_INTERVAL - timeSinceLastRequest) / 1000);
+        // Rate limit: wait before next request
+        // waitTime is calculated but not used (could be used for user feedback)
     }
 
     lastRequestTimes[endpoint] = now;
@@ -44,9 +46,14 @@ export interface MCQQuestion {
 
 export interface GenerateResponse {
     session_id: string;
-    questions: MCQQuestion[];
+    follow_up_questions?: MCQQuestion[];
+    questions?: MCQQuestion[]; // API may return 'questions' instead of 'follow_up_questions'
+    image_base64?: string;
+    text_question?: {
+        additionalProp1: any;
+    };
     message: string;
-    hint: string;
+    stage?: string;
 }
 
 export interface SubmitAnswersResponse {
@@ -97,10 +104,16 @@ export interface TextOverlayResponse {
 }
 
 export class PosterService {
+    /**
+     * Upload image and get questions
+     * @param mainImageUri - The image imported by the plus button (required, sent as 'file')
+     * @param prompt - Description of what you want
+     * @param canvasImageUri - The canvas size/image chosen by the user (optional, sent as 'reference_image')
+     */
     static async uploadImageAndGetQuestions(
-        imageUri: string,
+        mainImageUri: string, // Image from plus button (required)
         prompt: string,
-        referenceImageUri?: string | null
+        canvasImageUri?: string | null // Canvas image (optional)
     ): Promise<{ success: boolean; data?: GenerateResponse; errorMessage?: string }> {
         try {
             console.log('📤 Uploading image to poster API...');
@@ -112,22 +125,23 @@ export class PosterService {
             
             const formData = new FormData();
             
-            // Use utility function for web/native compatibility (handles blob:, data:, file:// URIs)
-            console.log('📤 Preparing file for FormData...');
-            await appendImageToFormData(formData, 'file', imageUri, {
+            // Main image (from plus button) - sent as 'file' (required)
+            console.log('📤 Preparing main image (file) for FormData...');
+            await appendImageToFormData(formData, 'file', mainImageUri, {
                 type: 'image/jpeg',
                 name: 'image.jpg',
             });
             
             formData.append('prompt', prompt);
             
-            if (referenceImageUri) {
-                console.log('📤 Preparing reference_image for FormData...');
-                await appendImageToFormData(formData, 'reference_image', referenceImageUri, {
+            // Canvas image - sent as 'reference_image' (optional)
+            if (canvasImageUri) {
+                console.log('📤 Preparing canvas image (reference_image) for FormData...');
+                await appendImageToFormData(formData, 'reference_image', canvasImageUri, {
                     type: 'image/jpeg',
                     name: 'reference_image.jpg',
                 });
-                console.log('📤 Added reference image to poster request');
+                console.log('📤 Added canvas image as reference_image to poster request');
             }
             
             console.log('📤 Sending request to /api/v1/poster/generate endpoint...');
@@ -184,6 +198,11 @@ export class PosterService {
                 errorMessage = error.message || errorMessage;
             }
 
+            // Show network errors in toast
+            if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error') || error.request) {
+                toast.error('Network error. Please try again.');
+            }
+
             return {
                 success: false,
                 errorMessage: String(errorMessage), // Ensure it's always a string
@@ -192,46 +211,24 @@ export class PosterService {
     }
 
     /**
-     * Step 2: Submit MCQ answers and get result (could be image or more questions)
-     * Format: "1-A, 2-B, 3-C, 4-A, 5-B, 6-A"
-     * Uses the order of questions from the API response to format answers correctly
+     * Step 2: Submit answers to descriptive questions
+     * Format: Array of {id, answer} objects as shown in API documentation
      */
     static async submitAnswers(
         sessionId: string,
-        answers: Record<string, string>, // e.g., { "q1": "A", "q2": "B", ... }
-        questions?: { id: string }[] // Optional: questions array to maintain order
+        answers: { id: string; answer: string }[] // Array of {id, answer} objects
     ): Promise<FinalImageResponse> {
         try {
             // Check rate limit
             checkRateLimit('submitAnswers');
 
-            console.log('📤 Submitting MCQ answers...');
+            console.log('📤 Submitting answers to descriptive questions...');
 
-            // Format answers as "1-A, 2-B, 3-C..."
-            // If questions array is provided, use its order; otherwise sort by ID
-            let formattedAnswers: string;
-            if (questions && questions.length > 0) {
-                // Use question order from API response
-                formattedAnswers = questions
-                    .map((q, index) => {
-                        const answer = answers[q.id];
-                        return answer ? `${index + 1}-${answer}` : null;
-                    })
-                    .filter(Boolean)
-                    .join(', ');
-            } else {
-                // Fallback: sort by question ID
-                formattedAnswers = Object.entries(answers)
-                    .sort(([keyA], [keyB]) => keyA.localeCompare(keyB))
-                    .map(([questionId, answer], index) => `${index + 1}-${answer}`)
-                    .join(', ');
-            }
-
-            console.log('📝 Formatted answers:', formattedAnswers);
+            console.log('📝 Answers:', JSON.stringify(answers, null, 2));
             console.log('📝 Session ID:', sessionId);
 
             const payload = {
-                answer: formattedAnswers,
+                answer: answers,
                 session_id: sessionId,
             };
 
@@ -317,6 +314,11 @@ export class PosterService {
                 errorMessage = error.message || errorMessage;
             }
 
+            // Show network errors in toast
+            if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error') || error.request) {
+                toast.error('Network error. Please try again.');
+            }
+
             return {
                 success: false,
                 errorMessage,
@@ -388,6 +390,11 @@ export class PosterService {
                 errorMessage = 'No response from server. Please check your connection.';
             } else {
                 errorMessage = error.message || errorMessage;
+            }
+
+            // Show network errors in toast
+            if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error') || error.request) {
+                toast.error('Network error. Please try again.');
             }
 
             return {
@@ -486,6 +493,11 @@ export class PosterService {
                 errorMessage = 'No response from server. Please check your connection.';
             } else {
                 errorMessage = error.message || errorMessage;
+            }
+
+            // Show network errors in toast
+            if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error') || error.request) {
+                toast.error('Network error. Please try again.');
             }
 
             return {

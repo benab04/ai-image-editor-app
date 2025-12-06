@@ -362,15 +362,9 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="light" />
 
-      {/* Header with PS logo and top icons */}
+      {/* Header with top icons only */}
       <View style={styles.topBar}>
-        <View style={styles.logoContainer}>
-          <Image
-            source={require('../../assets/images/icon.png')}
-            style={styles.psLogo}
-            resizeMode="contain"
-          />
-        </View>
+        <View style={{ flex: 1 }} />
         <View style={styles.topRightIcons}>
           <TouchableOpacity
             onPress={() => {
@@ -400,11 +394,14 @@ export default function HomeScreen() {
         </View>
       </View>
 
-
-
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Let's get started section */}
+        {/* Logo and Let's get started section */}
         <View style={styles.header}>
+          <Image
+            source={require('../../assets/images/icon.png')}
+            style={styles.psLogo}
+            resizeMode="contain"
+          />
           <Text style={styles.headerTitle}>Let&apos;s get started</Text>
         </View>
         <View style={styles.actionButtons}>
@@ -780,12 +777,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 15,
   },
-  logoContainer: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   psLogo: {
     width: 40,
     height: 40,
@@ -816,11 +807,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: 20,
+    alignItems: 'flex-start',
   },
   headerTitle: {
     fontSize: 26,
     fontWeight: '600',
     color: '#ffffff',
+    marginTop: 12,
   },
   signInClose: {
     padding: 6,

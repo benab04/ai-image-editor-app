@@ -11,6 +11,7 @@ import { PosterService, GenerateResponse } from '../../services/PosterService';
 import AdobeStockModal from '../HomePage/AdobeStockModal';
 import IdeationModal from './IdeationModal';
 import PosterMCQModal from './PosterMCQModal';
+import PosterLoading from '../Loading Screens/PosterLoading';
 import ShareModal from './ShareModal';
 import whiteimg from '../assets/images/white_image.jpeg';
 
@@ -47,6 +48,12 @@ export default function PosterOpeningModal({
     const [initialPrompt, setInitialPrompt] = useState<string>('');
     const [initialAIResponse, setInitialAIResponse] = useState<string>('');
     const [showShareModal, setShowShareModal] = useState(false);
+    // New state for question-by-question flow
+    const [allQuestions, setAllQuestions] = useState<any[]>([]);
+    const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [collectedAnswers, setCollectedAnswers] = useState<Array<{ id: string; answer: string }>>([]);
+    const [showPosterLoading, setShowPosterLoading] = useState(false);
     const { setEditorMode } = useEditor();
     const { setSharedImage } = useImage();
     const router = useRouter();
@@ -87,6 +94,11 @@ export default function PosterOpeningModal({
             setShowIdeationModal(false);
             setInitialPrompt('');
             setInitialAIResponse('');
+            setAllQuestions([]);
+            setCurrentQuestionIndex(0);
+            setSessionId(null);
+            setCollectedAnswers([]);
+            setShowPosterLoading(false);
         }
     }, [visible]);
 
@@ -175,10 +187,38 @@ export default function PosterOpeningModal({
     const handleSend = async () => {
         if (!prompt.trim()) return;
         
+        // If we're in question-answering mode, handle answer submission
+        if (hasSentPrompt && currentQuestionIndex < allQuestions.length) {
+            const currentQuestion = allQuestions[currentQuestionIndex];
+            const answer = prompt.trim();
+            
+            // Add answer to collected answers
+            const newAnswer = { id: currentQuestion.id, answer };
+            setCollectedAnswers(prev => [...prev, newAnswer]);
+            
+            // Clear prompt
+            setPrompt('');
+            
+            // Check if this is the last question
+            if (currentQuestionIndex === allQuestions.length - 1) {
+                // Submit all answers
+                await submitAllAnswers([...collectedAnswers, newAnswer]);
+            } else {
+                // Move to next question
+                setCurrentQuestionIndex(prev => prev + 1);
+            }
+            return;
+        }
+        
+        // Initial prompt submission
+        if (!referenceImage) {
+            Alert.alert('Error', 'Please add an image using the plus button first');
+            return;
+        }
+        
         // Mark that prompt has been sent - hide close button
         setHasSentPrompt(true);
         
-        const mainImage = referenceImage || canvasUri;
         setPosterLoading(true);
         Keyboard.dismiss();
 
@@ -191,54 +231,76 @@ export default function PosterOpeningModal({
 
         try {
             console.log('📸 Poster: Uploading image and getting questions...');
+            // Main image is referenceImage (from plus button), reference_image is canvasUri
             const result = await PosterService.uploadImageAndGetQuestions(
-                mainImage,
+                referenceImage, // Main image (from plus button) - required
                 userPrompt,
-                referenceImage || null
+                canvasUri || null // Canvas image - optional
             );
 
             if (result.success && result.data) {
-                console.log('✅ Got MCQ questions:', result.data.questions.length);
+                console.log('✅ Got response:', result.data);
                 
-                // Update AI response in IdeationModal
-                setInitialAIResponse(result.data.message || 'I received your request. Let me help you with that!');
+                // Stop loading immediately when response is received
+                setPosterLoading(false);
                 
-                // Transform questions to ensure options are in the correct format
-                const transformedQuestions = result.data.questions.map((q: any, qIdx: number) => {
-                    const question = { ...q };
-
-                    if (Array.isArray(question.options) && question.options.length > 0) {
-                        const firstOption = question.options[0];
-
-                        if (firstOption && typeof firstOption === 'object' && firstOption.key !== undefined && firstOption.value !== undefined) {
-                            question.options = question.options.map((opt: any) => ({
+                // Save session ID
+                setSessionId(result.data.session_id);
+                
+                // Check if image_base64 is present in response
+                if (result.data.image_base64) {
+                    // Convert base64 to data URI
+                    let imageBase64 = result.data.image_base64;
+                    if (!imageBase64.startsWith('data:')) {
+                        imageBase64 = `data:image/png;base64,${imageBase64}`;
+                    }
+                    setGeneratedImageUri(imageBase64);
+                }
+                
+                // Get questions from response (API may return 'questions' or 'follow_up_questions')
+                const questionsFromResponse = (result.data as any).questions || result.data.follow_up_questions || [];
+                
+                // Transform questions - include options for examples
+                const transformedQuestions = questionsFromResponse.map((q: any) => {
+                    // Truncate "Choose from [Best option]" from question text
+                    let questionText = q.question || '';
+                    questionText = questionText.replace(/\s*Choose from \[Best option\]\s*/gi, '').trim();
+                    
+                    // Extract options if available
+                    let options: any[] = [];
+                    if (Array.isArray(q.options) && q.options.length > 0) {
+                        const firstOption = q.options[0];
+                        if (firstOption && typeof firstOption === 'object' && firstOption.value !== undefined) {
+                            options = q.options.map((opt: any) => ({
                                 key: String(opt.key || '').trim(),
                                 value: String(opt.value || '').trim(),
                                 effect: String(opt.effect || '').trim()
                             }));
                         } else if (typeof firstOption === 'string') {
-                            question.options = question.options.map((opt: string, idx: number) => ({
+                            options = q.options.map((opt: string, idx: number) => ({
                                 key: String.fromCharCode(65 + idx),
                                 value: String(opt).trim(),
                                 effect: ''
                             }));
-                        } else {
-                            question.options = question.options.map((opt: any, idx: number) => ({
-                                key: String(opt.key || String.fromCharCode(65 + idx)).trim(),
-                                value: String(opt.value || opt.text || opt.label || '').trim(),
-                                effect: String(opt.effect || opt.description || '').trim()
-                            }));
                         }
                     }
-
-                    return question;
+                    
+                    return {
+                        id: q.id || `q${questionsFromResponse.indexOf(q) + 1}`,
+                        question: questionText,
+                        category: q.category || '',
+                        priority: q.priority || '',
+                        options: options
+                    };
                 });
 
-                setPosterMCQData({
-                    ...result.data,
-                    questions: transformedQuestions
-                });
-                // Don't show MCQ modal immediately - show IdeationModal instead
+                // Set all questions and start with first one
+                setAllQuestions(transformedQuestions);
+                setCurrentQuestionIndex(0);
+                setCollectedAnswers([]);
+                
+                // Keep IdeationModal open to show questions there
+                // Questions will be shown in IdeationModal
             } else {
                 const errorMsg = result.errorMessage || 'Failed to get poster questions';
                 Alert.alert('Error', errorMsg);
@@ -248,6 +310,100 @@ export default function PosterOpeningModal({
             Alert.alert('Error', error.message || 'Failed to process request');
         } finally {
             setPosterLoading(false);
+        }
+    };
+
+    // Submit all collected answers
+    const submitAllAnswers = async (answers: { id: string; answer: string }[]) => {
+        if (!sessionId) {
+            Alert.alert('Error', 'Session ID not found');
+            return;
+        }
+        
+        setShowPosterLoading(true);
+        setShowPosterMCQModal(false);
+        
+        try {
+            console.log('📤 Submitting all answers:', answers);
+            const result = await PosterService.submitAnswers(sessionId, answers);
+            
+            // Stop loading immediately when response is received
+            setShowPosterLoading(false);
+            
+            if (result.success) {
+                // Check if image_base64 is present (always show it if available, regardless of follow-up questions)
+                if (result.generated_image_base64) {
+                    setGeneratedImageUri(result.generated_image_base64);
+                }
+                
+                // Check if there are more follow-up questions
+                if (result.hasFollowUpQuestions && result.followUpQuestions && result.followUpQuestions.length > 0) {
+                    // More questions - continue the flow in IdeationModal
+                    const transformedQuestions = result.followUpQuestions.map((q: any) => {
+                        // Truncate "Choose from [Best option]" from question text
+                        let questionText = q.question || '';
+                        questionText = questionText.replace(/\s*Choose from \[Best option\]\s*/gi, '').trim();
+                        
+                        // Extract options if available
+                        let options: any[] = [];
+                        if (Array.isArray(q.options) && q.options.length > 0) {
+                            const firstOption = q.options[0];
+                            if (firstOption && typeof firstOption === 'object' && firstOption.value !== undefined) {
+                                options = q.options.map((opt: any) => ({
+                                    key: String(opt.key || '').trim(),
+                                    value: String(opt.value || '').trim(),
+                                    effect: String(opt.effect || '').trim()
+                                }));
+                            } else if (typeof firstOption === 'string') {
+                                options = q.options.map((opt: string, idx: number) => ({
+                                    key: String.fromCharCode(65 + idx),
+                                    value: String(opt).trim(),
+                                    effect: ''
+                                }));
+                            }
+                        }
+                        
+                        return {
+                            id: q.id || `q${result.followUpQuestions.indexOf(q) + 1}`,
+                            question: questionText,
+                            category: q.category || '',
+                            priority: q.priority || '',
+                            options: options
+                        };
+                    });
+                    
+                    setAllQuestions(transformedQuestions);
+                    setCurrentQuestionIndex(0);
+                    setCollectedAnswers([]);
+                    // Keep IdeationModal open to show new questions
+                } else {
+                    // No more questions - navigate to canvas with the generated image
+                    if (result.generated_image_base64) {
+                        // Close IdeationModal first
+                        setShowIdeationModal(false);
+                        
+                        setSharedImage(result.generated_image_base64);
+                        setEditorMode('ai');
+                        
+                        // Close poster modal and navigate to canvas
+                        onClose();
+                        
+                        setTimeout(() => {
+                            router.push('/canvas-editor');
+                        }, 100);
+                    } else {
+                        Alert.alert('Error', 'No image received');
+                    }
+                }
+            } else {
+                const errorMsg = result.errorMessage || 'Failed to generate poster';
+                Alert.alert('Error', errorMsg);
+            }
+        } catch (error: any) {
+            console.error('❌ Error submitting answers:', error);
+            Alert.alert('Error', error.message || 'Failed to submit answers');
+        } finally {
+            setShowPosterLoading(false);
         }
     };
 
@@ -479,9 +635,9 @@ export default function PosterOpeningModal({
                             </View>
                         </View>
                     ) : (
-                        // Normal mode - show white canvas (never show generated image here, it's old)
+                        // Normal mode - show generated image if available, otherwise white canvas
                         <Image
-                            source={canvasUri ? { uri: canvasUri } : whiteimg}
+                            source={generatedImageUri ? { uri: generatedImageUri } : (canvasUri ? { uri: canvasUri } : whiteimg)}
                             style={[styles.canvas, getCanvasStyle(), { backgroundColor: '#fff' }]}
                             resizeMode="contain"
                         />
@@ -511,6 +667,21 @@ export default function PosterOpeningModal({
                                 </TouchableOpacity>
                             )}
                         </View>
+                    </View>
+                )}
+
+                {/* Current Question Display */}
+                {hasSentPrompt && currentQuestionIndex < allQuestions.length && allQuestions[currentQuestionIndex] && (
+                    <View style={[
+                        styles.questionDisplayContainer,
+                        referenceImage && { bottom: 180 } // Adjust if reference image is present
+                    ]}>
+                        <Text style={styles.questionText}>
+                            {allQuestions[currentQuestionIndex].question}
+                        </Text>
+                        <Text style={styles.questionProgress}>
+                            Question {currentQuestionIndex + 1} of {allQuestions.length}
+                        </Text>
                     </View>
                 )}
 
@@ -556,47 +727,61 @@ export default function PosterOpeningModal({
                         </TouchableOpacity>
                         <TextInput
                             style={styles.input}
-                            placeholder="Type or say what you want to do?"
+                            placeholder={hasSentPrompt && currentQuestionIndex < allQuestions.length 
+                                ? allQuestions[currentQuestionIndex]?.question || "Type your answer..."
+                                : "Type or say what you want to do?"}
                             placeholderTextColor="#aaa"
                             value={prompt}
-                            onChangeText={setPrompt}
+                            onChangeText={(text) => {
+                                // Limit to 50 characters for question answers
+                                if (hasSentPrompt && currentQuestionIndex < allQuestions.length) {
+                                    const limitedText = text.length > 50 ? text.substring(0, 50) : text;
+                                    setPrompt(limitedText);
+                                } else {
+                                    setPrompt(text);
+                                }
+                            }}
+                            maxLength={hasSentPrompt && currentQuestionIndex < allQuestions.length ? 50 : undefined}
                             onFocus={() => {
                                 setInputFocused(true);
-                                // Open IdeationModal when input is focused (only if prompt was already sent)
-                                if (hasSentPrompt && !showIdeationModal) {
+                                // Open IdeationModal when input is focused (only if all questions answered)
+                                if (hasSentPrompt && currentQuestionIndex >= allQuestions.length && !showIdeationModal) {
                                     setShowIdeationModal(true);
                                 }
                             }}
                             onBlur={() => setInputFocused(false)}
-                            editable={!loading && !hasSentPrompt}
+                            editable={!loading && (hasSentPrompt ? currentQuestionIndex < allQuestions.length : true)}
                             onSubmitEditing={handleSend}
                             returnKeyType="send"
-                            pointerEvents={hasSentPrompt ? 'none' : 'auto'}
+                            pointerEvents={hasSentPrompt && currentQuestionIndex >= allQuestions.length ? 'none' : 'auto'}
                         />
                         <TouchableOpacity 
-                            style={[styles.micButton, (!prompt.trim() || posterLoading || loading || hasSentPrompt) && styles.micButtonDisabled]} 
+                            style={[styles.micButton, (!prompt.trim() || posterLoading || loading || (!referenceImage && !hasSentPrompt)) && styles.micButtonDisabled]} 
                             onPress={() => {
-                                if (hasSentPrompt) {
-                                    // If prompt was sent, open IdeationModal instead
+                                if (hasSentPrompt && currentQuestionIndex >= allQuestions.length) {
+                                    // If all questions answered, open IdeationModal instead
                                     setShowIdeationModal(true);
                                     return;
                                 }
                                 handleSend();
                             }}
-                            disabled={hasSentPrompt || !prompt.trim() || posterLoading || loading}
+                            disabled={(!referenceImage && !hasSentPrompt) || !prompt.trim() || posterLoading || loading}
                         >
                             {posterLoading ? (
                                 <ActivityIndicator size="small" color="#fff" />
                             ) : (
-                                <MaterialIcons name="send" size={22} color={prompt.trim() && !posterLoading && !loading && !hasSentPrompt ? '#fff' : '#666'} />
+                                <MaterialIcons name="send" size={22} color={prompt.trim() && !posterLoading && !loading && (referenceImage || hasSentPrompt) ? '#fff' : '#666'} />
                             )}
                         </TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             </SafeAreaView>
 
-            {/* Poster MCQ Modal */}
-            {posterMCQData && (
+            {/* Poster Loading Screen */}
+            <PosterLoading visible={showPosterLoading} />
+
+            {/* Poster MCQ Modal - Keep for backward compatibility but won't be used in new flow */}
+            {posterMCQData && showPosterMCQModal && (
                 <PosterMCQModal
                     visible={showPosterMCQModal}
                     onClose={() => {
@@ -607,10 +792,11 @@ export default function PosterOpeningModal({
                     onSubmit={async (answers: Record<string, string>) => {
                         setPosterLoading(true);
                         try {
+                            // Convert Record format to array format
+                            const answerArray = Object.entries(answers).map(([id, answer]) => ({ id, answer }));
                             const result = await PosterService.submitAnswers(
                                 posterMCQData.session_id,
-                                answers,
-                                posterMCQData.questions
+                                answerArray
                             );
 
                             if (result.success) {
@@ -855,6 +1041,13 @@ export default function PosterOpeningModal({
                 onBack={() => setShowIdeationModal(false)}
                 initialPrompt={initialPrompt}
                 initialAIResponse={initialAIResponse}
+                questions={allQuestions}
+                showLoading={showPosterLoading}
+                onAnswerSubmit={async (answers) => {
+                    // Submit all answers and show loading
+                    setShowPosterLoading(true);
+                    await submitAllAnswers(answers);
+                }}
             />
 
             {/* Share Modal */}
@@ -1071,5 +1264,27 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 14,
         fontWeight: '500',
+    },
+    questionDisplayContainer: {
+        position: 'absolute',
+        bottom: 100, // Above the input bar
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 20,
+        zIndex: 10,
+    },
+    questionText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '500',
+        textAlign: 'center',
+        marginBottom: 8,
+    },
+    questionProgress: {
+        color: '#aaa',
+        fontSize: 12,
+        textAlign: 'center',
     },
 });
