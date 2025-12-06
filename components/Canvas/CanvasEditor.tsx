@@ -544,7 +544,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   useEffect(() => {
     if (sharedImage && sharedImage !== currentImage && sharedImage !== canvasImage) {
       console.log('🖼️ Shared image changed from external source (e.g., AdobeStockModal)');
-      
+
       // Only update if we don't already have this image
       if (!currentImage || (currentImage !== sharedImage && !currentImage.includes(sharedImage) && !sharedImage.includes(currentImage))) {
         console.log('✅ Loading shared image into canvas');
@@ -2177,10 +2177,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     const width = parseInt(widthStr);
     const height = parseInt(heightStr);
     const maxWidth = screenWidth * 0.9;
-    // Use more screen height when in drawing/sketching mode
-    const maxHeight = (isDrawingEnabled || selectedTool === 'sketch_to_image')
-      ? screenHeight * 0.7
-      : screenHeight * 0.5;
+    // Keep canvas size consistent regardless of tool selection
+    const maxHeight = screenHeight * 0.5;
     const scale = Math.min(maxWidth / width, maxHeight / height, 1);
     const calculatedDimensions = { width: width * scale, height: height * scale };
     console.log('📐 Canvas dimensions (scaled from aspect ratio):', calculatedDimensions.width.toFixed(2), 'x', calculatedDimensions.height.toFixed(2));
@@ -2599,76 +2597,81 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   isDragging={isDragDropDragging}
                 >
                   <GestureCoordinator
-                  imageUri={shownImage}
-                  canvasWidth={canvasDimensions.width}
-                  canvasHeight={canvasDimensions.height}
-                  imageWidth={actualWidth || canvasDimensions.width}
-                  imageHeight={actualHeight || canvasDimensions.height}
-                  onComposeComplete={(newImageUri: any) => {
-                    handleDragDropComplete(newImageUri);
-                    setIsDragDropModeActive(false); // Reset after completion
-                  }}
-                  onComposingChange={setDndComposing}
-                  onDraggingChange={(dragging) => {
-                    setIsDragDropDragging(dragging);
-                    if (!dragging) {
-                      setIsDragDropModeActive(false); // Reset when dragging stops
-                    }
-                  }}
-                  enabled={isDragDropEnabled && !loading}
-                  recentDrawingEndTimestamp={lastDrawingEndRef.current || undefined}
-                  isDragDropModeActive={isDragDropModeActive}
-                >
-                  <ViewShot
-                    ref={canvasRef}
-                    options={{ format: 'png', quality: 1.0 }}
-                    style={{
-                      width: canvasDimensions.width,
-                      height: canvasDimensions.height,
-                      backgroundColor: 'transparent',
+                    imageUri={shownImage}
+                    canvasWidth={canvasDimensions.width}
+                    canvasHeight={canvasDimensions.height}
+                    imageWidth={actualWidth || canvasDimensions.width}
+                    imageHeight={actualHeight || canvasDimensions.height}
+                    onComposeComplete={(newImageUri: any) => {
+                      handleDragDropComplete(newImageUri);
+                      setIsDragDropModeActive(false); // Reset after completion
                     }}
+                    onComposingChange={setDndComposing}
+                    onDraggingChange={(dragging) => {
+                      setIsDragDropDragging(dragging);
+                      if (!dragging) {
+                        setIsDragDropModeActive(false); // Reset when dragging stops
+                      }
+                    }}
+                    onActivateDragDropMode={() => {
+                      // Activate drag-drop mode when long-pressed on mobile
+                      setSelectedTool('drag-drop');
+                      setIsDragDropModeActive(true);
+                    }}
+                    enabled={isDragDropEnabled && !loading}
+                    recentDrawingEndTimestamp={lastDrawingEndRef.current || undefined}
+                    isDragDropModeActive={isDragDropModeActive}
                   >
-                    {showColorAdjustment ? (
-                      <FilteredImage
-                        uri={shownImage}
-                        adjustments={colorAdjustments}
-                        width={canvasDimensions.width}
-                        height={canvasDimensions.height}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <Image
-                        key={shownImage}
-                        source={{ uri: shownImage }}
-                        style={[styles.referenceImage, {
-                          width: canvasDimensions.width,
-                          height: canvasDimensions.height
-                        }]}
-                        resizeMode="contain"
-                      />
-                    )}
-
-                    {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
-                    {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
-                      <View
-                        key="blur-layer-2"
-                        style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
-                        pointerEvents={isBlurEnabled ? 'auto' : 'none'}
-                      >
-                        <BlurPenImage
-                          imageUri={shownImage}
+                    <ViewShot
+                      ref={canvasRef}
+                      options={{ format: 'png', quality: 1.0 }}
+                      style={{
+                        width: canvasDimensions.width,
+                        height: canvasDimensions.height,
+                        backgroundColor: 'transparent',
+                      }}
+                    >
+                      {showColorAdjustment ? (
+                        <FilteredImage
+                          uri={shownImage}
+                          adjustments={colorAdjustments}
                           width={canvasDimensions.width}
                           height={canvasDimensions.height}
-                          penSize={blurSize}
-                          blurAmount={6}
-                          isActive={isBlurEnabled}
-                          existingPaths={blurPaths}
-                          onPathsChange={handleBlurPathsChange}
+                          resizeMode="contain"
                         />
-                      </View>
-                    )}
-                  </ViewShot>
-                </GestureCoordinator>
+                      ) : (
+                        <Image
+                          key={shownImage}
+                          source={{ uri: shownImage }}
+                          style={[styles.referenceImage, {
+                            width: canvasDimensions.width,
+                            height: canvasDimensions.height
+                          }]}
+                          resizeMode="contain"
+                        />
+                      )}
+
+                      {/* BlurPenImage - only render if there are blur paths or blur is enabled */}
+                      {shownImage && (blurPaths.length > 0 || isBlurEnabled) && (
+                        <View
+                          key="blur-layer-2"
+                          style={{ position: 'absolute', left: 0, top: 0, backgroundColor: 'transparent' }}
+                          pointerEvents={isBlurEnabled ? 'auto' : 'none'}
+                        >
+                          <BlurPenImage
+                            imageUri={shownImage}
+                            width={canvasDimensions.width}
+                            height={canvasDimensions.height}
+                            penSize={blurSize}
+                            blurAmount={6}
+                            isActive={isBlurEnabled}
+                            existingPaths={blurPaths}
+                            onPathsChange={handleBlurPathsChange}
+                          />
+                        </View>
+                      )}
+                    </ViewShot>
+                  </GestureCoordinator>
                 </ZoomableCanvasView>
               </View>
             )
@@ -2707,8 +2710,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           }}
         >
           <View style={[styles.bottomActionsContainer, hideBottomActions && { visibility: 'hidden' }]}>
-            <ScrollView 
-              horizontal 
+            <ScrollView
+              horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.bottomActionsScroll}
               contentContainerStyle={styles.bottomActionsScrollContent}
@@ -2807,7 +2810,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               </TouchableOpacity>
 
               {/* Tools */}
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 style={[styles.bottomActionButtonWithLabel, showAIStudioModal && styles.bottomActionButtonActive]}
                 onPress={() => {
                   setIsDragDropModeActive(false);
@@ -2828,7 +2831,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 <Text style={[styles.bottomActionLabel, (!disabledButtons.includes(4) && !loading) && styles.bottomActionLabelActive]}>
                   Tools
                 </Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
 
               {/* Layerize - New button */}
               <TouchableOpacity
@@ -3637,9 +3640,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginHorizontal: 8,
     gap: 8,
-    backgroundColor: '#1a1a1a',
-    borderTopRightRadius: 24,
-    borderTopLeftRadius: 24,
+    // backgroundColor: '#1a1a1a',
+    backgroundColor: 'transparent',
+    borderRadius: 24,
     marginBottom: 8,
     marginTop: 4,
   },

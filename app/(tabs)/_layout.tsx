@@ -14,13 +14,14 @@ export default function TabLayout() {
     NavigationBar.setButtonStyleAsync('light');
   }, []);
 
-  
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: '#31a8ff',
         tabBarInactiveTintColor: '#888',
+        tabBarShowLabel: false, // Hide tab labels on mobile
         tabBarStyle: {
           backgroundColor: '#000000', // Always black
           borderTopColor: '#333', // Always dark border

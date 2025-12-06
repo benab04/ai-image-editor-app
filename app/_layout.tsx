@@ -9,7 +9,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -63,23 +63,23 @@ function AppContent() {
     }
   };
 
-  // Set up health check on app start and every 3 minutes
-  useEffect(() => {
-    // Call immediately on app start
-    checkHealth();
+  // // Set up health check on app start and every 3 minutes
+  // useEffect(() => {
+  //   // Call immediately on app start
+  //   checkHealth();
 
-    // Set up interval to call every 3 minutes (180000 ms)
-    healthCheckIntervalRef.current = setInterval(() => {
-      checkHealth();
-    }, 180000); // 3 minutes
+  //   // Set up interval to call every 3 minutes (180000 ms)
+  //   healthCheckIntervalRef.current = setInterval(() => {
+  //     checkHealth();
+  //   }, 180000); // 3 minutes
 
-    // Cleanup interval on unmount
-    return () => {
-      if (healthCheckIntervalRef.current) {
-        clearInterval(healthCheckIntervalRef.current);
-      }
-    };
-  }, []);
+  //   // Cleanup interval on unmount
+  //   return () => {
+  //     if (healthCheckIntervalRef.current) {
+  //       clearInterval(healthCheckIntervalRef.current);
+  //     }
+  //   };
+  // }, []);
 
   return (
     <SessionProvider>

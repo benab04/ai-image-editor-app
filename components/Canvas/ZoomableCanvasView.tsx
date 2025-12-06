@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -99,24 +99,30 @@ export default function ZoomableCanvasView({
   // Pan gesture - 1 finger when NOT drawing, 2 fingers when drawing
   // When drawing is enabled, completely disable pan to allow single-finger touches to pass through
   // Also disable pan when dragging a segmented object
+  // Panning is ONLY allowed when zoomed in (scale > 1.01) to prevent dragging the canvas at 100% zoom
   const panGesture = Gesture.Pan()
     .enabled(!isDrawingEnabled && !isDragging) // Disable pan when drawing is enabled or when dragging
     .minPointers(1)
     .maxPointers(1)
     .onUpdate((e) => {
-      // Only allow panning if zoomed in
+      // Only allow panning if zoomed in - prevent dragging at 100% zoom
       if (scale.value > 1.01) {
         translateX.value = savedTranslateX.value + e.translationX;
         translateY.value = savedTranslateY.value + e.translationY;
-      } else {
-        // Allow panning even when not zoomed (for repositioning)
-        translateX.value = savedTranslateX.value + e.translationX;
-        translateY.value = savedTranslateY.value + e.translationY;
       }
+      // Removed else block - no panning allowed when at 100% zoom
     })
     .onEnd(() => {
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
+      // Reset translation if at 100% zoom to keep canvas centered
+      if (scale.value <= 1.01) {
+        translateX.value = withTiming(0);
+        translateY.value = withTiming(0);
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+      } else {
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+      }
     });
 
   // Two-finger pan gesture for when drawing is enabled (for panning while zoomed)
@@ -161,13 +167,13 @@ export default function ZoomableCanvasView({
   // When drawing is enabled, use twoFingerPanGesture instead of panGesture
   const composedGesture = isDrawingEnabled
     ? Gesture.Race(
-        doubleTapGesture,
-        Gesture.Simultaneous(pinchGesture, twoFingerPanGesture)
-      )
+      doubleTapGesture,
+      Gesture.Simultaneous(pinchGesture, twoFingerPanGesture)
+    )
     : Gesture.Race(
-        doubleTapGesture,
-        Gesture.Simultaneous(pinchGesture, panGesture)
-      );
+      doubleTapGesture,
+      Gesture.Simultaneous(pinchGesture, panGesture)
+    );
 
   return (
     <View style={styles.container}>

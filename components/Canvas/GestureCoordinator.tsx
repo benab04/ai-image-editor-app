@@ -76,6 +76,7 @@ interface GestureCoordinatorProps {
   onComposeComplete: (newImageUri: string) => void;
   onComposingChange?: (isComposing: boolean) => void;
   onDraggingChange?: (isDragging: boolean) => void;
+  onActivateDragDropMode?: () => void; // Callback to activate drag-drop mode (for mobile long press)
   children: React.ReactNode;
   enabled: boolean;
   recentDrawingEndTimestamp?: number;
@@ -112,6 +113,7 @@ export default function GestureCoordinator({
   onComposeComplete,
   onComposingChange,
   onDraggingChange,
+  onActivateDragDropMode,
   children,
   enabled,
   recentDrawingEndTimestamp,
@@ -122,7 +124,7 @@ export default function GestureCoordinator({
   const isSmallScreen = screenWidth < SMALL_SCREEN_THRESHOLD;
   const useDoubleClick = !isSmallScreen || Platform.OS === 'web'; // Use double-click on large screens/web
   const useLongPress = isSmallScreen && Platform.OS !== 'web'; // Use long-press on small screens/mobile
-  
+
   // Use 0.5s timer when drag-drop mode is active, otherwise use normal duration
   const longPressDuration = isDragDropModeActive ? 500 : LONG_PRESS_DURATION;
 
@@ -171,6 +173,7 @@ export default function GestureCoordinator({
   const segmentedObjectRef = useRef<string | null>(null);
   const sourceCoordsRef = useRef<{ x: number; y: number } | null>(null);
   const currentImageUri = useRef<string>(imageUri); // Track current image URI
+  const isDragDropModeActiveRef = useRef(isDragDropModeActive); // Track drag-drop mode state in ref
 
   // Double-click detection refs (for large screens/web)
   const lastClickTime = useRef<number>(0);
@@ -190,6 +193,12 @@ export default function GestureCoordinator({
     currentImageUri.current = imageUri;
     // console.log('🖼️ Image URI updated in GestureCoordinator:', imageUri.substring(0, 50));
   }, [imageUri]);
+
+  // Update drag-drop mode ref when prop changes
+  useEffect(() => {
+    isDragDropModeActiveRef.current = isDragDropModeActive;
+    console.log('🔄 Drag-drop mode state updated:', isDragDropModeActive);
+  }, [isDragDropModeActive]);
 
   // Set original image dimensions from props
   useEffect(() => {
@@ -592,8 +601,8 @@ export default function GestureCoordinator({
 
           // For small screens/mobile: Start long-press timer
           // For large screens/web: Double-click will be handled in onPanResponderRelease
-          // When drag-drop mode is active, use 0.5s timer instead of normal duration
-          if (useLongPress || isDragDropModeActive) {
+          if (useLongPress) {
+            // On mobile, long press activates drag-drop mode first, then triggers segmentation
             // console.log(`⏱️ Starting ${longPressDuration}ms long-press timer...`);
             longPressTimer.current = setTimeout(async () => {
               // If a drawing just ended recently, skip segmentation to avoid accidental triggers
@@ -609,15 +618,32 @@ export default function GestureCoordinator({
 
               if (!savedTouchCoords.current) return;
 
-              console.log('⏱️ 1 second long press completed!');
+              console.log('⏱️ Long press completed on mobile!');
 
-              // Vibrate for 0.75s at the beginning of segmentation
-              if (Platform.OS !== 'web') {
-                Vibration.vibrate(750);
+              // On mobile: Activate drag-drop mode first (if not already active)
+              let shouldProceed = isDragDropModeActive;
+              if (!isDragDropModeActive && onActivateDragDropMode) {
+                console.log('📱 Activating drag-drop mode via long press');
+                onActivateDragDropMode();
+                // After activating, proceed with segmentation (state will update asynchronously)
+                shouldProceed = true;
+                // Wait a bit for state to propagate
+                await wait(100);
               }
 
-              await activateDragDrop(savedTouchCoords.current.x, savedTouchCoords.current.y);
+              // Only proceed if drag-drop mode is active (either was already active or just activated via callback)
+              if (shouldProceed) {
+                // Vibrate for 0.75s at the beginning of segmentation
+                if (Platform.OS !== 'web') {
+                  Vibration.vibrate(750);
+                }
+
+                await activateDragDrop(savedTouchCoords.current.x, savedTouchCoords.current.y);
+              }
             }, longPressDuration) as unknown as number;
+          } else if (isDragDropModeActive) {
+            // On desktop/web: Only start timer if drag-drop mode is already active
+            // (Double-click will be handled in onPanResponderRelease)
           }
         }
       },
@@ -743,6 +769,9 @@ export default function GestureCoordinator({
             onDraggingChange?.(false);
           } else if (useDoubleClick && initialTouch.current) {
             // Double-click detection for large screens/web
+            // Use ref to get current state (avoids closure issues)
+            const dragDropActive = isDragDropModeActiveRef.current;
+
             const { locationX, locationY } = evt.nativeEvent;
             const currentTime = Date.now();
             const timeSinceLastClick = currentTime - lastClickTime.current;
@@ -754,6 +783,20 @@ export default function GestureCoordinator({
               Math.abs(locationY - lastClickCoords.current.y) < 10;
 
             if (isDoubleClick) {
+              // Double-click detected - only proceed if drag-drop mode is active
+              if (!dragDropActive) {
+                console.log('⚠️ Double-click detected but drag-drop mode not active - ignoring');
+                // Reset tracking
+                lastClickTime.current = 0;
+                lastClickCoords.current = null;
+                if (doubleClickTimer.current) {
+                  clearTimeout(doubleClickTimer.current);
+                  doubleClickTimer.current = null;
+                }
+                initialTouch.current = null;
+                return;
+              }
+
               console.log('🖱️ Double-click detected! Activating drag-drop...');
               // Clear any pending single-click timer
               if (doubleClickTimer.current) {
@@ -768,20 +811,27 @@ export default function GestureCoordinator({
               await activateDragDrop(locationX, locationY);
             } else {
               // First click - wait to see if there's a second click
-              lastClickTime.current = currentTime;
-              lastClickCoords.current = { x: locationX, y: locationY };
+              // Only track if drag-drop mode is active
+              if (dragDropActive) {
+                console.log('👆 First click tracked (drag-drop mode active)');
+                lastClickTime.current = currentTime;
+                lastClickCoords.current = { x: locationX, y: locationY };
 
-              // Clear any existing timer
-              if (doubleClickTimer.current) {
-                clearTimeout(doubleClickTimer.current);
+                // Clear any existing timer
+                if (doubleClickTimer.current) {
+                  clearTimeout(doubleClickTimer.current);
+                }
+
+                // Set timer to clear double-click tracking if no second click
+                doubleClickTimer.current = setTimeout(() => {
+                  lastClickTime.current = 0;
+                  lastClickCoords.current = null;
+                  doubleClickTimer.current = null;
+                }, DOUBLE_CLICK_DELAY) as unknown as number;
+              } else {
+                console.log('⚠️ First click ignored - drag-drop mode not active');
+                initialTouch.current = null;
               }
-
-              // Set timer to clear double-click tracking if no second click
-              doubleClickTimer.current = setTimeout(() => {
-                lastClickTime.current = 0;
-                lastClickCoords.current = null;
-                doubleClickTimer.current = null;
-              }, DOUBLE_CLICK_DELAY) as unknown as number;
             }
           } else {
             console.log('⚠️ Touch released before long-press completed');
@@ -816,6 +866,24 @@ export default function GestureCoordinator({
       },
     })
   ).current;
+
+  // Clear timers when drag-drop mode is deactivated
+  useEffect(() => {
+    if (!isDragDropModeActive) {
+      // Clear long-press timer
+      if (longPressTimer.current) {
+        clearTimeout(longPressTimer.current);
+        longPressTimer.current = null;
+      }
+      // Clear double-click timer and reset tracking
+      if (doubleClickTimer.current) {
+        clearTimeout(doubleClickTimer.current);
+        doubleClickTimer.current = null;
+      }
+      lastClickTime.current = 0;
+      lastClickCoords.current = null;
+    }
+  }, [isDragDropModeActive]);
 
   useEffect(() => {
     return () => {
