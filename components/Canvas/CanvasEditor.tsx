@@ -2393,9 +2393,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setLayers(layersWithVisibility);
       setLayer0Visible(true); // Show Layer 0 by default
       setIsolatedLayerId(null); // Reset isolation
-      // Store the original image as the base Layer 0 image (this never changes)
+      // CRITICAL: Store the original image as the base Layer 0 image (this NEVER changes)
+      // This is the immutable reference to Layer 0 that will be used for all future compositions
       setBaseLayer0Image(imageUri);
       console.log(`✅ Segmentation complete: ${layersWithVisibility.length} layers created, all visible by default`);
+      console.log(`✅ baseLayer0Image set to: ${imageUri.substring(0, 50)}... (this will NEVER change)`);
     } catch (error: any) {
       console.error('❌ Error in handleSegmentImage:', error);
 
@@ -2448,6 +2450,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       return;
     }
 
+    // CRITICAL: Ensure we're not editing Layer 0
+    // Layer 0 should never be edited - it's the base/original image
+    if (selectedLayer.id === 'layer-0' || selectedLayer.name === 'Layer 0') {
+      console.warn('⚠️ Attempted to edit Layer 0 - this is not allowed');
+      toast.error('Layer 0 cannot be edited. Please select a different layer.');
+      return;
+    }
+
     // For layer editing, send only the specific layer image to the backend
     // The layer image itself is sent as the mask_image parameter to the API
     const layerImageToEdit = selectedLayer.uri;
@@ -2489,27 +2499,26 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.mask_image);
       console.log('✅ Converted edited image to data URI');
 
-      // Use the base Layer 0 image (the original, unmodified image) for composition
-      // This ensures Layer 0 never changes when editing other layers
-      const layer0BaseImage = baseLayer0Image || originalImage || currentImage;
-      if (!layer0BaseImage) {
-        throw new Error('No base Layer 0 image available for composition');
+      // CRITICAL: Use ONLY baseLayer0Image for Layer 0 - never use originalImage or currentImage
+      // This ensures Layer 0 NEVER changes when editing other layers
+      if (!baseLayer0Image) {
+        throw new Error('No base Layer 0 image available. Please segment the image first.');
       }
 
-      // Get image dimensions for composing layers
+      // Get image dimensions from base Layer 0 image
       const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
         Image.getSize(
-          layer0BaseImage,
+          baseLayer0Image,
           (width, height) => resolve({ width, height }),
           (error) => reject(error)
         );
       });
 
-      // Update the specific layer with the edited image
+      // Update ONLY the specific layer being edited - do NOT touch Layer 0
       const updatedLayers = layers.map(layer => {
         if (layer.id === selectedLayer.id) {
           // Replace only this specific layer with the edited image
-          console.log(`✅ Replacing layer ${layer.name} with edited image`);
+          console.log(`✅ Replacing ONLY layer ${layer.name} with edited image (Layer 0 unchanged)`);
           return {
             ...layer,
             uri: editedImageUri,
@@ -2517,10 +2526,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             maskUri: editedImageUri
           };
         }
+        // Keep all other layers unchanged (including Layer 0 if it were in the array)
         return layer;
       });
 
-      // Update layers state
+      // Update layers state (only the edited layer is changed)
       setLayers(updatedLayers);
 
       // Get all visible layers (including the edited one)
@@ -2529,10 +2539,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       // Build array of visible layer URIs for composition
       const visibleLayerUris: string[] = [];
 
-      // Include Layer 0 (base image) if it's visible - use the original, unmodified image
-      if (layer0Visible && layer0BaseImage) {
-        visibleLayerUris.push(layer0BaseImage);
-        console.log('✅ Using base Layer 0 image (original, unmodified) for composition');
+      // CRITICAL: Always use baseLayer0Image for Layer 0 - this is the original, unmodified image
+      // Never use originalImage or currentImage as they may have been modified
+      if (layer0Visible) {
+        if (baseLayer0Image) {
+          visibleLayerUris.push(baseLayer0Image);
+          console.log('✅ Using baseLayer0Image (original, unmodified) for Layer 0 - Layer 0 will NOT change');
+          console.log('🔍 baseLayer0Image URI:', baseLayer0Image.substring(0, 50) + '...');
+        } else {
+          console.error('❌ CRITICAL: Layer 0 is visible but baseLayer0Image is NULL! This should never happen.');
+          console.error('❌ Falling back to originalImage, but Layer 0 may be modified!');
+          // Don't add Layer 0 if baseLayer0Image is not set - this prevents using modified images
+        }
       }
 
       // Add other visible layers
@@ -3298,7 +3316,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                         // Show layers composition (respects visibility)
                         <LayersComposition
                           layers={layers}
-                          originalImageUri={currentImage || shownImage}
+                          originalImageUri={baseLayer0Image || originalImage || currentImage || shownImage}
                           width={canvasDimensions.width}
                           height={canvasDimensions.height}
                           layer0Visible={layer0Visible}
@@ -3445,7 +3463,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                         // Show layers composition (respects visibility)
                         <LayersComposition
                           layers={layers}
-                          originalImageUri={currentImage || shownImage}
+                          originalImageUri={baseLayer0Image || originalImage || currentImage || shownImage}
                           width={canvasDimensions.width}
                           height={canvasDimensions.height}
                           layer0Visible={layer0Visible}
@@ -3884,7 +3902,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           }}
           onLayerSelect={handleLayerSelect}
           selectedLayerId={selectedLayer?.id}
-          originalImageUri={currentImage || shownImage}
+          originalImageUri={baseLayer0Image || originalImage || currentImage || shownImage}
           onDeleteLayer={handleDeleteLayer}
           onUndoDelete={handleUndoDelete}
           canUndoDelete={deletedLayersHistory.length > 0}

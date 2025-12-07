@@ -79,7 +79,7 @@ export default function LayersModal({
       setSelectedLayerId(externalSelectedLayerId);
     }
   }, [externalSelectedLayerId]);
-  
+
   // Create Layer 0 from original image with current visibility state
   const layer0: Layer | null = originalImageUri ? {
     id: 'layer-0',
@@ -88,10 +88,10 @@ export default function LayersModal({
     visible: layer0Visible,
     opacity: 100,
   } : null;
-  
+
   // Combine Layer 0 with other layers
   const allLayers = layer0 ? [layer0, ...layers] : layers;
-  
+
   // Handle layer isolation - show only the clicked layer, hide others
   const handleIsolateLayer = (layerId: string) => {
     if (isolatedLayerId === layerId) {
@@ -153,7 +153,7 @@ export default function LayersModal({
       return newSet;
     });
   };
-  
+
   // Handle visibility toggle for Layer 0
   const handleToggleLayer0Visibility = () => {
     const newVisibility = !layer0Visible;
@@ -199,8 +199,8 @@ export default function LayersModal({
           ...layer,
           name: `Layer ${index + 1}`, // Update index
         }));
-    onLayersChange(updatedLayers);
-      
+      onLayersChange(updatedLayers);
+
       // Notify parent about deletion for undo functionality
       if (onDeleteLayer) {
         onDeleteLayer(layerId, layerToDelete);
@@ -220,7 +220,7 @@ export default function LayersModal({
       handleToggleLayer0Visibility();
       return;
     }
-    
+
     const updatedLayers = layers.map((layer) =>
       layer.id === layerId ? { ...layer, visible: !layer.visible } : layer
     );
@@ -250,7 +250,7 @@ export default function LayersModal({
   const handleCopyLayer = async (layer: Layer) => {
     try {
       let uriToCopy = layer.uri;
-      
+
       // Always convert to data URI for clipboard to ensure image is copied, not just URI
       // This works for both web and native platforms
       if (Platform.OS === 'web') {
@@ -282,7 +282,7 @@ export default function LayersModal({
           }
         }
       }
-      
+
       // Copy the image to clipboard (not the URI string)
       await Clipboard.setImageAsync(uriToCopy);
       Alert.alert('Layer Copied', `"${layer.name}" image has been copied to clipboard`);
@@ -323,7 +323,7 @@ export default function LayersModal({
 
       // Fetch the image as a blob
       let blob: Blob;
-      
+
       if (uri.startsWith('blob:')) {
         // Blob URI - fetch it
         const response = await fetch(uri);
@@ -398,7 +398,7 @@ export default function LayersModal({
                   Layers ({allLayers.length})
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {allLayers.length > 0 && onMerge && (
+                  {/* {allLayers.length > 0 && onMerge && (
                     <TouchableOpacity
                       style={[styles.mergeButtonHeader, mergeLoading && styles.mergeButtonDisabled]}
                       onPress={() => {
@@ -432,24 +432,24 @@ export default function LayersModal({
                         <MaterialIcons name="merge-type" size={20} color="#ffffff" />
                       )}
                     </TouchableOpacity>
-                  )}
+                  )} */}
                   {allLayers.length > 0 && onCompose && (
                     <TouchableOpacity
                       style={[styles.composeButtonHeader, composeLoading && styles.composeButtonDisabled]}
                       onPress={() => {
                         // Get all visible layers (including Layer 0 if visible)
                         const visibleLayers: string[] = [];
-                        
+
                         if (layer0Visible && originalImageUri) {
                           visibleLayers.push(originalImageUri);
                         }
-                        
+
                         layers.forEach(layer => {
                           if (layer.visible) {
                             visibleLayers.push(layer.uri);
                           }
                         });
-                        
+
                         if (visibleLayers.length > 0) {
                           onCompose(visibleLayers, layer0Visible, originalImageUri);
                         }
@@ -483,16 +483,16 @@ export default function LayersModal({
                   {allLayers.map((layer) => {
                     const isLocked = lockedLayers.has(layer.id);
                     const isOptionsMenuOpen = showOptionsMenu === layer.id;
-                    
+
                     return (
-                    <View
-                      key={layer.id}
-                      style={[
-                        styles.layerItem,
-                        selectedLayerId === layer.id && styles.layerItemSelected,
-                        isDarkMode && styles.layerItemDark,
-                      ]}
-                    >
+                      <View
+                        key={layer.id}
+                        style={[
+                          styles.layerItem,
+                          selectedLayerId === layer.id && styles.layerItemSelected,
+                          isDarkMode && styles.layerItemDark,
+                        ]}
+                      >
                         <View style={styles.layerContent}>
                           <View style={styles.layerThumbnailContainer}>
                             {/* Checkerboard background pattern - simplified */}
@@ -511,22 +511,22 @@ export default function LayersModal({
                                 </View>
                               ))}
                             </View>
-                            <Image 
-                              source={{ uri: layer.uri }} 
-                              style={[styles.layerThumbnail, !layer.visible && styles.layerThumbnailOpacity]} 
+                            <Image
+                              source={{ uri: layer.uri }}
+                              style={[styles.layerThumbnail, !layer.visible && styles.layerThumbnailOpacity]}
                             />
                           </View>
-                      <TouchableOpacity
+                          <TouchableOpacity
                             style={styles.layerInfo}
                             onPress={() => handleIsolateLayer(layer.id)}
                             activeOpacity={0.7}
                           >
                             <Text style={[styles.layerName, isDarkMode && styles.textDark, !layer.visible && styles.layerNameHidden]}>
-                            {layer.name}
-                          </Text>
-                          <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
-                            {layer.opacity}%
-                          </Text>
+                              {layer.name}
+                            </Text>
+                            <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
+                              {layer.opacity}%
+                            </Text>
                           </TouchableOpacity>
                         </View>
 
@@ -541,7 +541,7 @@ export default function LayersModal({
                               size={24}
                               color={isDarkMode ? '#ffffff' : '#000000'}
                             />
-                      </TouchableOpacity>
+                          </TouchableOpacity>
 
                           {/* Edit and Delete buttons - shown horizontally when options is open */}
                           {isOptionsMenuOpen && (
@@ -561,7 +561,7 @@ export default function LayersModal({
                                   <MaterialIcons name="edit" size={20} color="#ffffff" />
                                 </TouchableOpacity>
                               )}
-                              
+
                               {/* Delete button */}
                               <TouchableOpacity
                                 style={styles.inlineActionButton}
@@ -576,30 +576,30 @@ export default function LayersModal({
                           )}
 
                           {/* Lock button */}
-                        <TouchableOpacity
+                          <TouchableOpacity
                             onPress={() => handleToggleLock(layer.id)}
                             style={styles.actionButton}
-                        >
+                          >
                             <MaterialIcons
                               name={isLocked ? 'lock' : 'lock-open'}
                               size={24}
                               color={isDarkMode ? '#ffffff' : '#000000'}
                             />
-                        </TouchableOpacity>
+                          </TouchableOpacity>
 
                           {/* Eye button - rightmost */}
-                        <TouchableOpacity
+                          <TouchableOpacity
                             onPress={() => handleToggleVisibility(layer.id)}
                             style={styles.actionButton}
-                        >
+                          >
                             <MaterialIcons
                               name={layer.visible ? 'visibility' : 'visibility-off'}
                               size={24}
                               color={layer.visible ? (isDarkMode ? '#ffffff' : '#000000') : '#666666'}
                             />
-                        </TouchableOpacity>
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                    </View>
                     );
                   })}
                 </ScrollView>
