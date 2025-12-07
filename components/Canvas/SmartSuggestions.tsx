@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import toast from 'react-hot-toast';
 import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
 
 // API Base URLs
@@ -160,7 +161,10 @@ export default function SmartSuggestions({ visible, onClose, canvasImageUri, onA
   };
 
   const handleApplySuggestion = async (suggestion: SuggestionItem) => {
-    if (!canvasImageUri) return;
+    if (!canvasImageUri) {
+      toast.error('Select 1 layer');
+      return;
+    }
     setApplyingRank(suggestion.rank);
     setError(null);
 

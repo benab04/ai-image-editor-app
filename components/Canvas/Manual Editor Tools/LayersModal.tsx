@@ -3,6 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -38,6 +39,11 @@ interface LayersModalProps {
   canUndoDelete?: boolean; // Whether undo is available
   onLayer0VisibilityChange?: (visible: boolean) => void; // Callback when Layer 0 visibility changes
   onIsolatedLayerChange?: (layerId: string | null) => void; // Callback when isolated layer changes
+  onCompose?: (visibleLayerUris: string[], layer0Visible: boolean, originalImageUri: string | null) => void; // Callback when compose button is pressed
+  sessionId?: string | null; // Session ID for compose API
+  composeLoading?: boolean; // Loading state for compose operation
+  onMerge?: (visibleLayerIds: string[], layer0Visible: boolean) => void; // Callback when merge button is pressed
+  mergeLoading?: boolean; // Loading state for merge operation
 }
 
 export default function LayersModal({
@@ -53,6 +59,11 @@ export default function LayersModal({
   canUndoDelete = false,
   onLayer0VisibilityChange,
   onIsolatedLayerChange,
+  onCompose,
+  sessionId,
+  composeLoading = false,
+  onMerge,
+  mergeLoading = false,
 }: LayersModalProps) {
   const colorScheme = useColorScheme();
   const isDarkMode = colorScheme === 'dark';
@@ -61,6 +72,13 @@ export default function LayersModal({
   const [layer0Visible, setLayer0Visible] = useState<boolean>(true);
   const [lockedLayers, setLockedLayers] = useState<Set<string>>(new Set());
   const [showOptionsMenu, setShowOptionsMenu] = useState<string | null>(null);
+
+  // Sync external selected layer ID
+  React.useEffect(() => {
+    if (externalSelectedLayerId !== undefined) {
+      setSelectedLayerId(externalSelectedLayerId);
+    }
+  }, [externalSelectedLayerId]);
   
   // Create Layer 0 from original image with current visibility state
   const layer0: Layer | null = originalImageUri ? {
@@ -80,6 +98,9 @@ export default function LayersModal({
       // If clicking the same layer, show all layers again
       setIsolatedLayerId(null);
       setLayer0Visible(true);
+      if (onLayer0VisibilityChange) {
+        onLayer0VisibilityChange(true);
+      }
       const updatedLayers = layers.map((layer) => ({
         ...layer,
         visible: true,
@@ -95,14 +116,22 @@ export default function LayersModal({
         onIsolatedLayerChange(layerId);
       }
       if (layerId === 'layer-0') {
+        // Isolate Layer 0 - show only Layer 0, hide all other layers
         setLayer0Visible(true);
+        if (onLayer0VisibilityChange) {
+          onLayer0VisibilityChange(true);
+        }
         const updatedLayers = layers.map((layer) => ({
           ...layer,
           visible: false,
         }));
         onLayersChange(updatedLayers);
       } else {
+        // Isolate a non-Layer-0 layer - hide Layer 0 and all other layers
         setLayer0Visible(false);
+        if (onLayer0VisibilityChange) {
+          onLayer0VisibilityChange(false);
+        }
         const updatedLayers = layers.map((layer) => ({
           ...layer,
           visible: layer.id === layerId,
@@ -362,12 +391,82 @@ export default function LayersModal({
             <View style={[styles.modalContainer, isDarkMode && styles.modalContainerDark]}>
               {/* Header */}
               <View style={styles.header}>
-                <Text style={[styles.title, isDarkMode && styles.titleDark]}>
-                  Layers ({allLayers.length})
-                </Text>
                 <TouchableOpacity onPress={onClose}>
                   <MaterialIcons name="close" size={24} color={isDarkMode ? '#ffffff' : '#000000'} />
                 </TouchableOpacity>
+                <Text style={[styles.title, isDarkMode && styles.titleDark]}>
+                  Layers ({allLayers.length})
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {allLayers.length > 0 && onMerge && (
+                    <TouchableOpacity
+                      style={[styles.mergeButtonHeader, mergeLoading && styles.mergeButtonDisabled]}
+                      onPress={() => {
+                        // Get all visible layer IDs (including Layer 0 if visible)
+                        const visibleLayerIds: string[] = [];
+                        
+                        if (layer0Visible && originalImageUri) {
+                          visibleLayerIds.push('layer-0');
+                        }
+                        
+                        layers.forEach(layer => {
+                          if (layer.visible) {
+                            visibleLayerIds.push(layer.id);
+                          }
+                        });
+                        
+                        if (visibleLayerIds.length > 1) {
+                          onMerge(visibleLayerIds, layer0Visible);
+                        } else {
+                          Alert.alert('Merge Layers', 'Please select at least 2 visible layers to merge');
+                        }
+                      }}
+                      disabled={mergeLoading || composeLoading}
+                    >
+                      {mergeLoading ? (
+                        <>
+                          <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+                          <MaterialIcons name="merge-type" size={16} color="#ffffff" />
+                        </>
+                      ) : (
+                        <MaterialIcons name="merge-type" size={20} color="#ffffff" />
+                      )}
+                    </TouchableOpacity>
+                  )}
+                  {allLayers.length > 0 && onCompose && (
+                    <TouchableOpacity
+                      style={[styles.composeButtonHeader, composeLoading && styles.composeButtonDisabled]}
+                      onPress={() => {
+                        // Get all visible layers (including Layer 0 if visible)
+                        const visibleLayers: string[] = [];
+                        
+                        if (layer0Visible && originalImageUri) {
+                          visibleLayers.push(originalImageUri);
+                        }
+                        
+                        layers.forEach(layer => {
+                          if (layer.visible) {
+                            visibleLayers.push(layer.uri);
+                          }
+                        });
+                        
+                        if (visibleLayers.length > 0) {
+                          onCompose(visibleLayers, layer0Visible, originalImageUri);
+                        }
+                      }}
+                      disabled={composeLoading || mergeLoading}
+                    >
+                      {composeLoading ? (
+                        <>
+                          <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+                          <Text style={styles.composeButtonTextHeader}>Composing...</Text>
+                        </>
+                      ) : (
+                        <Text style={styles.composeButtonTextHeader}>Compose</Text>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
 
               {/* Layers List */}
@@ -505,6 +604,7 @@ export default function LayersModal({
                   })}
                 </ScrollView>
               )}
+
 
             </View>
           </TouchableWithoutFeedback>
@@ -732,5 +832,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#ffffff',
     fontWeight: '500',
+  },
+  mergeButtonHeader: {
+    backgroundColor: '#31a8ff',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
+  mergeButtonDisabled: {
+    opacity: 0.6,
+  },
+  composeButtonHeader: {
+    backgroundColor: '#31a8ff',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    minWidth: 100,
+  },
+  composeButtonTextHeader: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  composeButtonDisabled: {
+    opacity: 0.6,
   },
 });

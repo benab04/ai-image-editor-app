@@ -114,13 +114,16 @@ export default function CanvasSizeModal({
       setCameraImage(smartCreationImageUri);
     }
 
-    onClose();
-
-    // If onSizeSelected callback is provided, call it instead of navigating
+    // If onSizeSelected callback is provided, call it first, then close
     if (onSizeSelected) {
       onSizeSelected(label, size);
+      // Close modal after callback
+      setTimeout(() => {
+        onClose();
+      }, 100);
     } else {
-      // Default behavior: navigate to canvas-editor
+      // Default behavior: close modal and navigate to canvas-editor
+      onClose();
       setTimeout(() => {
         router.push('/canvas-editor');
       }, 20);
@@ -134,18 +137,29 @@ export default function CanvasSizeModal({
     // For Recent tab: check if index matches enabledOptions[0]
     // For Other tab: check if index matches enabledOptions[1]
     const isOptionEnabled = (index: number) => {
-      if (!enabledOptions || enabledOptions.length === 0) {
-        return true; // All enabled by default
+      // If enabledOptions is null or undefined, all options are enabled
+      if (!enabledOptions) {
+        return true;
       }
+      // If enabledOptions is an empty array, all options are enabled
+      if (Array.isArray(enabledOptions) && enabledOptions.length === 0) {
+        return true;
+      }
+      // If enabledOptions is provided with specific indices
       if (tabType === 'recent' && enabledOptions[0] !== undefined) {
         return index === enabledOptions[0];
       }
       if (tabType === 'other' && enabledOptions[1] !== undefined) {
         return index === enabledOptions[1];
       }
-      // For social tab, all disabled if enabledOptions is set
-      if (tabType === 'social' && enabledOptions.length > 0) {
-        return false;
+      // For social tab, if enabledOptions is explicitly set with values, disable all
+      // Otherwise, enable all
+      if (tabType === 'social') {
+        // Only disable if enabledOptions has actual values (not null/empty)
+        if (Array.isArray(enabledOptions) && enabledOptions.length > 0) {
+          return false;
+        }
+        return true;
       }
       return true;
     };

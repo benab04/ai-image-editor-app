@@ -42,7 +42,10 @@ export default function PromptInputModal({
 
   const handleSubmit = () => {
     if (prompt.trim()) {
+      console.log('✅ Apply Edit clicked with prompt:', prompt.trim());
       onSubmit(prompt.trim());
+    } else {
+      console.warn('⚠️ Cannot submit empty prompt');
     }
   };
 
@@ -59,7 +62,7 @@ export default function PromptInputModal({
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardView}
           >
-            <TouchableWithoutFeedback>
+            <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
               <View style={[styles.container, isDarkMode && styles.containerDark]}>
                 {/* Header */}
                 <View style={styles.header}>

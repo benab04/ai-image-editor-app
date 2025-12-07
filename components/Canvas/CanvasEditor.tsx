@@ -33,17 +33,23 @@ import { AspectRatioService } from '../../services/AspectRatioService';
 import { DoodleService } from '../../services/DoodleService';
 import whiteimg from '../assets/images/white_image.jpeg';
 
+import toast from 'react-hot-toast';
 import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
 import LayerSegmentationService from '../../services/LayerSegmentationService';
+import LayersTextPromptService from '../../services/LayersTextPromptService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
 import { StyleTransferByTextandImageService } from '../../services/StyleTransferByTextandImageService';
-import { convertImageToBase64 } from '../../utils/imageUtils';
+import { compositeLayersOnBlackCanvas } from '../../utils/imageComposition';
+import { getImageForApiCall } from '../../utils/layerImageSelector';
 import { convertSegmentedLayersToLayers } from '../../utils/layerUtils';
+import { combineMasks } from '../../utils/maskComposition';
 import { clearCanvasSessionId, getOrCreateCanvasSessionId } from '../../utils/sessionUtils';
 import DoodleLoading from '../Loading Screens/DoodleLoading';
 import LayerSegmentationLoading from '../Loading Screens/LayerSegmentationLoading';
 import PosterLoading from '../Loading Screens/PosterLoading';
+import ReplicationLoading from '../Loading Screens/ReplicationLoading';
 import StyleTransferByTextLoading from '../Loading Screens/StyleTransferByTextLoading';
+import AIToolsModal from './AIToolsModal';
 import AspectRatioModal from './AspectRatioModal';
 import BlurPenImage, { BlurPathData } from './BlurPenImage';
 import ColorAdjustmentPanel, { ColorAdjustments, defaultAdjustments } from './ColorAdjustmentPanel';
@@ -65,8 +71,6 @@ import ReferenceImageModal from './ReferenceImageModal';
 import ReplicationModal from './ReplicationModal';
 import ShareModal from './ShareModal';
 import SharpenModal from './SharpenModal';
-import toast from 'react-hot-toast';
-import AIToolsModal from './AIToolsModal';
 import SketchColorModal from './SketchColorModal';
 import SmartSuggestions from './SmartSuggestions';
 import TextOverlay, { TextElement } from './TextOverlay';
@@ -82,6 +86,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [promptText, setPromptText] = useState<string>('');
   const [showReplicationModal, setShowReplicationModal] = useState(false);
+  const [showReplicationLoading, setShowReplicationLoading] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
   const [showAdvancedModeModal, setShowAdvancedModeModal] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
@@ -142,6 +147,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   
   const [showPromptInputModal, setShowPromptInputModal] = useState(false);
   const [editingLoading, setEditingLoading] = useState(false);
+  const [composeLoading, setComposeLoading] = useState(false);
+  const [mergeLoading, setMergeLoading] = useState(false);
   const [isBlankCanvas, setIsBlankCanvas] = useState(false);
 
   // Drawing states
@@ -180,6 +187,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     addToHistory,
     textElements,
     setTextElements,
+    canRedo: canRedoFromContext,
   } = useEditor();
 
   const { initialMode, disabledButtons } = useCanvas();
@@ -275,7 +283,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const canRedoBlur = blurHistoryIndex < blurHistory.length - 1;
 
   const canUndo = canUndoBlur || canUndoDoodle || (previousImage !== null && previousImage !== currentImage);
-  const canRedo = canRedoBlur || hasRedoAvailable || canRedoDoodle;
+  // Redo should only be enabled if we're not at the end of main edit history AND there's something to redo
+  // After a new action (like crop), we're at the end of history, so redo should be disabled
+  const canRedo = (canRedoBlur || hasRedoAvailable || canRedoDoodle) && canRedoFromContext;
 
 
 
@@ -466,9 +476,20 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.error('❌ Aspect ratio change failed:', errMessage);
       }
     } catch (error: any) {
-      const errMessage = error.message || 'Failed to change aspect ratio';
-      setErrorMsg(errMessage);
+      let errMessage = error.message || 'Failed to change aspect ratio';
+      
+      // Handle network errors
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
+          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
+      } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        errMessage = "Request timeout. Please try again.";
+      }
+      
       console.error('❌ Error changing aspect ratio:', error);
+      setErrorMsg(errMessage);
+      toast.error(errMessage);
     }
 
     setLoading(false);
@@ -817,9 +838,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       setShowColorAdjustment(false);
       setColorAdjustments({ ...defaultAdjustments });
-    } catch (error) {
+    } catch (error: any) {
+      let errMessage = 'Failed to apply color adjustments. Please try again.';
+      
+      // Handle network errors
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
+          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
+      } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        errMessage = "Request timeout. Please try again.";
+      } else if (error.message) {
+        errMessage = error.message;
+      }
+      
       console.error('❌ Error applying color adjustments:', error);
       setShowColorAdjustment(false);
+      toast.error(errMessage);
     }
   };
 
@@ -869,18 +904,33 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.log('✅ Crop applied successfully');
         setPreviousImage(currentImage);
         setCurrentImage(result.uri);
-        setHasRedoAvailable(false);
+        setHasRedoAvailable(false); // Clear redo availability after new action
         setCanvasImage(result.uri);
-        addToHistory(result.uri);
+        addToHistory(result.uri); // This will clear future history and set historyIndex to end
         setOriginalImage(result.uri);
         setCapturedCompositeImage(result.uri);
         setSharedImage(result.uri);
+        // Clear blur and doodle redo history after crop (new action)
+        // Note: canRedoBlur and canRedoDoodle will be false if their histories are empty
       }
 
       setShowCropModal(false);
-    } catch (error) {
+    } catch (error: any) {
+      let errMessage = 'Failed to crop image. Please try again.';
+      
+      // Handle network errors
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
+          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
+      } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        errMessage = "Request timeout. Please try again.";
+      } else if (error.message) {
+        errMessage = error.message;
+      }
+      
       console.error('❌ Error applying crop:', error);
-      alert('Failed to crop image');
+      toast.error(errMessage);
     } finally {
       setLoading(false);
     }
@@ -1019,7 +1069,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleSendDoodle = async () => {
-    if (!currentImage || currentDrawingPaths.length === 0) return;
+    if (currentDrawingPaths.length === 0) return;
+
+    // Only check layers if layers exist (hasLayerized is true)
+    let imageResult: { imageUri: string | null; errorMessage: string | null } | null = null;
+    if (hasLayerized && layers.length > 0) {
+      // Check layer visibility and get the image to use
+      imageResult = getImageForApiCall(layers, layer0Visible, originalImage || currentImage);
+      if (!imageResult.imageUri) {
+        toast.error(imageResult.errorMessage || 'Select 1 layer');
+        return;
+      }
+    }
 
     setLoading(true);
     setCurrentApiType('doodle');
@@ -1041,7 +1102,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         doodleOnlyImageUri = compositeImageUri;
       }
 
-      const originalImg = originalImage || currentImage;
+      const originalImg = imageResult?.imageUri || originalImage || currentImage;
+      if (!originalImg) {
+        console.warn('⚠️ No image available for doodle processing');
+        return;
+      }
 
       console.log('✅ All two images captured successfully');
       console.log('  📦 Original:', originalImg.substring(0, 50));
@@ -1099,10 +1164,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       let errMessage = "Doodle processing failed. Please try again.";
       
       // Handle specific error types
-      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || err.message?.includes('Network Error')) {
-        errMessage = "Network error. Please check your internet connection and ensure the API server is accessible. If this is a CORS error, check server configuration.";
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
+          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
       } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
-        errMessage = "Request timeout. The server took too long to respond. Please try again.";
+        errMessage = "Request timeout. Please try again.";
       } else if (err.message) {
         errMessage = err.message;
       }
@@ -1480,14 +1547,38 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
 
       console.log('📸 Poster mode: Uploading image and getting questions...');
-      // Call API with ref image as null and prompt from user
-      const result = await PosterService.uploadImageAndGetQuestions(
-        currentImage,
-        userPrompt,
-        null // reference image is always null for poster
-      );
+      
+      let result;
+      try {
+        // Call API with ref image as null and prompt from user
+        result = await PosterService.uploadImageAndGetQuestions(
+          currentImage,
+          userPrompt,
+          null // reference image is always null for poster
+        );
+      } catch (error: any) {
+        let errMessage = "Network error. Please try again.";
+        
+        // Handle network errors
+        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
+            error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+            error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+          errMessage = "Network error. Please try again.";
+        } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+          errMessage = "Request timeout. Please try again.";
+        } else if (error.message) {
+          errMessage = error.message;
+        }
+        
+        console.error('❌ Error uploading image and getting questions:', error);
+        setErrorMsg(errMessage);
+        setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+        toast.error(errMessage);
+        setLoading(false);
+        return;
+      }
 
-      if (result.success && result.data) {
+      if (result && result.success && result.data && Array.isArray(result.data.questions)) {
         console.log('✅ Got MCQ questions:', result.data.questions.length);
         console.log('✅ Full questions data:', JSON.stringify(result.data.questions, null, 2));
 
@@ -1495,10 +1586,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.log('🔍 Raw API response:', JSON.stringify(result.data, null, 2));
 
         const transformedQuestions = result.data.questions.map((q: any, qIdx: number) => {
-          // Deep clone the question to avoid mutating the original
-          const question = { ...q };
+        // Deep clone the question to avoid mutating the original
+        const question = { ...q };
 
-          // If options is an array, ensure it's in the correct format
+        // If options is an array, ensure it's in the correct format
           if (Array.isArray(question.options) && question.options.length > 0) {
             const firstOption = question.options[0];
 
@@ -1550,7 +1641,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           questions: transformedQuestions
         });
         setShowPosterMCQModal(true);
-      } else {
+      } else if (result && result.data && !Array.isArray(result.data.questions)) {
+        // Handle case where result exists but questions are missing or not an array
+        console.error("❌ Questions data is missing or not an array", result.data);
+        const errMessage = "Failed to load or parse questions from the server.";
+        setErrorMsg(errMessage);
+        toast.error(errMessage);
+        setLoading(false);
+        return;
+      } else if (result) {
         // Ensure error message is always a string (not an object)
         let errMessage: any = result.errorMessage || 'Failed to get poster questions';
 
@@ -1577,7 +1676,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         }
 
         setErrorMsg(errMessage);
-        setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+        setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+        toast.error(errMessage);
+        setIsPosterActive(false);
+        setIsPosterMode(false);
+      } else {
+        // Handle case where result is null/undefined
+        const errMessage = 'Failed to get poster questions';
+        setErrorMsg(errMessage);
+        setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+        toast.error(errMessage);
         setIsPosterActive(false);
         setIsPosterMode(false);
       }
@@ -1587,18 +1695,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     // NORMAL MODE: Continue with existing flow
+    const userPromptForNormal = promptText.trim();
     setLoading(true);
     setErrorMsg(null);
     setPromptText('');
 
-    if (userPrompt) {
-      setChatMessages(msgs => [...msgs, { from: "user", text: userPrompt }]);
+    if (userPromptForNormal) {
+      setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "user", text: userPromptForNormal }]);
     }
 
     if (currentImage) {
-      await handleImageEditing(userPrompt);
+      await handleImageEditing(userPromptForNormal);
     } else {
-      await handleCanvasGeneration(userPrompt);
+      await handleCanvasGeneration(userPromptForNormal);
     }
 
     setLoading(false);
@@ -1635,11 +1744,33 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       console.log('📝 Text Overlay Stage - Session ID:', posterSessionId || posterMCQData.session_id);
       console.log('📝 Text Overlay Stage - Questions:', posterMCQData.questions);
 
-      const result = await PosterService.applyTextOverlay(
-        answers,
-        posterSessionId || posterMCQData.session_id,
-        posterMCQData.questions
-      );
+      let result;
+      try {
+        result = await PosterService.applyTextOverlay(
+          answers,
+          posterSessionId || posterMCQData.session_id,
+          posterMCQData.questions
+        );
+      } catch (error: any) {
+        let errMessage = "Network error. Please try again.";
+        
+        // Handle network errors
+        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
+            error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+            error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+          errMessage = "Network error. Please try again.";
+        } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+          errMessage = "Request timeout. Please try again.";
+        } else if (error.message) {
+          errMessage = error.message;
+        }
+        
+        console.error('❌ Error applying text overlay:', error);
+        setErrorMsg(errMessage);
+        toast.error(errMessage);
+        setPosterLoading(false);
+        return;
+      }
 
       if (result.success && result.image_base64) {
         console.log('✅ Text overlay applied successfully!');
@@ -1673,17 +1804,22 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       } else {
         const errMessage = result.errorMessage || 'Failed to apply text overlay';
         setErrorMsg(errMessage);
-        alert(errMessage);
+        toast.error(errMessage);
       }
 
       setPosterLoading(false);
       return;
     }
 
+    // Convert answers object to array format: { id: string; answer: string }[]
+    const answersArray = Object.entries(answers).map(([id, answer]) => ({
+      id,
+      answer: String(answer)
+    }));
+
     const result = await PosterService.submitAnswers(
       posterMCQData.session_id,
-      answers,
-      posterMCQData.questions
+      answersArray
     );
 
     if (result.success) {
@@ -1695,7 +1831,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           session_id: result.sessionId || posterMCQData.session_id,
           questions: result.followUpQuestions,
           message: 'Follow-up questions',
-          hint: 'Please answer these additional questions to refine your poster',
         });
 
         setPosterLoading(false);
@@ -1724,7 +1859,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           session_id: posterMCQData.session_id,
           questions: [], // No questions yet, just the text decision
           message: result.message || 'Image generated',
-          hint: '',
         });
 
         setPosterLoading(false);
@@ -1760,7 +1894,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       const errMessage = result.errorMessage || 'Failed to generate poster';
       setErrorMsg(errMessage);
       setIsPosterActive(false);
-      alert(errMessage);
+      toast.error(errMessage);
     }
 
     setPosterLoading(false);
@@ -1795,7 +1929,29 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     }
 
     // User chose "Yes" (option A), get text overlay questions
-    const result = await PosterService.handleTextDecision(answer, posterSessionId);
+    let result;
+    try {
+      result = await PosterService.handleTextDecision(answer, posterSessionId);
+    } catch (error: any) {
+      let errMessage = "Network error. Please try again.";
+      
+      // Handle network errors
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
+          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
+      } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        errMessage = "Request timeout. Please try again.";
+      } else if (error.message) {
+        errMessage = error.message;
+      }
+      
+      console.error('❌ Error handling text decision:', error);
+      setErrorMsg(errMessage);
+      toast.error(errMessage);
+      setPosterLoading(false);
+      return;
+    }
 
     if (result.success && result.needs_more_info && result.questions) {
       console.log('📝 Received text overlay questions:', result.questions.length);
@@ -1865,7 +2021,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         session_id: posterSessionId,
         questions: transformedQuestions,
         message: result.message || 'Customize text overlay',
-        hint: 'Answer these questions to customize the text on your poster',
       });
 
       // Ensure modal stays open and isTextOverlayStage remains true
@@ -1881,15 +2036,116 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleImageEditing = async (userPrompt: string) => {
-    const imageBeforeEdit = currentImage;
+    // If layers exist, use the new layers_text_prompt service
+    if (hasLayerized && layers.length > 0 && userPrompt && !referenceImageForStyle) {
+      // Check layer visibility and get the layer to use
+      const imageResult = getImageForApiCall(layers, layer0Visible, originalImage || currentImage);
+      if (!imageResult.imageUri) {
+        toast.error(imageResult.errorMessage || 'Select 1 layer');
+        return;
+      }
+
+      // Find the selected/visible layer
+      const layer0: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null = (originalImage || currentImage) ? {
+        id: 'layer-0',
+        uri: originalImage || currentImage || '',
+        name: 'Layer 0',
+        visible: layer0Visible,
+        opacity: 100,
+      } : null;
+
+      const allLayers = layer0 ? [layer0, ...layers] : layers;
+      const visibleLayers = allLayers.filter(l => l.visible);
+      
+      let targetLayer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null = null;
+      if (visibleLayers.length === 1) {
+        targetLayer = visibleLayers[0];
+      } else if (layer0Visible && layer0 && visibleLayers.some(l => l.id === 'layer-0')) {
+        targetLayer = layer0;
+      }
+
+      if (!targetLayer || !targetLayer.maskUri) {
+        toast.error('Please select a layer with a mask to edit');
+        return;
+      }
+
+      setCurrentApiType('styleTransfer');
+      try {
+        console.log('✏️ Using LayersTextPromptService for layer editing');
+        const result = await LayersTextPromptService.editMaskWithPrompt(
+          targetLayer.maskUri,
+          userPrompt
+        );
+
+        if (result && result.image_base64) {
+          const editedImageUri = LayersTextPromptService.base64ToDataUri(result.image_base64);
+          
+          // Update the layer's URI with the edited image
+          const updatedLayers = layers.map(layer => {
+            if (layer.id === targetLayer!.id) {
+              return { ...layer, uri: editedImageUri };
+            }
+            return layer;
+          });
+          setLayers(updatedLayers);
+
+          // If editing Layer 0, update the original image
+          if (targetLayer.id === 'layer-0') {
+            setPreviousImage(currentImage);
+            setCurrentImage(editedImageUri);
+            setCanvasImage(editedImageUri);
+            addToHistory(editedImageUri);
+            setOriginalImage(editedImageUri);
+            setCapturedCompositeImage(editedImageUri);
+            setSharedImage(editedImageUri);
+          }
+
+          setChatMessages(msgs =>
+            [...msgs, { from: 'ai', text: 'Layer edited successfully!' }]
+          );
+          setShowPromptModal(false);
+        }
+      } catch (err: any) {
+        let errMessage = "Layer editing failed. Please try again.";
+        if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
+            err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+            err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+          errMessage = "Network error. Please try again.";
+        } else if (err.message) {
+          errMessage = err.message;
+        }
+        console.error('❌ Error in layer text prompt editing:', err);
+        toast.error(errMessage);
+        setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+      } finally {
+        setCurrentApiType(null);
+        animatedMessages.reset();
+      }
+      return;
+    }
+
+    // Original logic for non-layer editing
+    let imageResult: { imageUri: string | null; errorMessage: string | null } | null = null;
+    if (hasLayerized && layers.length > 0) {
+      // Check layer visibility and get the image to use
+      imageResult = getImageForApiCall(layers, layer0Visible, originalImage || currentImage);
+      if (!imageResult.imageUri) {
+        toast.error(imageResult.errorMessage || 'Select 1 layer');
+        return;
+      }
+    }
+
+    const imageBeforeEdit = imageResult?.imageUri || currentImage;
     let result;
 
     setCurrentApiType('styleTransfer');
 
     try {
-      // Determine source image: use current image or generate blank canvas
+      // Determine source image: use selected layer image or current image or generate blank canvas
       let sourceImageUri: string;
-      if (currentImage) {
+      if (imageResult && imageResult.imageUri) {
+        sourceImageUri = imageResult.imageUri;
+      } else if (currentImage) {
         sourceImageUri = currentImage;
       } else {
         // Generate blank canvas if no image exists
@@ -1956,9 +2212,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
       }
     } catch (err: any) {
-      const errMessage = "Image editing failed. Please try again.";
+      let errMessage = "Image editing failed. Please try again.";
+      
+      // Handle network errors
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
+          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
+      } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+        errMessage = "Request timeout. Please try again.";
+      } else if (err.message) {
+        errMessage = err.message;
+      }
+      
+      console.error('❌ Error in handleImageEditing:', err);
       setErrorMsg(errMessage);
-      setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+      setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+      toast.error(errMessage);
     } finally {
       setCurrentApiType(null);
       animatedMessages.reset();
@@ -2014,9 +2284,23 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
       }
     } catch (err: any) {
-      const errMessage = "Image generation failed. This feature is coming soon!";
+      let errMessage = "Image generation failed. Please try again.";
+      
+      // Handle network errors
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
+          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        errMessage = "Network error. Please try again.";
+      } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+        errMessage = "Request timeout. Please try again.";
+      } else if (err.message) {
+        errMessage = err.message;
+      }
+      
+      console.error('❌ Error in handleCanvasGeneration:', err);
       setErrorMsg(errMessage);
-      setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
+      setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+      toast.error(errMessage);
     } finally {
       setCurrentApiType(null);
       animatedMessages.reset();
@@ -2095,8 +2379,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       // Convert API response to Layer format
       const newLayers = convertSegmentedLayersToLayers(segmentedLayers);
 
-      setLayers(newLayers);
-      console.log(`✅ Segmentation complete: ${newLayers.length} layers created`);
+      // Don't show the last layer to the user
+      const layersToShow = newLayers.slice(0, -1);
+
+      // Ensure all layers are visible by default
+      const layersWithVisibility = layersToShow.map(layer => ({
+        ...layer,
+        visible: true, // All layers visible by default
+      }));
+
+      setLayers(layersWithVisibility);
+      setLayer0Visible(true); // Show Layer 0 by default
+      setIsolatedLayerId(null); // Reset isolation
+      console.log(`✅ Segmentation complete: ${layersWithVisibility.length} layers created, all visible by default`);
     } catch (error: any) {
       console.error('❌ Error in handleSegmentImage:', error);
       
@@ -2140,28 +2435,76 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handlePromptSubmit = async (prompt: string) => {
-    if (!selectedLayer || !selectedLayer.maskUri || !currentImage) {
-      console.warn('⚠️ Missing required data for editing');
+    console.log('🔵 handlePromptSubmit called with prompt:', prompt);
+    console.log('🔵 selectedLayer:', selectedLayer ? selectedLayer.name : 'null');
+    
+    if (!selectedLayer) {
+      console.warn('⚠️ Missing required data for editing: No layer selected');
+      toast.error('Please select a layer to edit');
       return;
     }
+    
+    // For layer editing, we need a mask. If maskUri is not available, use the layer URI as mask
+    // (the layer image itself can serve as the mask for editing)
+    if (!selectedLayer.maskUri) {
+      console.warn('⚠️ Layer mask not available, using layer image as mask');
+      // Use the layer URI as the mask if maskUri is not available
+      selectedLayer.maskUri = selectedLayer.uri;
+    }
+
+    // For layer editing, we don't need to check layer visibility
+    // We're editing the selected layer directly, not based on visibility
+    // The layer visibility check is only for other API calls (sketch-to-image, etc.)
+    console.log('🔵 Skipping layer visibility check for layer editing (editing selected layer directly)');
 
     try {
       setEditingLoading(true);
+      setCurrentApiType('layerSegmentation');
       console.log('✏️ Starting layer edit with prompt:', prompt);
+      console.log('✏️ Using mask:', selectedLayer.maskUri || selectedLayer.uri);
 
-      // Convert the current image and mask to plain base64 (strip data URI if present)
-      const originalBase64 = await convertImageToBase64(currentImage!);
+      // Use mask URI directly (can be data URI or file URI)
+      // If maskUri is not available, use the layer URI as mask
+      const maskToUse = selectedLayer.maskUri || selectedLayer.uri;
+      if (!maskToUse) {
+        console.warn('⚠️ No mask available for editing');
+        toast.error('Layer mask is missing. Cannot edit this layer.');
+        setEditingLoading(false);
+        return;
+      }
+      
+      // Pass the mask URI directly - LayerSegmentationService will handle multipart/form-data
+      console.log('📡 Calling editLayer API with mask:', maskToUse.substring(0, 50) + '...', 'and prompt:', prompt);
       const editResult = await LayerSegmentationService.editLayer(
-        originalBase64,
-        selectedLayer.maskUri,
+        maskToUse,
         prompt
       );
+      console.log('✅ editLayer API response received:', editResult ? 'success' : 'null');
+      console.log('🔍 editResult structure:', editResult ? Object.keys(editResult) : 'null');
+      console.log('🔍 editResult.mask_image exists:', !!editResult?.mask_image);
+      console.log('🔍 editResult.mask_image type:', editResult?.mask_image ? typeof editResult.mask_image : 'undefined');
 
       // Update canvas image with edited result
-      const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.edited_image);
+      // The API returns the edited image as 'mask_image' (base64)
+      if (!editResult || !editResult.mask_image) {
+        console.error('❌ No mask_image in API response:', editResult);
+        throw new Error('No mask_image in API response');
+      }
+      
+      // Validate mask_image is a string
+      if (typeof editResult.mask_image !== 'string') {
+        console.error('❌ mask_image is not a string:', typeof editResult.mask_image, editResult.mask_image);
+        throw new Error('mask_image must be a string');
+      }
+      
+      const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.mask_image);
+      console.log('✅ Converted mask_image to data URI');
 
+      // Set previous image BEFORE updating current image to enable comparison slider
+      // This allows users to compare the before/after using the slider
       setPreviousImage(currentImage);
       setCurrentImage(editedImageUri);
+      console.log('✅ Previous image set for comparison slider - slider should now be enabled');
       setHasRedoAvailable(false);
 
       setCanvasImage(editedImageUri);
@@ -2170,21 +2513,215 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setCapturedCompositeImage(editedImageUri);
       setSharedImage(editedImageUri);
 
-      // Replace layers with new segmented layers from edit result
-      const newLayers = convertSegmentedLayersToLayers(editResult.new_layers);
-      setLayers(newLayers);
-
-      console.log(`✅ Edit complete: Image updated with ${newLayers.length} new layers`);
+      // Replace layers with new segmented layers from edit result if available
+      if (editResult.new_layers && editResult.new_layers.length > 0) {
+        const newLayers = convertSegmentedLayersToLayers(editResult.new_layers);
+        setLayers(newLayers);
+        console.log(`✅ Edit complete: Image updated with ${newLayers.length} new layers`);
+      } else {
+        console.log(`✅ Edit complete: Image updated`);
+      }
 
       setShowPromptInputModal(false);
       setSelectedLayer(null);
       setEditingLoading(false);
+      setCurrentApiType(null);
 
       // User can now select another layer and repeat the process
     } catch (error) {
       console.error('❌ Error editing layer:', error);
       setEditingLoading(false);
-      alert('Failed to edit layer. Please try again.');
+      setCurrentApiType(null);
+      toast.error('Failed to edit layer. Please try again.');
+    }
+  };
+
+  /**
+   * Handle merge layers - combine masks of selected/shown layers into one layer
+   */
+  const handleMergeLayers = async (
+    visibleLayerIds: string[],
+    layer0Visible: boolean
+  ) => {
+    if (visibleLayerIds.length < 2) {
+      toast.error('Please select at least 2 visible layers to merge');
+      return;
+    }
+
+    try {
+      setMergeLoading(true);
+      setCurrentApiType('layerSegmentation');
+
+      // Get the masks for the visible layers
+      const maskUris: string[] = [];
+      const layersToMerge: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }[] = [];
+
+      // Get Layer 0 mask if included
+      if (visibleLayerIds.includes('layer-0') && layer0Visible && originalImage) {
+        // Layer 0 doesn't have a separate mask, use the original image as mask
+        maskUris.push(originalImage);
+        layersToMerge.push({
+          id: 'layer-0',
+          uri: originalImage,
+          maskUri: originalImage,
+          name: 'Layer 0',
+          visible: true,
+          opacity: 100,
+        });
+      }
+
+      // Get masks for other layers
+      layers.forEach(layer => {
+        if (visibleLayerIds.includes(layer.id) && layer.visible) {
+          const maskUri = layer.maskUri || layer.uri;
+          if (maskUri) {
+            maskUris.push(maskUri);
+            layersToMerge.push(layer);
+          }
+        }
+      });
+
+      if (maskUris.length < 2) {
+        toast.error('Not enough valid masks to merge');
+        setMergeLoading(false);
+        setCurrentApiType(null);
+        return;
+      }
+
+      // Get canvas dimensions from original image
+      const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        const imageUri = originalImage || currentImage;
+        if (!imageUri) {
+          reject(new Error('No image available for dimensions'));
+          return;
+        }
+        Image.getSize(imageUri, (width, height) => resolve({ width, height }), (error) => reject(error));
+      });
+
+      // Combine masks
+      const combinedMaskUri = await combineMasks(maskUris, imageDimensions.width, imageDimensions.height);
+
+      // Create a new merged layer
+      const mergedLayer = {
+        id: `merged-${Date.now()}`,
+        uri: combinedMaskUri,
+        maskUri: combinedMaskUri,
+        name: `Merged Layer (${layersToMerge.length} layers)`,
+        visible: true,
+        opacity: 100,
+      };
+
+      // Remove merged layers and add the new merged layer
+      const updatedLayers = layers.filter(layer => !visibleLayerIds.includes(layer.id));
+      updatedLayers.push(mergedLayer);
+
+      // Save state for undo
+      const beforeMergeState = {
+        layers: [...layers],
+        layer0Visible,
+      };
+
+      setLayers(updatedLayers);
+      
+      // If Layer 0 was merged, hide it
+      if (visibleLayerIds.includes('layer-0')) {
+        setLayer0Visible(false);
+      }
+
+      // Add to undo history
+      addToHistory(currentImage || '');
+
+      toast.success(`Merged ${layersToMerge.length} layers successfully!`);
+    } catch (error: any) {
+      console.error('❌ Error merging layers:', error);
+      toast.error('Failed to merge layers. Please try again.');
+    } finally {
+      setMergeLoading(false);
+      setCurrentApiType(null);
+    }
+  };
+
+  /**
+   * Handle compose layers - combine visible layers into final image
+   */
+  const handleComposeLayers = async (
+    visibleLayerUris: string[],
+    layer0Visible: boolean,
+    originalImageUri: string | null
+  ) => {
+    if (!canvasSessionId || visibleLayerUris.length === 0) {
+      toast.error('No layers to compose or session ID missing');
+      return;
+    }
+
+    try {
+      setComposeLoading(true);
+      setCurrentApiType('layerSegmentation');
+      console.log('🎨 Composing', visibleLayerUris.length, 'visible layers...');
+
+      // If layer-0 is not visible, we need to composite layers on black canvas
+      let finalImageUri: string | null = null;
+      if (!layer0Visible && originalImageUri) {
+        // Get original image dimensions
+        const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+          Image.getSize(
+            originalImageUri,
+            (width, height) => resolve({ width, height }),
+            (error) => reject(error)
+          );
+        });
+
+        // Composite visible layers on black canvas
+        finalImageUri = await compositeLayersOnBlackCanvas(
+          visibleLayerUris,
+          imageDimensions.width,
+          imageDimensions.height
+        );
+      }
+
+      const result = await LayerSegmentationService.composeLayers(
+        finalImageUri ? [finalImageUri] : visibleLayerUris,
+        canvasSessionId
+      );
+
+      if (result.image_base64) {
+        // Convert base64 to data URI
+        const composedImageUri = LayerSegmentationService.base64ToDataUri(result.image_base64);
+
+        // Update canvas with composed image
+        setPreviousImage(currentImage);
+        setCurrentImage(composedImageUri);
+        setHasRedoAvailable(false);
+
+        setCanvasImage(composedImageUri);
+        addToHistory(composedImageUri);
+        setOriginalImage(composedImageUri);
+        setCapturedCompositeImage(composedImageUri);
+        setSharedImage(composedImageUri);
+
+        // Clear layers (since there's just 1 layer now)
+        setLayers([]);
+        setHasLayerized(false);
+        setLayer0Visible(true);
+        setIsolatedLayerId(null);
+
+        // Hide layers modal
+        setShowLayersModal(false);
+
+        // Enable drag & drop and sketch to image buttons
+        // (They are already enabled when hasLayerized is false)
+
+        console.log('✅ Compose complete: Final image displayed on canvas');
+        toast.success('Layers composed successfully!');
+      } else {
+        throw new Error('No image returned from compose API');
+      }
+    } catch (error: any) {
+      console.error('❌ Error composing layers:', error);
+      toast.error('Failed to compose layers. Please try again.');
+    } finally {
+      setComposeLoading(false);
+      setCurrentApiType(null);
     }
   };
 
@@ -2915,6 +3452,63 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               style={styles.bottomActionsScroll}
               contentContainerStyle={styles.bottomActionsScrollContent}
             >
+              {/* Layerize */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, (showLayersModal && layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionButtonActive]}
+                onPress={async () => {
+                  if (!currentImage) return;
+                  setIsDragDropModeActive(false);
+                  setHasLayerized(true); // Mark that layerize has been pressed - disable drag & drop and sketch to image permanently
+                  setCurrentApiType('layerSegmentation');
+                  setLoading(true);
+                  try {
+                    await handleSegmentImage(currentImage);
+                    // Layers will be shown on the right automatically if successful (via floatingLayerThumbnail)
+                  } catch (error) {
+                    // Error is already handled in handleSegmentImage with toast
+                    console.error('Layer segmentation failed:', error);
+                  } finally {
+                    setLoading(false);
+                    setCurrentApiType(null);
+                  }
+                }}
+                disabled={loading || !currentImage}
+              >
+                <MaterialIcons
+                  name="layers"
+                  size={24}
+                  color={loading || !currentImage ? "#666666" : (showLayersModal && layers.length > 0 && currentApiType !== 'layerSegmentation') ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
+                  Layerize
+                </Text>
+              </TouchableOpacity>
+
+              {/* Strength Control */}
+              <TouchableOpacity
+                style={[styles.bottomActionButtonWithLabel, showRefineModal && styles.bottomActionButtonActive]}
+                onPress={() => {
+                  setIsDragDropModeActive(false);
+                  setShowRefineModal(true);
+                  setShowReplicationModal(false);
+                  setShowIdeationModal(false);
+                  setShowAIStudioModal(false);
+                  setShowFiltersModal(false);
+                  setShowSuggestions(false);
+                  setSelectedTool(null);
+                }}
+                disabled={loading || !currentImage}
+              >
+                <MaterialIcons
+                  name="tune"
+                  size={24}
+                  color={loading || !currentImage ? "#666666" : showRefineModal ? "#31a8ff" : "#ffffff"}
+                />
+                <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
+                  Strength Control
+                </Text>
+              </TouchableOpacity>
+
               {/* Drag & Drop */}
               <TouchableOpacity
                 style={[styles.bottomActionButtonWithLabel, (isDragDropDragging || isDragDropModeActive) && styles.bottomActionButtonActive]}
@@ -3043,63 +3637,6 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 />
                 <Text style={[styles.bottomActionLabel, (!disabledButtons.includes(4) && !loading) && styles.bottomActionLabelActive]}>
                   Tools
-                </Text>
-              </TouchableOpacity>
-
-              {/* Layerize - New button */}
-              <TouchableOpacity
-                style={[styles.bottomActionButtonWithLabel, (showLayersModal && layers.length > 0 && currentApiType !== 'layerSegmentation') && styles.bottomActionButtonActive]}
-                onPress={async () => {
-                  if (!currentImage) return;
-                  setIsDragDropModeActive(false);
-                  setHasLayerized(true); // Mark that layerize has been pressed - disable drag & drop and sketch to image permanently
-                  setCurrentApiType('layerSegmentation');
-                  setLoading(true);
-                  try {
-                    await handleSegmentImage(currentImage);
-                    // Layers will be shown on the right automatically if successful (via floatingLayerThumbnail)
-                  } catch (error) {
-                    // Error is already handled in handleSegmentImage with toast
-                    console.error('Layer segmentation failed:', error);
-                  } finally {
-                    setLoading(false);
-                    setCurrentApiType(null);
-                  }
-                }}
-                disabled={loading || !currentImage}
-              >
-                <MaterialIcons
-                  name="layers"
-                  size={24}
-                  color={loading || !currentImage ? "#666666" : (showLayersModal && layers.length > 0 && currentApiType !== 'layerSegmentation') ? "#31a8ff" : "#ffffff"}
-                />
-                <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
-                  Layerize
-                </Text>
-              </TouchableOpacity>
-
-              {/* Image Refine */}
-              <TouchableOpacity
-                style={[styles.bottomActionButtonWithLabel, showRefineModal && styles.bottomActionButtonActive]}
-                onPress={() => {
-                  setIsDragDropModeActive(false);
-                  setShowRefineModal(true);
-                  setShowReplicationModal(false);
-                  setShowIdeationModal(false);
-                  setShowAIStudioModal(false);
-                  setShowFiltersModal(false);
-                  setShowSuggestions(false);
-                  setSelectedTool(null);
-                }}
-                disabled={loading || !currentImage}
-              >
-                <MaterialIcons
-                  name="tune"
-                  size={24}
-                  color={loading || !currentImage ? "#666666" : showRefineModal ? "#31a8ff" : "#ffffff"}
-                />
-                <Text style={[styles.bottomActionLabel, (!loading && currentImage) && styles.bottomActionLabelActive]}>
-                  Strength Control
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -3278,6 +3815,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           canUndoDelete={deletedLayersHistory.length > 0}
           onLayer0VisibilityChange={setLayer0Visible}
           onIsolatedLayerChange={setIsolatedLayerId}
+          onCompose={(visibleLayerUris, layer0Visible, originalImageUri) => 
+            handleComposeLayers(visibleLayerUris, layer0Visible, originalImageUri)
+          }
+          sessionId={canvasSessionId}
+          composeLoading={composeLoading}
+          onMerge={(visibleLayerIds, layer0Visible) => 
+            handleMergeLayers(visibleLayerIds, layer0Visible)
+          }
+          mergeLoading={mergeLoading}
         />
 
         {/* Prompt Input Modal for Layer Editing */}
@@ -3331,14 +3877,31 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <ReplicationModal
           visible={showReplicationModal}
           onClose={() => { setShowReplicationModal(false); setSelectedTool(null); }}
-          targetImage={currentImage}
+          targetImage={(() => {
+            // Check layer visibility and get the image to use
+            const imageResult = getImageForApiCall(layers, layer0Visible, originalImage || currentImage);
+            if (!imageResult.imageUri) {
+              toast.error(imageResult.errorMessage || 'Select 1 layer');
+              return null;
+            }
+            return imageResult.imageUri;
+          })()}
           onReferenceImageSelected={(imageUri) => {
             setReferenceImageForStyle(imageUri);
             setIsReferenceFromPlusButton(false); // Allow text input when from replication modal
           }}
+          onReplicationStart={() => {
+            setShowReplicationLoading(true);
+          }}
+          onReplicationError={() => {
+            setShowReplicationLoading(false);
+          }}
           onImageGenerated={(imageBase64, refinedPrompt) => {
             console.log('🎨 Replication complete, updating canvas with new image');
             console.log('📝 Refined prompt:', refinedPrompt);
+
+            // Hide loading screen
+            setShowReplicationLoading(false);
 
             // Update the canvas with the generated image
             setCurrentImage(imageBase64);
@@ -3371,7 +3934,20 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <SmartSuggestions
           visible={showSuggestions}
           onClose={() => { setShowSuggestions(false); setSelectedTool(null); }}
-          canvasImageUri={currentImage}
+          canvasImageUri={(() => {
+            // Only check layers if layers exist (hasLayerized is true)
+            if (hasLayerized && layers.length > 0) {
+              // Check layer visibility and get the image to use
+              const imageResult = getImageForApiCall(layers, layer0Visible, originalImage || currentImage);
+              if (!imageResult.imageUri) {
+                // Don't show toast here, let SmartSuggestions handle it when user tries to apply
+                return null;
+              }
+              return imageResult.imageUri;
+            }
+            // If no layers, use currentImage as before
+            return currentImage;
+          })()}
           onApplyImage={handleApplySuggestionImage}
         />
 
@@ -3478,7 +4054,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 setShowPosterMCQModal(false);
                 setShowPosterResumeBox(true);
               }}
-              questions={posterMCQData.questions}
+              questions={posterMCQData.questions || []}
               onSubmit={handlePosterMCQSubmit}
               loading={posterLoading}
               generatedImageBase64={posterGeneratedImage}
@@ -3503,7 +4079,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               >
                 <MaterialIcons name="rate-review" size={20} color="#31a8ff" />
                 <Text style={styles.posterResumeText}>
-                  Resume Poster Customization ({posterMCQData.questions.length} questions)
+                  Resume Poster Customization ({posterMCQData.questions?.length || 0} questions)
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -3646,7 +4222,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         <StyleTransferByTextLoading visible={loading && currentApiType === 'styleTransfer'} />
 
         {/* Layer Segmentation Processing Overlay */}
-        <LayerSegmentationLoading visible={loading && currentApiType === 'layerSegmentation'} />
+        <LayerSegmentationLoading visible={(loading && currentApiType === 'layerSegmentation') || editingLoading || composeLoading} />
 
         {/* Poster Processing Overlay - Shows on canvas when modal is closed or backed out */}
         <PosterLoading visible={posterLoading && currentApiType === 'poster'} />
@@ -3657,6 +4233,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           onClose={() => setShowShareModal(false)}
           imageUri={currentImage}
         />
+
+        {/* Replication Loading */}
+        <ReplicationLoading visible={showReplicationLoading} />
 
         {/* Toast Notification */}
       </>

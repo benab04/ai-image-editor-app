@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Image,
   Modal,
@@ -48,6 +48,7 @@ export default function IdeationModal({
   const [isThinking, setIsThinking] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [collectedAnswers, setCollectedAnswers] = useState<{ id: string; answer: string }[]>([]);
+  const scrollViewRef = useRef<ScrollView>(null);
   
   const thinkingMessages = [
     'Thinking...',
@@ -69,6 +70,10 @@ export default function IdeationModal({
       setCurrentQuestionIndex(0);
       setCollectedAnswers([]);
       setMessage('');
+      // Auto-scroll when modal opens with questions
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 100);
     }
   }, [visible, questions.length]);
 
@@ -81,10 +86,18 @@ export default function IdeationModal({
         { from: 'user', text: initialPrompt },
         { from: 'ai', text: initialAIResponse }
       ]);
+      // Auto-scroll when messages are added
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 100);
     } else if (visible && initialPrompt && !initialAIResponse) {
       // Show user prompt, PosterLoading will handle the loading state
       setChatMessages([{ from: 'user', text: initialPrompt }]);
       setIsThinking(false);
+      // Auto-scroll when message is added
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 100);
     } else if (!visible) {
       // Clear messages when modal closes
       setChatMessages([]);
@@ -118,6 +131,11 @@ export default function IdeationModal({
       // Clear input
       setMessage('');
       
+      // Auto-scroll to bottom after adding messages
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+      
       // Check if this is the last question
       if (currentQuestionIndex === questions.length - 1) {
         // Submit all answers
@@ -127,6 +145,10 @@ export default function IdeationModal({
       } else {
         // Move to next question
         setCurrentQuestionIndex(prev => prev + 1);
+        // Auto-scroll when new question appears
+        setTimeout(() => {
+          scrollViewRef.current?.scrollToEnd({ animated: true });
+        }, 100);
       }
       return;
     }
@@ -198,8 +220,13 @@ export default function IdeationModal({
               {questions.length > 0 && currentQuestionIndex < questions.length ? (
                 // Question mode - show current question
                 <ScrollView 
+                  ref={scrollViewRef}
                   style={styles.chatArea}
                   contentContainerStyle={styles.chatContent}
+                  onContentSizeChange={() => {
+                    // Auto-scroll when content size changes
+                    scrollViewRef.current?.scrollToEnd({ animated: true });
+                  }}
                 >
                   {chatMessages.map((msg, idx) => (
                     <View
@@ -246,8 +273,13 @@ export default function IdeationModal({
                 </ScrollView>
               ) : chatMessages.length > 0 ? (
                 <ScrollView 
+                  ref={scrollViewRef}
                   style={styles.chatArea}
                   contentContainerStyle={styles.chatContent}
+                  onContentSizeChange={() => {
+                    // Auto-scroll when content size changes
+                    scrollViewRef.current?.scrollToEnd({ animated: true });
+                  }}
                 >
                   {chatMessages.map((msg, idx) => (
                     <View

@@ -325,10 +325,21 @@ export default function GestureCoordinator({
         } catch (err: any) {
           lastError = err;
 
+          // Check for various network error types (including network changes)
+          const isNetworkError = 
+            err.code === 'ERR_NETWORK' || 
+            err.code === 'ERR_NETWORK_CHANGED' ||
+            err.message?.includes('Network Error') ||
+            err.message?.includes('ERR_NETWORK_CHANGED') ||
+            err.message?.includes('net::ERR_NETWORK_CHANGED');
+
           // Only retry on network errors
-          if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
+          if (isNetworkError) {
             if (attempt < MAX_RETRIES) {
-              console.log(`⚠️ Network error on attempt ${attempt + 1}/${MAX_RETRIES + 1}, retrying...`);
+              const retryDelay = INITIAL_RETRY_DELAY * (attempt + 1); // Exponential backoff
+              console.log(`⚠️ Network error on attempt ${attempt + 1}/${MAX_RETRIES + 1}, retrying after ${retryDelay}ms...`);
+              console.log(`   Error: ${err.code || err.message}`);
+              await new Promise(resolve => setTimeout(resolve, retryDelay)); // Wait before retry
               continue; // Retry
             } else {
               // Final network error attempt - don't throw, let it fall through
@@ -365,9 +376,15 @@ export default function GestureCoordinator({
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         console.error('❌ Segmentation failed: Request timeout (5 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
-      } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
-        console.error('❌ Segmentation failed: Network error (after 3 retries)');
-        console.error('   Please check your internet connection and try again.');
+      } else if (
+        error.code === 'ERR_NETWORK' || 
+        error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') ||
+        error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED')
+      ) {
+        console.error('❌ Segmentation failed: Network error (after retries)');
+        console.error('   Network connection changed or lost. Please check your internet connection and try again.');
       } else if (error.response) {
         // Server responded with error status
         console.error('❌ Segmentation failed: API returned error');
@@ -461,10 +478,21 @@ export default function GestureCoordinator({
         } catch (err: any) {
           lastError = err;
 
+          // Check for various network error types (including network changes)
+          const isNetworkError = 
+            err.code === 'ERR_NETWORK' || 
+            err.code === 'ERR_NETWORK_CHANGED' ||
+            err.message?.includes('Network Error') ||
+            err.message?.includes('ERR_NETWORK_CHANGED') ||
+            err.message?.includes('net::ERR_NETWORK_CHANGED');
+
           // Only retry on network errors
-          if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
+          if (isNetworkError) {
             if (attempt < MAX_RETRIES) {
-              console.log(`⚠️ Network error on attempt ${attempt + 1}/${MAX_RETRIES + 1}, retrying...`);
+              const retryDelay = INITIAL_RETRY_DELAY * (attempt + 1); // Exponential backoff
+              console.log(`⚠️ Network error on attempt ${attempt + 1}/${MAX_RETRIES + 1}, retrying after ${retryDelay}ms...`);
+              console.log(`   Error: ${err.code || err.message}`);
+              await new Promise(resolve => setTimeout(resolve, retryDelay)); // Wait before retry
               continue; // Retry
             } else {
               // Final network error attempt - don't throw, let it fall through
@@ -490,9 +518,15 @@ export default function GestureCoordinator({
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         console.error('❌ Composition failed: Request timeout (5 minutes exceeded)');
         console.error('   The API took too long to respond. Please try again.');
-      } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
-        console.error('❌ Composition failed: Network error (after 3 retries)');
-        console.error('   Please check your internet connection and try again.');
+      } else if (
+        error.code === 'ERR_NETWORK' || 
+        error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') ||
+        error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED')
+      ) {
+        console.error('❌ Composition failed: Network error (after retries)');
+        console.error('   Network connection changed or lost. Please check your internet connection and try again.');
       } else if (error.response) {
         // Server responded with error status
         console.error('❌ Composition failed: API returned error');

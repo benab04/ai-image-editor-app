@@ -156,7 +156,8 @@ export default function PosterOpeningModal({
     };
 
     // Can show slider if we have both previous and current images (before and after)
-    const canShowSlider = previousImageUri !== null && (generatedImageUri !== null || canvasUri !== null);
+    // When output is received, we compare previousImageUri (before) with generatedImageUri (after)
+    const canShowSlider = previousImageUri !== null && generatedImageUri !== null;
 
     // Calculate display dimensions maintaining aspect ratio
     const getCanvasStyle = () => {
@@ -231,11 +232,17 @@ export default function PosterOpeningModal({
 
         try {
             console.log('📸 Poster: Uploading image and getting questions...');
-            // Main image is referenceImage (from plus button), reference_image is canvasUri
+            // Determine which image to use as main and reference
+            // If generatedImageUri exists (output is shown), it becomes the reference (canvas)
+            // The new referenceImage (from plus button) becomes the main image
+            const mainImage = referenceImage; // Main image (from plus button) - required
+            const referenceImageForAPI = generatedImageUri || canvasUri || null; // Reference image (output or canvas) - optional
+            
+            // Main image is referenceImage (from plus button), reference_image is generatedImageUri or canvasUri
             const result = await PosterService.uploadImageAndGetQuestions(
-                referenceImage, // Main image (from plus button) - required
+                mainImage, // Main image (from plus button) - required
                 userPrompt,
-                canvasUri || null // Canvas image - optional
+                referenceImageForAPI // Reference image (output or canvas) - optional
             );
 
             if (result.success && result.data) {
@@ -249,6 +256,10 @@ export default function PosterOpeningModal({
                 
                 // Check if image_base64 is present in response
                 if (result.data.image_base64) {
+                    // Set previous image for comparison slider (before = canvas/reference, after = generated)
+                    if (!previousImageUri) {
+                        setPreviousImageUri(canvasUri || referenceImage || null);
+                    }
                     // Convert base64 to data URI
                     let imageBase64 = result.data.image_base64;
                     if (!imageBase64.startsWith('data:')) {
@@ -295,6 +306,7 @@ export default function PosterOpeningModal({
                 });
 
                 // Set all questions and start with first one
+                // Reset question state for fresh start
                 setAllQuestions(transformedQuestions);
                 setCurrentQuestionIndex(0);
                 setCollectedAnswers([]);
@@ -333,7 +345,13 @@ export default function PosterOpeningModal({
             if (result.success) {
                 // Check if image_base64 is present (always show it if available, regardless of follow-up questions)
                 if (result.generated_image_base64) {
+                    // Set previous image for comparison slider (before = canvas/reference, after = generated)
+                    if (!previousImageUri) {
+                        setPreviousImageUri(canvasUri || referenceImage || null);
+                    }
                     setGeneratedImageUri(result.generated_image_base64);
+                    // Close IdeationModal when output is shown
+                    setShowIdeationModal(false);
                 }
                 
                 // Check if there are more follow-up questions
@@ -385,12 +403,9 @@ export default function PosterOpeningModal({
                         setSharedImage(result.generated_image_base64);
                         setEditorMode('ai');
                         
-                        // Close poster modal and navigate to canvas
+                        // Close poster modal and navigate to canvas immediately (no delay)
                         onClose();
-                        
-                        setTimeout(() => {
-                            router.push('/canvas-editor');
-                        }, 100);
+                        router.push('/canvas-editor');
                     } else {
                         Alert.alert('Error', 'No image received');
                     }
@@ -670,20 +685,6 @@ export default function PosterOpeningModal({
                     </View>
                 )}
 
-                {/* Current Question Display */}
-                {hasSentPrompt && currentQuestionIndex < allQuestions.length && allQuestions[currentQuestionIndex] && (
-                    <View style={[
-                        styles.questionDisplayContainer,
-                        referenceImage && { bottom: 180 } // Adjust if reference image is present
-                    ]}>
-                        <Text style={styles.questionText}>
-                            {allQuestions[currentQuestionIndex].question}
-                        </Text>
-                        <Text style={styles.questionProgress}>
-                            Question {currentQuestionIndex + 1} of {allQuestions.length}
-                        </Text>
-                    </View>
-                )}
 
                 {/* Bottom Bar Input (only plus, mic, and input) */}
                 <TouchableOpacity 
@@ -701,11 +702,34 @@ export default function PosterOpeningModal({
                         <TouchableOpacity 
                             style={styles.plusButton} 
                             onPress={async () => {
-                                if (hasSentPrompt) {
-                                    // If prompt was sent, open IdeationModal instead
+                                // If questions are still being answered, open IdeationModal instead
+                                if (hasSentPrompt && currentQuestionIndex < allQuestions.length) {
                                     setShowIdeationModal(true);
                                     return;
                                 }
+                                
+                                // If output is shown, reset everything for a new prompt
+                                if (generatedImageUri) {
+                                    // Reset all states for fresh start
+                                    setPrompt('');
+                                    setHasSentPrompt(false);
+                                    setPosterLoading(false);
+                                    setShowPosterMCQModal(false);
+                                    setPosterMCQData(null);
+                                    setPreviousImageUri(null);
+                                    setShowComparisonSlider(false);
+                                    setSliderPosition(0.5);
+                                    setShowIdeationModal(false);
+                                    setInitialPrompt('');
+                                    setInitialAIResponse('');
+                                    setAllQuestions([]);
+                                    setCurrentQuestionIndex(0);
+                                    setSessionId(null);
+                                    setCollectedAnswers([]);
+                                    setShowPosterLoading(false);
+                                    // Keep generatedImageUri as it becomes the new canvas/reference image
+                                }
+                                
                                 try {
                                     const result = await ImagePicker.launchImageLibraryAsync({
                                         mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -775,10 +799,10 @@ export default function PosterOpeningModal({
                         </TouchableOpacity>
                     </View>
                 </TouchableOpacity>
-            </SafeAreaView>
 
-            {/* Poster Loading Screen */}
-            <PosterLoading visible={showPosterLoading} />
+                {/* Poster Loading Screen - Overlay on top of modal */}
+                <PosterLoading visible={showPosterLoading} />
+            </SafeAreaView>
 
             {/* Poster MCQ Modal - Keep for backward compatibility but won't be used in new flow */}
             {posterMCQData && showPosterMCQModal && (

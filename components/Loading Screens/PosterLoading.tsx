@@ -6,9 +6,11 @@ interface PosterLoadingProps {
 }
 
 const MESSAGES = [
-    'Thinking...',
-    'Getting response...',
-    'Analyzing your prompt...',
+    'Extracting key parameters from your inputs...',
+    'Formulating the initial system prompt...',
+    'Re-prioritizing critical parameters for better focus...',
+    'Finalizing the prompt for perfect execution...',
+    'Generating the final output...',
 ];
 
 const DISPLAY_DURATION = 3000; // 3 seconds to show each message

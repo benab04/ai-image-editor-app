@@ -1,4 +1,5 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { appendImageToFormData, getFormDataAxiosConfig } from '../utils/formDataUtils';
 import { getCanvasSessionId, getOrCreateSessionId } from '../utils/sessionUtils';
 
@@ -151,6 +152,17 @@ export async function refineImageWithFixedValue(
         }
     } catch (error: any) {
         console.error('❌ Image refinement error:', error.message);
+        
+        // Show network errors in toast
+        if (error.code === 'ERR_NETWORK' || 
+            error.code === 'ERR_NETWORK_CHANGED' ||
+            error.message?.includes('Network Error') ||
+            error.message?.includes('ERR_NETWORK_CHANGED') ||
+            error.message?.includes('net::ERR_NETWORK_CHANGED') ||
+            error.request) {
+            toast.error('Network error. Please try again.');
+        }
+        
         throw error;
     }
 }
@@ -203,6 +215,17 @@ export async function decomposeAndGenerate(
         }
     } catch (error: any) {
         console.error('❌ Decompose and generate error:', error.message);
+        
+        // Show network errors in toast
+        if (error.code === 'ERR_NETWORK' || 
+            error.code === 'ERR_NETWORK_CHANGED' ||
+            error.message?.includes('Network Error') ||
+            error.message?.includes('ERR_NETWORK_CHANGED') ||
+            error.message?.includes('net::ERR_NETWORK_CHANGED') ||
+            error.request) {
+            toast.error('Network error. Please try again.');
+        }
+        
         throw error;
     }
 }
@@ -254,6 +277,17 @@ export async function generateWithStrengths(
         }
     } catch (error: any) {
         console.error('❌ Generate with strengths error:', error.message);
+        
+        // Show network errors in toast
+        if (error.code === 'ERR_NETWORK' || 
+            error.code === 'ERR_NETWORK_CHANGED' ||
+            error.message?.includes('Network Error') ||
+            error.message?.includes('ERR_NETWORK_CHANGED') ||
+            error.message?.includes('net::ERR_NETWORK_CHANGED') ||
+            error.request) {
+            toast.error('Network error. Please try again.');
+        }
+        
         throw error;
     }
 }

@@ -56,9 +56,11 @@ interface ReplicationModalProps {
   targetImage: string | null;
   onReferenceImageSelected?: (imageUri: string) => void;
   onImageGenerated?: (imageBase64: string, refinedPrompt: string) => void;
+  onReplicationStart?: () => void;
+  onReplicationError?: () => void;
 }
 
-export default function ReplicationModal({ visible, onClose, targetImage, onReferenceImageSelected, onImageGenerated }: ReplicationModalProps) {
+export default function ReplicationModal({ visible, onClose, targetImage, onReferenceImageSelected, onImageGenerated, onReplicationStart, onReplicationError }: ReplicationModalProps) {
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [tempImageUri, setTempImageUri] = useState<string | null>(null);
   const [showCropView, setShowCropView] = useState(false);
@@ -345,8 +347,18 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
   const canvasTop = (SCREEN_HEIGHT - displaySize.height) / 2 - 40;
 
   const handleReplicate = async () => {
-    if (!referenceImage || !targetImage) {
-      toast.error('Please select both reference and target images');
+    if (!targetImage) {
+      toast.error('Select 1 layer');
+      return;
+    }
+
+    if (!referenceImage) {
+      toast.error('Please select a reference image');
+      return;
+    }
+
+    if (!parameters.trim()) {
+      toast.error('Please enter at least one character in the parameters field');
       return;
     }
 
@@ -355,6 +367,12 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       console.error('❌ API_BASE is not configured. Set EXPO_PUBLIC_ADOBE_API_BASE environment variable.');
       toast.error('API configuration error. Please check your environment variables.');
       return;
+    }
+
+    // Close modal immediately and notify parent to show loading
+    onClose();
+    if (onReplicationStart) {
+      onReplicationStart();
     }
 
     setLoading(true);
@@ -551,6 +569,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           console.error('📦 Response data:', JSON.stringify(response.data, null, 2).substring(0, 500));
           console.error('🔑 Response keys:', Object.keys(response.data || {}));
           toast.error(`Replication failed: No image data in response. ${response.data?.error || 'Unknown error'}`);
+          // Hide loading screen on error
+          if (onReplicationError) {
+            onReplicationError();
+          }
         }
       } else {
         // HTTP error status
@@ -558,6 +580,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         const errorMsg = response.data?.error || response.data?.message || `HTTP ${response.status}: ${response.statusText}`;
         toast.error(`Replication failed: ${errorMsg}`);
         setShowLoadingAnimation(false);
+        // Hide loading screen on error
+        if (onReplicationError) {
+          onReplicationError();
+        }
       }
     } catch (error: any) {
       console.error('❌ Replication error:', error);
@@ -570,6 +596,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       });
       
       setShowLoadingAnimation(false);
+      // Hide loading screen on error
+      if (onReplicationError) {
+        onReplicationError();
+      }
       
       // Extract detailed error message
       let errorMessage = 'Unknown error occurred';
@@ -631,9 +661,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
   const handleParametersChange = (text: string) => {
     setParameters(text);
-    if (text.trim().length > 0) {
-      setHasEnteredText(true);
-    }
+    setHasEnteredText(text.trim().length > 0);
   };
 
   // Calculate display dimensions maintaining aspect ratio
@@ -743,10 +771,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
                       <TouchableOpacity
                         style={[
                           styles.replicateButton,
-                          (!referenceImage || loading) && styles.replicateButtonDisabled,
+                          (!referenceImage || loading || !parameters.trim()) && styles.replicateButtonDisabled,
                         ]}
                         onPress={handleReplicate}
-                        disabled={!referenceImage || loading}
+                        disabled={!referenceImage || loading || !parameters.trim()}
                       >
                         {loading ? (
                           <ActivityIndicator size="small" color="#ffffff" />

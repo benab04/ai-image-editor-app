@@ -1,6 +1,5 @@
 // Import the white image asset as a local URI for canvasUri
 import { useUser } from '@clerk/clerk-expo';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
@@ -161,7 +160,6 @@ export default function HomeScreen() {
   // ClerkProvider will wrap this component and this hook will work
   const userHook = useUser();
   const isSignedIn = clerkEnabled ? !!userHook.isSignedIn : false;
-  const user = clerkEnabled ? userHook.user : null;
 
   // Close sign-in modal automatically when user signs in
   React.useEffect(() => {
@@ -188,9 +186,7 @@ export default function HomeScreen() {
   const [showCatalogueSourceModal, setShowCatalogueSourceModal] = useState(false);
   const [showMultiImagePicker, setShowMultiImagePicker] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
-  const [photoshootMode, setPhotoshootMode] = useState(false);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
-  const [localFileCount, setLocalFileCount] = useState(0);
   const [showSignInModal, setShowSignInModal] = useState(false);
   const scaleAnim = React.useRef(new Animated.Value(0.9)).current;
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
@@ -216,19 +212,6 @@ export default function HomeScreen() {
     useCallback(() => {
     }, [])
   );
-
-
-  const handleGenerateImage = () => {
-    // Clear any previous state
-    clearAllState();
-    setCanvasModalMode('ai');
-    setEditorMode('ai');
-    setShowCanvasSizeModal(true);
-  };
-
-  const handleAdobeStock = () => {
-    setShowAdobeStockModal(true);
-  };
 
   async function checkPermissionAndOpenPhotos() {
     const { status } = await ImagePicker.getMediaLibraryPermissionsAsync();
@@ -272,59 +255,6 @@ export default function HomeScreen() {
     }
   }
 
-  async function handleSmartCreation() {
-    // First, open image picker to load an image from gallery
-    const { status } = await ImagePicker.getMediaLibraryPermissionsAsync();
-    if (status === 'granted') {
-      openSmartCreationImagePicker();
-    } else if (status === 'undetermined') {
-      const newStatus = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (newStatus.status === 'granted') {
-        openSmartCreationImagePicker();
-      }
-    } else {
-      setShowPermissionModal(true);
-    }
-  }
-
-  async function openSmartCreationImagePicker() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: false,
-      quality: 1,
-    });
-
-    if (!result.canceled) {
-      const uri = result.assets[0].uri;
-      // Get image dimensions and automatically load in AI mode
-      Image.getSize(uri, (width, height) => {
-        // Set canvas data with image dimensions in AI mode
-        setCanvasData('Imported Photo', `${width} x ${height}`, 'ai', [0, 1, 3]); // Disable buttons 1, 2, and 4 (Smart Suggestions, Replication, Dashboard)
-        setEditorMode('ai');
-        setCameraImage(uri);
-        router.push('/canvas-editor');
-      }, (error) => {
-        console.error('Failed to get image size:', error);
-        // Fallback to default size if we can't get dimensions
-        setCanvasData('Imported Photo', '1080 x 1080', 'ai', [0, 1, 3]);
-        setEditorMode('ai');
-        setCameraImage(uri);
-        router.push('/canvas-editor');
-      });
-    }
-  }
-
-  function handleAdobeCamera() {
-    // Open the in-app camera modal and route to the AI editor after capture
-    setPhotoshootMode(false);
-    setShowCamera(true);
-  }
-
-  function handleAdobePhotoshoot() {
-    // Open the Adobe Photoshoot modal
-    setShowAdobePhotoshootModal(true);
-  }
-
   function handlePhotoshootContinue(shootContext: string) {
     // Close modal and open image picker (upload photos)
     setShowAdobePhotoshootModal(false);
@@ -332,10 +262,6 @@ export default function HomeScreen() {
     console.log('📸 Photoshoot context:', shootContext);
     // Open image picker to upload photos
     checkPermissionAndOpenPhotos();
-  }
-
-  function handleCatalogue() {
-    setShowCatalogueSourceModal(true);
   }
 
   function handleCatalogueGallery() {
@@ -348,15 +274,6 @@ export default function HomeScreen() {
     // Open Adobe Stock modal with multi-select support
     setShowAdobeStockModal(true);
   }
-
-  // When a previously saved local file is tapped, open it in the editor
-  const handleOpenLocalFile = (uri: string) => {
-    Image.getSize(uri, (width, height) => {
-      setCanvasData('Imported Photo', `${width} x ${height}`, 'manual');
-      setCameraImage(uri);
-      router.push('/canvas-editor');
-    });
-  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>

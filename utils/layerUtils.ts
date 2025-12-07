@@ -24,14 +24,44 @@ export function convertSegmentedLayersToLayers(
   segmentedLayers: SegmentedLayer[],
   startIndex: number = 1
 ): Layer[] {
-  return segmentedLayers.map((segLayer, index) => ({
-    id: `layer-${Date.now()}-${index}`,
-    uri: `data:image/png;base64,${segLayer.layer_image}`,
-    maskUri: `data:image/png;base64,${segLayer.mask_image}`,
-    name: `Layer ${startIndex + index}`,
-    visible: true,
-    opacity: 100,
-  }));
+  return segmentedLayers
+    .map((segLayer, index) => {
+      // Validate that layer_image exists
+      if (!segLayer.layer_image) {
+        console.error(`❌ Layer ${index} missing layer_image:`, segLayer);
+        return null;
+      }
+
+      // Extract base64 string - handle both raw base64 and data URIs
+      let layerImageBase64 = segLayer.layer_image;
+      if (layerImageBase64.startsWith('data:')) {
+        // Already a data URI, extract base64 part
+        layerImageBase64 = extractBase64FromDataUri(layerImageBase64);
+      }
+
+      // Extract mask base64 if available
+      let maskImageBase64: string | undefined = undefined;
+      if (segLayer.mask_image) {
+        maskImageBase64 = segLayer.mask_image;
+        if (maskImageBase64.startsWith('data:')) {
+          maskImageBase64 = extractBase64FromDataUri(maskImageBase64);
+        }
+      }
+
+      // Create proper data URIs
+      const layerUri = base64ToDataUri(layerImageBase64, 'image/png');
+      const maskUri = maskImageBase64 ? base64ToDataUri(maskImageBase64, 'image/png') : undefined;
+
+      return {
+        id: `layer-${Date.now()}-${index}`,
+        uri: layerUri,
+        maskUri: maskUri,
+        name: `Layer ${startIndex + index}`,
+        visible: true,
+        opacity: 100,
+      };
+    })
+    .filter((layer): layer is Layer => layer !== null); // Remove null entries
 }
 
 /**
