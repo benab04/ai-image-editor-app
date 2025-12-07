@@ -311,12 +311,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       ? imageBase64
       : `data:image/jpeg;base64,${imageBase64}`;
 
-    // Update canvas with the processed image
+    // Set previous image BEFORE updating current image to enable comparison slider
+    // This allows users to compare the before/after using the slider
     setPreviousImage(currentImage);
     setCurrentImage(dataUri);
+    setHasRedoAvailable(false);
+
+    // Enable comparison slider so user can see the change
+    setShowComparisonSlider(true);
+    console.log('✅ Previous image set for comparison slider - slider should now be enabled');
+
     setCanvasImage(dataUri);
     addToHistory(dataUri);
-    setHasRedoAvailable(false);
 
     // Update PromptSavingContext so ImageRefineModal slider can work
     setGeneratedImage(dataUri);
