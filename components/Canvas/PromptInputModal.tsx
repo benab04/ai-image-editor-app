@@ -1,17 +1,17 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
-    useColorScheme,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  useColorScheme,
+  View,
 } from 'react-native';
 
 interface PromptInputModalProps {
@@ -117,10 +117,10 @@ export default function PromptInputModal({
                   <View style={styles.suggestionsGrid}>
                     {[
                       'Make it colorful',
-                      'Remove object',
+                      // 'Remove object',
                       'Change background',
                       'Add glow effect',
-                      'Make it vintage',
+                      // 'Make it vintage',
                       'Enhance details',
                     ].map((suggestion, index) => (
                       <TouchableOpacity

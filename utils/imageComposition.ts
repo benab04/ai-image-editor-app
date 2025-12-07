@@ -1,5 +1,5 @@
-import { Platform, Image } from 'react-native';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { Image, Platform } from 'react-native';
 
 /**
  * Composite multiple layers on a black canvas
@@ -33,7 +33,7 @@ async function compositeLayersOnBlackCanvasWeb(
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    
+
     if (!ctx) {
       reject(new Error('Failed to get canvas context'));
       return;
@@ -43,63 +43,75 @@ async function compositeLayersOnBlackCanvasWeb(
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, width, height);
 
-    // Load and draw each layer
-    let loadedCount = 0;
-    const images: HTMLImageElement[] = [];
-
+    // Load and draw each layer SEQUENTIALLY to ensure correct stacking order
+    // Order: black background (already drawn) -> Layer 0 -> Layer 1 -> ... -> Layer N
     if (layerUris.length === 0) {
       resolve(canvas.toDataURL('image/png'));
       return;
     }
 
-    layerUris.forEach((uri, index) => {
-      // Use browser's native Image constructor, not React Native's
-      const img = typeof window !== 'undefined' && window.Image 
-        ? new window.Image() 
-        : document.createElement('img');
-      img.crossOrigin = 'anonymous';
-      
-      img.onload = () => {
-        // Draw layer on top of black canvas
-        ctx.drawImage(img, 0, 0, width, height);
-        loadedCount++;
-        
-        if (loadedCount === layerUris.length) {
-          // All layers loaded, return the composite
-          resolve(canvas.toDataURL('image/png'));
-        }
-      };
-      
-      img.onerror = (error) => {
-        console.error(`Failed to load layer ${index}:`, error);
-        loadedCount++;
-        // Continue even if one layer fails
-        if (loadedCount === layerUris.length) {
-          resolve(canvas.toDataURL('image/png'));
-        }
-      };
+    // Draw layers sequentially, one after another, to ensure correct stacking order
+    let currentIndex = 0;
 
-      // Handle different URI types
-      if (uri.startsWith('data:') || uri.startsWith('blob:') || uri.startsWith('http')) {
-        img.src = uri;
-      } else {
-        // For file:// URIs, convert to blob
-        fetch(uri)
-          .then(r => r.blob())
-          .then(b => {
-            img.src = URL.createObjectURL(b);
-          })
-          .catch(e => {
-            console.error(`Failed to load layer ${index}:`, e);
-            loadedCount++;
-            if (loadedCount === layerUris.length) {
-              resolve(canvas.toDataURL('image/png'));
-            }
-          });
+    const drawNextLayer = async () => {
+      if (currentIndex >= layerUris.length) {
+        // All layers drawn, return the composite
+        resolve(canvas.toDataURL('image/png'));
+        return;
       }
-      
-      images.push(img);
-    });
+
+      const uri = layerUris[currentIndex];
+      const index = currentIndex;
+
+      try {
+        // Use browser's native Image constructor, not React Native's
+        const img = typeof window !== 'undefined' && window.Image
+          ? new window.Image()
+          : document.createElement('img');
+        img.crossOrigin = 'anonymous';
+
+        img.onload = () => {
+          // Draw layer on top of previous layers (including black background)
+          ctx.drawImage(img, 0, 0, width, height);
+          console.log(`✅ Drawn layer ${index} of ${layerUris.length}`);
+          currentIndex++;
+          // Draw next layer
+          drawNextLayer();
+        };
+
+        img.onerror = (error) => {
+          console.error(`Failed to load layer ${index}:`, error);
+          // Skip this layer and continue with next
+          currentIndex++;
+          drawNextLayer();
+        };
+
+        // Handle different URI types
+        if (uri.startsWith('data:') || uri.startsWith('blob:') || uri.startsWith('http')) {
+          img.src = uri;
+        } else {
+          // For file:// URIs, convert to blob
+          try {
+            const response = await fetch(uri);
+            const blob = await response.blob();
+            img.src = URL.createObjectURL(blob);
+          } catch (e) {
+            console.error(`Failed to load layer ${index}:`, e);
+            // Skip this layer and continue with next
+            currentIndex++;
+            drawNextLayer();
+          }
+        }
+      } catch (error) {
+        console.error(`Error processing layer ${index}:`, error);
+        // Skip this layer and continue with next
+        currentIndex++;
+        drawNextLayer();
+      }
+    };
+
+    // Start drawing layers sequentially
+    drawNextLayer();
   });
 }
 
@@ -123,7 +135,7 @@ async function compositeLayersOnBlackCanvasNative(
     // Fallback: return black canvas
     // Load black image from assets
     const blackImageUri = require('../components/assets/images/blackimg.jpeg');
-    
+
     // Resize black image to match dimensions
     const resizedBlack = await manipulateAsync(
       Image.resolveAssetSource(blackImageUri).uri,
@@ -134,7 +146,7 @@ async function compositeLayersOnBlackCanvasNative(
     if (!resizedBlack.base64) {
       throw new Error('Failed to get base64 from black image');
     }
-    
+
     return `data:image/png;base64,${resizedBlack.base64}`;
   }
 }

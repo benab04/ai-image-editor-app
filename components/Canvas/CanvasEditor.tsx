@@ -120,13 +120,14 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [hasLayerized, setHasLayerized] = useState<boolean>(false); // Track if layerize has been pressed
   const [isolatedLayerId, setIsolatedLayerId] = useState<string | null>(null);
   const [canvasSessionId, setCanvasSessionId] = useState<string | null>(null);
-  
+  const [baseLayer0Image, setBaseLayer0Image] = useState<string | null>(null); // Store the original Layer 0 image that never changes
+
   // Handle layer deletion with undo support
   const handleDeleteLayer = (layerId: string, deletedLayer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number }) => {
     // Add to deleted history for undo
     setDeletedLayersHistory(prev => [...prev, { ...deletedLayer, deletedAt: Date.now() }]);
   };
-  
+
   // Handle undo delete
   const handleUndoDelete = () => {
     if (deletedLayersHistory.length > 0) {
@@ -144,7 +145,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setDeletedLayersHistory(prev => prev.slice(0, -1));
     }
   };
-  
+
   const [showPromptInputModal, setShowPromptInputModal] = useState(false);
   const [editingLoading, setEditingLoading] = useState(false);
   const [composeLoading, setComposeLoading] = useState(false);
@@ -477,16 +478,16 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
     } catch (error: any) {
       let errMessage = error.message || 'Failed to change aspect ratio';
-      
+
       // Handle network errors
-      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
-          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       }
-      
+
       console.error('❌ Error changing aspect ratio:', error);
       setErrorMsg(errMessage);
       toast.error(errMessage);
@@ -840,18 +841,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setColorAdjustments({ ...defaultAdjustments });
     } catch (error: any) {
       let errMessage = 'Failed to apply color adjustments. Please try again.';
-      
+
       // Handle network errors
-      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
-          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (error.message) {
         errMessage = error.message;
       }
-      
+
       console.error('❌ Error applying color adjustments:', error);
       setShowColorAdjustment(false);
       toast.error(errMessage);
@@ -917,18 +918,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setShowCropModal(false);
     } catch (error: any) {
       let errMessage = 'Failed to crop image. Please try again.';
-      
+
       // Handle network errors
-      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
-          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (error.message) {
         errMessage = error.message;
       }
-      
+
       console.error('❌ Error applying crop:', error);
       toast.error(errMessage);
     } finally {
@@ -1162,18 +1163,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
     } catch (err: any) {
       let errMessage = "Doodle processing failed. Please try again.";
-      
+
       // Handle specific error types
-      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
-          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
-          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' ||
+        err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+        err.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (err.message) {
         errMessage = err.message;
       }
-      
+
       console.error('❌ Error processing doodle:', err);
       setErrorMsg(errMessage);
       setChatMessages(msgs => [...msgs, { from: "ai", text: errMessage }]);
@@ -1242,6 +1243,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
     clearDoodleHistory();
     setLayers([]);
     setHasLayerized(false); // Reset layerize state when canvas is cleared
+    setBaseLayer0Image(null); // Clear base Layer 0 image when canvas is cleared
     setTextElements([]);
     setIsTextToolActive(false);
     // Clear old generated images
@@ -1547,7 +1549,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
 
       console.log('📸 Poster mode: Uploading image and getting questions...');
-      
+
       let result;
       try {
         // Call API with ref image as null and prompt from user
@@ -1558,18 +1560,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         );
       } catch (error: any) {
         let errMessage = "Network error. Please try again.";
-        
+
         // Handle network errors
-        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
-            error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
-            error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' ||
+          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
           errMessage = "Network error. Please try again.";
         } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
           errMessage = "Request timeout. Please try again.";
         } else if (error.message) {
           errMessage = error.message;
         }
-        
+
         console.error('❌ Error uploading image and getting questions:', error);
         setErrorMsg(errMessage);
         setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
@@ -1586,10 +1588,10 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         console.log('🔍 Raw API response:', JSON.stringify(result.data, null, 2));
 
         const transformedQuestions = result.data.questions.map((q: any, qIdx: number) => {
-        // Deep clone the question to avoid mutating the original
-        const question = { ...q };
+          // Deep clone the question to avoid mutating the original
+          const question = { ...q };
 
-        // If options is an array, ensure it's in the correct format
+          // If options is an array, ensure it's in the correct format
           if (Array.isArray(question.options) && question.options.length > 0) {
             const firstOption = question.options[0];
 
@@ -1753,18 +1755,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         );
       } catch (error: any) {
         let errMessage = "Network error. Please try again.";
-        
+
         // Handle network errors
-        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
-            error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
-            error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' ||
+          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
           errMessage = "Network error. Please try again.";
         } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
           errMessage = "Request timeout. Please try again.";
         } else if (error.message) {
           errMessage = error.message;
         }
-        
+
         console.error('❌ Error applying text overlay:', error);
         setErrorMsg(errMessage);
         toast.error(errMessage);
@@ -1934,18 +1936,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       result = await PosterService.handleTextDecision(answer, posterSessionId);
     } catch (error: any) {
       let errMessage = "Network error. Please try again.";
-      
+
       // Handle network errors
-      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' || 
-          error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') || error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (error.message) {
         errMessage = error.message;
       }
-      
+
       console.error('❌ Error handling text decision:', error);
       setErrorMsg(errMessage);
       toast.error(errMessage);
@@ -2056,7 +2058,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
       const allLayers = layer0 ? [layer0, ...layers] : layers;
       const visibleLayers = allLayers.filter(l => l.visible);
-      
+
       let targetLayer: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null = null;
       if (visibleLayers.length === 1) {
         targetLayer = visibleLayers[0];
@@ -2079,7 +2081,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
         if (result && result.image_base64) {
           const editedImageUri = LayersTextPromptService.base64ToDataUri(result.image_base64);
-          
+
           // Update the layer's URI with the edited image
           const updatedLayers = layers.map(layer => {
             if (layer.id === targetLayer!.id) {
@@ -2107,9 +2109,9 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         }
       } catch (err: any) {
         let errMessage = "Layer editing failed. Please try again.";
-        if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
-            err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
-            err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+        if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' ||
+          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
           errMessage = "Network error. Please try again.";
         } else if (err.message) {
           errMessage = err.message;
@@ -2213,18 +2215,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
     } catch (err: any) {
       let errMessage = "Image editing failed. Please try again.";
-      
+
       // Handle network errors
-      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
-          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
-          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' ||
+        err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+        err.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (err.message) {
         errMessage = err.message;
       }
-      
+
       console.error('❌ Error in handleImageEditing:', err);
       setErrorMsg(errMessage);
       setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
@@ -2285,18 +2287,18 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       }
     } catch (err: any) {
       let errMessage = "Image generation failed. Please try again.";
-      
+
       // Handle network errors
-      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' || 
-          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
-          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+      if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' ||
+        err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+        err.message?.includes('net::ERR_NETWORK_CHANGED')) {
         errMessage = "Network error. Please try again.";
       } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
         errMessage = "Request timeout. Please try again.";
       } else if (err.message) {
         errMessage = err.message;
       }
-      
+
       console.error('❌ Error in handleCanvasGeneration:', err);
       setErrorMsg(errMessage);
       setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
@@ -2391,17 +2393,19 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setLayers(layersWithVisibility);
       setLayer0Visible(true); // Show Layer 0 by default
       setIsolatedLayerId(null); // Reset isolation
+      // Store the original image as the base Layer 0 image (this never changes)
+      setBaseLayer0Image(imageUri);
       console.log(`✅ Segmentation complete: ${layersWithVisibility.length} layers created, all visible by default`);
     } catch (error: any) {
       console.error('❌ Error in handleSegmentImage:', error);
-      
+
       // Extract error message
       let errorMessage = 'Layer segmentation failed';
-      
+
       if (error.response?.data) {
         if (error.response.data.error) {
-          errorMessage = typeof error.response.data.error === 'string' 
-            ? error.response.data.error 
+          errorMessage = typeof error.response.data.error === 'string'
+            ? error.response.data.error
             : JSON.stringify(error.response.data.error);
         } else if (error.response.data.message) {
           errorMessage = error.response.data.message;
@@ -2419,7 +2423,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           errorMessage = error.message;
         }
       }
-      
+
       toast.error(errorMessage);
       throw error; // Re-throw to let caller handle if needed
     }
@@ -2437,90 +2441,125 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const handlePromptSubmit = async (prompt: string) => {
     console.log('🔵 handlePromptSubmit called with prompt:', prompt);
     console.log('🔵 selectedLayer:', selectedLayer ? selectedLayer.name : 'null');
-    
+
     if (!selectedLayer) {
       console.warn('⚠️ Missing required data for editing: No layer selected');
       toast.error('Please select a layer to edit');
       return;
     }
-    
-    // For layer editing, we need a mask. If maskUri is not available, use the layer URI as mask
-    // (the layer image itself can serve as the mask for editing)
-    if (!selectedLayer.maskUri) {
-      console.warn('⚠️ Layer mask not available, using layer image as mask');
-      // Use the layer URI as the mask if maskUri is not available
-      selectedLayer.maskUri = selectedLayer.uri;
-    }
 
-    // For layer editing, we don't need to check layer visibility
-    // We're editing the selected layer directly, not based on visibility
-    // The layer visibility check is only for other API calls (sketch-to-image, etc.)
-    console.log('🔵 Skipping layer visibility check for layer editing (editing selected layer directly)');
+    // For layer editing, send only the specific layer image to the backend
+    // The layer image itself is sent as the mask_image parameter to the API
+    const layerImageToEdit = selectedLayer.uri;
+    if (!layerImageToEdit) {
+      console.warn('⚠️ No layer image available for editing');
+      toast.error('Layer image is missing. Cannot edit this layer.');
+      return;
+    }
 
     try {
       setEditingLoading(true);
       setCurrentApiType('layerSegmentation');
       console.log('✏️ Starting layer edit with prompt:', prompt);
-      console.log('✏️ Using mask:', selectedLayer.maskUri || selectedLayer.uri);
+      console.log('✏️ Sending only layer image to edit:', selectedLayer.name, layerImageToEdit.substring(0, 50) + '...');
 
-      // Use mask URI directly (can be data URI or file URI)
-      // If maskUri is not available, use the layer URI as mask
-      const maskToUse = selectedLayer.maskUri || selectedLayer.uri;
-      if (!maskToUse) {
-        console.warn('⚠️ No mask available for editing');
-        toast.error('Layer mask is missing. Cannot edit this layer.');
-        setEditingLoading(false);
-        return;
-      }
-      
-      // Pass the mask URI directly - LayerSegmentationService will handle multipart/form-data
-      console.log('📡 Calling editLayer API with mask:', maskToUse.substring(0, 50) + '...', 'and prompt:', prompt);
+      // Send only the specific layer image to the edit endpoint
+      // LayerSegmentationService will handle multipart/form-data
+      console.log('📡 Calling editLayer API with layer image:', layerImageToEdit.substring(0, 50) + '...', 'and prompt:', prompt);
       const editResult = await LayerSegmentationService.editLayer(
-        maskToUse,
+        layerImageToEdit,
         prompt
       );
       console.log('✅ editLayer API response received:', editResult ? 'success' : 'null');
       console.log('🔍 editResult structure:', editResult ? Object.keys(editResult) : 'null');
       console.log('🔍 editResult.mask_image exists:', !!editResult?.mask_image);
-      console.log('🔍 editResult.mask_image type:', editResult?.mask_image ? typeof editResult.mask_image : 'undefined');
 
-      // Update canvas image with edited result
-      // The API returns the edited image as 'mask_image' (base64)
+      // Validate response
       if (!editResult || !editResult.mask_image) {
         console.error('❌ No mask_image in API response:', editResult);
         throw new Error('No mask_image in API response');
       }
-      
+
       // Validate mask_image is a string
       if (typeof editResult.mask_image !== 'string') {
         console.error('❌ mask_image is not a string:', typeof editResult.mask_image, editResult.mask_image);
         throw new Error('mask_image must be a string');
       }
-      
-      const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.mask_image);
-      console.log('✅ Converted mask_image to data URI');
 
-      // Set previous image BEFORE updating current image to enable comparison slider
-      // This allows users to compare the before/after using the slider
+      const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.mask_image);
+      console.log('✅ Converted edited image to data URI');
+
+      // Use the base Layer 0 image (the original, unmodified image) for composition
+      // This ensures Layer 0 never changes when editing other layers
+      const layer0BaseImage = baseLayer0Image || originalImage || currentImage;
+      if (!layer0BaseImage) {
+        throw new Error('No base Layer 0 image available for composition');
+      }
+
+      // Get image dimensions for composing layers
+      const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        Image.getSize(
+          layer0BaseImage,
+          (width, height) => resolve({ width, height }),
+          (error) => reject(error)
+        );
+      });
+
+      // Update the specific layer with the edited image
+      const updatedLayers = layers.map(layer => {
+        if (layer.id === selectedLayer.id) {
+          // Replace only this specific layer with the edited image
+          console.log(`✅ Replacing layer ${layer.name} with edited image`);
+          return {
+            ...layer,
+            uri: editedImageUri,
+            // Update maskUri if it exists
+            maskUri: editedImageUri
+          };
+        }
+        return layer;
+      });
+
+      // Update layers state
+      setLayers(updatedLayers);
+
+      // Get all visible layers (including the edited one)
+      const visibleLayers = updatedLayers.filter(layer => layer.visible);
+
+      // Build array of visible layer URIs for composition
+      const visibleLayerUris: string[] = [];
+
+      // Include Layer 0 (base image) if it's visible - use the original, unmodified image
+      if (layer0Visible && layer0BaseImage) {
+        visibleLayerUris.push(layer0BaseImage);
+        console.log('✅ Using base Layer 0 image (original, unmodified) for composition');
+      }
+
+      // Add other visible layers
+      visibleLayerUris.push(...visibleLayers.map(layer => layer.uri));
+
+      // Compose all visible layers to create the final canvas image
+      console.log(`🎨 Composing ${visibleLayerUris.length} visible layers (including edited layer)`);
+      const finalComposedImage = await compositeLayersOnBlackCanvas(
+        visibleLayerUris,
+        imageDimensions.width,
+        imageDimensions.height
+      );
+
+      // Update canvas with the composed image
       setPreviousImage(currentImage);
-      setCurrentImage(editedImageUri);
+      setCurrentImage(finalComposedImage);
       console.log('✅ Previous image set for comparison slider - slider should now be enabled');
       setHasRedoAvailable(false);
 
-      setCanvasImage(editedImageUri);
-      addToHistory(editedImageUri);
-      setOriginalImage(editedImageUri);
-      setCapturedCompositeImage(editedImageUri);
-      setSharedImage(editedImageUri);
+      setCanvasImage(finalComposedImage);
+      addToHistory(finalComposedImage);
+      // Don't update originalImage - preserve it so Layer 0 stays unchanged
+      // setOriginalImage(finalComposedImage); // Commented out to preserve Layer 0
+      setCapturedCompositeImage(finalComposedImage);
+      setSharedImage(finalComposedImage);
 
-      // Replace layers with new segmented layers from edit result if available
-      if (editResult.new_layers && editResult.new_layers.length > 0) {
-        const newLayers = convertSegmentedLayersToLayers(editResult.new_layers);
-        setLayers(newLayers);
-        console.log(`✅ Edit complete: Image updated with ${newLayers.length} new layers`);
-      } else {
-        console.log(`✅ Edit complete: Image updated`);
-      }
+      console.log(`✅ Edit complete: Layer ${selectedLayer.name} replaced and all layers recomposed`);
 
       setShowPromptInputModal(false);
       setSelectedLayer(null);
@@ -2622,7 +2661,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       };
 
       setLayers(updatedLayers);
-      
+
       // If Layer 0 was merged, hide it
       if (visibleLayerIds.includes('layer-0')) {
         setLayer0Visible(false);
@@ -2643,14 +2682,15 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
   /**
    * Handle compose layers - combine visible layers into final image
+   * Creates a black background and composites all visible layers on top
    */
   const handleComposeLayers = async (
     visibleLayerUris: string[],
     layer0Visible: boolean,
     originalImageUri: string | null
   ) => {
-    if (!canvasSessionId || visibleLayerUris.length === 0) {
-      toast.error('No layers to compose or session ID missing');
+    if (!canvasSessionId) {
+      toast.error('Session ID missing');
       return;
     }
 
@@ -2659,28 +2699,63 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
       setCurrentApiType('layerSegmentation');
       console.log('🎨 Composing', visibleLayerUris.length, 'visible layers...');
 
-      // If layer-0 is not visible, we need to composite layers on black canvas
-      let finalImageUri: string | null = null;
-      if (!layer0Visible && originalImageUri) {
-        // Get original image dimensions
-        const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
-          Image.getSize(
-            originalImageUri,
-            (width, height) => resolve({ width, height }),
-            (error) => reject(error)
-          );
-        });
-
-        // Composite visible layers on black canvas
-        finalImageUri = await compositeLayersOnBlackCanvas(
-          visibleLayerUris,
-          imageDimensions.width,
-          imageDimensions.height
-        );
+      // Get image dimensions from base Layer 0 image or original image
+      const baseImageUri = baseLayer0Image || originalImageUri || currentImage;
+      if (!baseImageUri) {
+        throw new Error('No base image available for dimensions');
       }
 
+      const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        Image.getSize(
+          baseImageUri,
+          (width, height) => resolve({ width, height }),
+          (error) => reject(error)
+        );
+      });
+
+      // Build the layer stack: black background + all visible layers
+      // Order: black background (implicit) -> Layer 0 (if visible, using base image) -> Layer 1 -> Layer 2 -> ... -> Layer N
+      const layersToComposite: string[] = [];
+
+      // Add Layer 0 if visible (use base Layer 0 image, not the modified one)
+      if (layer0Visible && baseLayer0Image) {
+        layersToComposite.push(baseLayer0Image);
+        console.log('✅ Adding Layer 0 (base image) to composition');
+      }
+
+      // Get visible layers from the layers array, sorted by layer number (Layer 1, Layer 2, etc.)
+      // Extract layer numbers from layer names (e.g., "Layer 1" -> 1, "Layer 2" -> 2)
+      const visibleLayersSorted = layers
+        .filter(layer => layer.visible)
+        .sort((a, b) => {
+          // Extract number from layer name (e.g., "Layer 1" -> 1, "Layer 2" -> 2)
+          const getLayerNumber = (name: string): number => {
+            const match = name.match(/Layer\s+(\d+)/i);
+            return match ? parseInt(match[1], 10) : 999; // Put non-matching names at the end
+          };
+          return getLayerNumber(a.name) - getLayerNumber(b.name);
+        });
+
+      // Add sorted visible layers in order (Layer 1, Layer 2, ..., Layer N)
+      const otherVisibleLayerUris = visibleLayersSorted.map(layer => layer.uri);
+      layersToComposite.push(...otherVisibleLayerUris);
+
+      console.log(`✅ Total layers to composite: ${layersToComposite.length} (black background + Layer 0 + ${otherVisibleLayerUris.length} other visible layers)`);
+      console.log(`✅ Layer order: ${layer0Visible && baseLayer0Image ? 'Layer 0, ' : ''}${visibleLayersSorted.map(l => l.name).join(', ')}`);
+
+      // Composite all layers on black canvas (black background is created automatically)
+      // This creates: black background -> Layer 0 -> Layer 1 -> ... -> Layer N
+      const finalCompositeImage = await compositeLayersOnBlackCanvas(
+        layersToComposite,
+        imageDimensions.width,
+        imageDimensions.height
+      );
+
+      console.log('✅ Composite image created with black background and all visible layers');
+
+      // Send the single composite image to the compose API
       const result = await LayerSegmentationService.composeLayers(
-        finalImageUri ? [finalImageUri] : visibleLayerUris,
+        finalCompositeImage,
         canvasSessionId
       );
 
@@ -3815,12 +3890,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
           canUndoDelete={deletedLayersHistory.length > 0}
           onLayer0VisibilityChange={setLayer0Visible}
           onIsolatedLayerChange={setIsolatedLayerId}
-          onCompose={(visibleLayerUris, layer0Visible, originalImageUri) => 
+          onCompose={(visibleLayerUris, layer0Visible, originalImageUri) =>
             handleComposeLayers(visibleLayerUris, layer0Visible, originalImageUri)
           }
           sessionId={canvasSessionId}
           composeLoading={composeLoading}
-          onMerge={(visibleLayerIds, layer0Visible) => 
+          onMerge={(visibleLayerIds, layer0Visible) =>
             handleMergeLayers(visibleLayerIds, layer0Visible)
           }
           mergeLoading={mergeLoading}
@@ -3993,32 +4068,32 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                 console.log('✅ Applying filtered image to canvas');
                 console.log('📸 Filtered image URI length:', filteredImageUri?.length || 0);
                 console.log('📸 Current image before filter:', currentImage?.substring(0, 50) || 'null');
-                
+
                 if (!filteredImageUri || filteredImageUri.length < 100) {
                   console.error('❌ Invalid filtered image URI provided');
                   return;
                 }
-                
+
                 // Ensure we have a valid data URI
                 if (!filteredImageUri.startsWith('data:') && !filteredImageUri.startsWith('http') && !filteredImageUri.startsWith('file://')) {
                   console.error('❌ Filtered image URI is not a valid format');
                   return;
                 }
-                
+
                 console.log('📸 Filtered image URI preview:', filteredImageUri.substring(0, 100));
-                
+
                 setPreviousImage(currentImage);
                 setCurrentImage(filteredImageUri);
                 setHasRedoAvailable(false);
-                
+
                 setCanvasImage(filteredImageUri);
                 addToHistory(filteredImageUri);
                 setOriginalImage(filteredImageUri);
                 setCapturedCompositeImage(filteredImageUri);
                 setSharedImage(filteredImageUri);
-                
+
                 console.log('✅ All image states updated with filtered image');
-                
+
                 setShowFiltersModal(false);
                 setSelectedTool(null);
               }}

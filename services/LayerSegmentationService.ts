@@ -153,22 +153,22 @@ class LayerSegmentationService {
       }).filter((layer): layer is SegmentedLayer => layer !== null); // Remove null entries
 
       console.log(`✅ SEGMENT_API returned ${normalizedLayers.length} valid layers`);
-      
+
       return normalizedLayers;
 
     } catch (error: any) {
       console.error('❌ Error in segmentImage:', error);
-      
+
       // Show network errors in toast
-      if (error.code === 'ERR_NETWORK' || 
-          error.code === 'ERR_NETWORK_CHANGED' ||
-          error.message?.includes('Network Error') ||
-          error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED') ||
-          error.request) {
+      if (error.code === 'ERR_NETWORK' ||
+        error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') ||
+        error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED') ||
+        error.request) {
         toast.error('Network error. Please try again.');
       }
-      
+
       throw error;
     }
   }
@@ -214,19 +214,35 @@ class LayerSegmentationService {
 
       const responseData = response.data;
       console.log('🔍 EDIT_API response structure:', Object.keys(responseData));
-      
+
       // Handle different response structures
-      // API might return { mask_image: ... } or { result: { mask_image: ... } }
+      // API might return:
+      // 1. { result: { mask_image: ... } }
+      // 2. { mask_image: ... }
+      // 3. { edited_image: ..., message: ..., success: ... } (actual API response)
+      // 4. { result: { edited_image: ... } }
       let data: EditAPIResponse;
       if (responseData.result && responseData.result.mask_image) {
-        // Response is wrapped in 'result' object
+        // Response is wrapped in 'result' object with mask_image
         data = {
           mask_image: responseData.result.mask_image,
+          new_layers: responseData.result.new_layers,
+        };
+      } else if (responseData.result && responseData.result.edited_image) {
+        // Response is wrapped in 'result' object with edited_image
+        data = {
+          mask_image: responseData.result.edited_image,
           new_layers: responseData.result.new_layers,
         };
       } else if (responseData.mask_image) {
         // Response has mask_image directly
         data = responseData as EditAPIResponse;
+      } else if (responseData.edited_image) {
+        // Response has edited_image directly (actual API response structure)
+        data = {
+          mask_image: responseData.edited_image,
+          new_layers: responseData.new_layers,
+        };
       } else {
         console.error('❌ Unexpected EDIT_API response structure:', responseData);
         throw new Error('Unexpected API response structure');
@@ -236,17 +252,17 @@ class LayerSegmentationService {
       return data;
     } catch (error: any) {
       console.error('❌ Error in editLayer:', error);
-      
+
       // Show network errors in toast
-      if (error.code === 'ERR_NETWORK' || 
-          error.code === 'ERR_NETWORK_CHANGED' ||
-          error.message?.includes('Network Error') ||
-          error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED') ||
-          error.request) {
+      if (error.code === 'ERR_NETWORK' ||
+        error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') ||
+        error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED') ||
+        error.request) {
         toast.error('Network error. Please try again.');
       }
-      
+
       throw error;
     }
   }
@@ -283,28 +299,27 @@ class LayerSegmentationService {
   }
   /**
    * Compose visible layers into a final image
-   * @param visibleLayers - Array of layer URIs that are visible
+   * @param compositeImageUri - Single composite image URI (black background + all visible layers)
    * @param sessionId - Session ID for the API call
    * @returns Final composed image as base64
    */
   async composeLayers(
-    visibleLayers: string[],
+    compositeImageUri: string,
     sessionId: string
   ): Promise<ComposeAPIResponse> {
     try {
-      console.log('🎨 Calling COMPOSE_API with', visibleLayers.length, 'visible layers');
+      console.log('🎨 Calling COMPOSE_API with single composite image');
 
       const formData = new FormData();
 
-      // Append each visible layer as multipart/form-data
-      for (let i = 0; i < visibleLayers.length; i++) {
-        await appendImageToFormData(formData, 'image', visibleLayers[i], {
-          name: `layer_${i}.jpg`,
-          type: 'image/jpeg',
-        });
-      }
+      // Append the single composite image as multipart/form-data
+      // The composite image already contains: black background + Layer 0 + all visible layers
+      await appendImageToFormData(formData, 'image', compositeImageUri, {
+        name: 'composite_image.jpg',
+        type: 'image/jpeg',
+      });
 
-      console.log('🔍 Compose API formData prepared with', visibleLayers.length, 'layers');
+      console.log('🔍 Compose API formData prepared with single composite image');
 
       const response = await axios.post(
         this.composeApiUrl,
@@ -323,7 +338,7 @@ class LayerSegmentationService {
 
       const responseData = response.data;
       console.log('🔍 COMPOSE_API response structure:', Object.keys(responseData));
-      
+
       // Handle different response structures:
       // 1. { result: { image_base64: ... } }
       // 2. { edited_image: ... } (actual API response)
@@ -351,17 +366,17 @@ class LayerSegmentationService {
       return data;
     } catch (error: any) {
       console.error('❌ Error in composeLayers:', error);
-      
+
       // Show network errors in toast
-      if (error.code === 'ERR_NETWORK' || 
-          error.code === 'ERR_NETWORK_CHANGED' ||
-          error.message?.includes('Network Error') ||
-          error.message?.includes('ERR_NETWORK_CHANGED') ||
-          error.message?.includes('net::ERR_NETWORK_CHANGED') ||
-          error.request) {
+      if (error.code === 'ERR_NETWORK' ||
+        error.code === 'ERR_NETWORK_CHANGED' ||
+        error.message?.includes('Network Error') ||
+        error.message?.includes('ERR_NETWORK_CHANGED') ||
+        error.message?.includes('net::ERR_NETWORK_CHANGED') ||
+        error.request) {
         toast.error('Network error. Please try again.');
       }
-      
+
       throw error;
     }
   }
