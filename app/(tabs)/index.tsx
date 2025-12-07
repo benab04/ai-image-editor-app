@@ -329,6 +329,7 @@ export default function HomeScreen() {
               clearAllState();
               setPosterReferenceImage(null);
               setCanvasSizeModalAction('poster');
+              setPosterCanvasUri(whiteImage); 
               setCanvasModalMode('ai');
               setShowCanvasSizeModal(true);
             }}
@@ -360,6 +361,9 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.actionButton}
             onPress={() => {
+              clearAllState();
+              setPosterReferenceImage(null);
+              setPosterCanvasUri(whiteImage);
               setShowCanvasOptionsModal(true);
             }}
           >
@@ -525,6 +529,8 @@ export default function HomeScreen() {
                   onPress={() => {
                     setShowCanvasOptionsModal(false);
                     clearAllState();
+                    setPosterReferenceImage(null);
+                    setPosterCanvasUri(whiteImage); 
                     setCanvasSizeModalAction('canvas');
                     setCanvasModalMode('manual');
                     setTimeout(() => setShowCanvasSizeModal(true), 200);

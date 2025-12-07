@@ -32,7 +32,7 @@ export async function convertImageToBase64(uri: string): Promise<string> {
           }
 
           const blob = await response.blob();
-          
+
           // Convert blob to base64 using FileReader
           const base64String = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -135,7 +135,7 @@ export async function convertImageToBase64(uri: string): Promise<string> {
     try {
       const FileSystem = require('expo-file-system');
       const { readAsStringAsync } = FileSystem;
-      
+
       // console.log('📁 Local file detected, reading...');
       const base64String = await readAsStringAsync(uri, {
         encoding: FileSystem.EncodingType.Base64
@@ -282,7 +282,7 @@ export async function generateBlankCanvas(dimensions: string): Promise<string> {
 
     // For smaller dimensions (common screen sizes), create optimal white canvas
     // Use a solid white 1x1 pixel and scale it - this ensures instant rendering
-    const whitePixelBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+    const whitePixelBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/////wYAAAD/Av4Cl7wAAAAASUVORK5CYII=';
     const whitePixelUri = `data:image/png;base64,${whitePixelBase64}`;
 
     console.log('📄 Creating optimized white canvas');
