@@ -35,6 +35,7 @@ import whiteimg from '../assets/images/white_image.jpeg';
 
 import toast from 'react-hot-toast';
 import { MESSAGE_SETS, useAnimatedMessages } from '../../hooks/useAnimatedMessages';
+import { addNewPrompt } from '../../services/ImageRefineService';
 import LayerSegmentationService from '../../services/LayerSegmentationService';
 import LayersTextPromptService from '../../services/LayersTextPromptService';
 import { GenerateResponse, PosterService } from '../../services/PosterService';
@@ -222,6 +223,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   const [showAIStudioModal, setShowAIStudioModal] = useState(false);
   const [hideBottomActions, setHideBottomActions] = useState(false);
   const [showRefineModal, setShowRefineModal] = useState(false);
+  const [initialRefinePrompt, setInitialRefinePrompt] = useState<string | null>(null);
+  const [initialRefineSliderValue, setInitialRefineSliderValue] = useState<number | null>(null);
+  const [hasKkRequestMade, setHasKkRequestMade] = useState(false);
+  const [prevPrompts, setPrevPrompts] = useState<string[]>([]); // All previous prompts from /api/v1/kk/add
+  const [prevSliders, setPrevSliders] = useState<number[]>([]); // All previous slider values (0-1 range)
+  const [originalImageForKk, setOriginalImageForKk] = useState<string | null>(null); // Original image for /api/v1/kk/process
   const [showSelectOverlay, setShowSelectOverlay] = useState(false);
   const [showSketchColorModal, setShowSketchColorModal] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
@@ -2182,16 +2189,78 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         setReferenceImageForStyle(null);
         setIsReferenceFromPlusButton(false);
       } else if (userPrompt) {
-        // Use GENERATE_ENDPOINT2 for text prompt
+        // Use /api/v1/kk/add endpoint for text prompt
         setSavedPrompt(userPrompt);
         setGeneratedImage(sourceImageUri); // Save the INPUT image for refinement
         console.log('💾 Saved prompt and INPUT image for refinement:', userPrompt);
 
-        result = await StyleTransferByTextandImageService.styleTransferByText(sourceImageUri, userPrompt);
+        // Store the original image for /api/v1/kk/process
+        setOriginalImageForKk(sourceImageUri);
+        
+        console.log('📋 prev_prompts before addNewPrompt:', prevPrompts);
+        console.log('📊 prev_sliders before addNewPrompt:', prevSliders);
+        
+        // Call addNewPrompt with previous prompts and sliders
+        const kkResult = await addNewPrompt(
+          sourceImageUri, 
+          userPrompt, 
+          canvasSessionId ?? undefined,
+          prevPrompts,
+          prevSliders
+        );
+        
+        // Update state with new prompt and slider value
+        const newSliderValue = kkResult.new_slider; // Keep in 0-1 range for API calls
+        const updatedPrompts = [...prevPrompts, userPrompt];
+        const updatedSliders = [...prevSliders, newSliderValue];
+        
+        console.log('📋 prev_prompts after addNewPrompt:', updatedPrompts);
+        console.log('📊 prev_sliders after addNewPrompt:', updatedSliders);
+        
+        setPrevPrompts(updatedPrompts);
+        setPrevSliders(updatedSliders);
+        
+        // Convert base64 to data URI if needed
+        const imageUri = kkResult.image_base64.startsWith('data:') 
+          ? kkResult.image_base64 
+          : `data:image/png;base64,${kkResult.image_base64}`;
+        
+        // Set the display image
+        setPreviousImage(imageBeforeEdit || null);
+        setCurrentImage(imageUri);
+        setHasRedoAvailable(false);
+        setCanvasImage(imageUri);
+        addToHistory(imageUri);
+        setOriginalImage(imageUri);
+        setCapturedCompositeImage(imageUri);
+        setSharedImage(imageUri);
+
+        // Clear doodles after successful generation
+        setCurrentDrawingPaths([]);
+        clearDoodleHistory();
+        setPendingDoodle(null);
+
+        setChatMessages(msgs =>
+          [...msgs, { from: 'ai', text: 'Image generated successfully!' }]
+        );
+
+        setShowPromptModal(false);
+        
+        // Mark that a request has been made to /api/v1/kk/add
+        setHasKkRequestMade(true);
+        
+        // Open ImageRefineModal with the new prompt and slider value
+        // Store the prompt and slider value to pass to ImageRefineModal
+        // Multiply new_slider by 10 to convert from 0-1 range to 0-10 range for the slider
+        setInitialRefinePrompt(userPrompt);
+        setInitialRefineSliderValue(kkResult.new_slider * 10);
+        setShowRefineModal(true);
+        
+        return; // Exit early since we've handled everything
       }
 
       if (result && result.success && result.imageUri) {
-        console.log('✅ Style transfer successful');
+        console.log('✅ Image generated successfully');
 
         setPreviousImage(imageBeforeEdit || null);
         setCurrentImage(result.imageUri);
@@ -3585,7 +3654,11 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
               {/* Strength Control */}
               <TouchableOpacity
-                style={[styles.bottomActionButtonWithLabel, showRefineModal && styles.bottomActionButtonActive]}
+                style={[
+                  styles.bottomActionButtonWithLabel, 
+                  showRefineModal && styles.bottomActionButtonActive,
+                  (!hasKkRequestMade || loading || !currentImage) && styles.bottomActionButtonDisabled
+                ]}
                 onPress={() => {
                   setIsDragDropModeActive(false);
                   setShowRefineModal(true);
@@ -3596,7 +3669,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                   setShowSuggestions(false);
                   setSelectedTool(null);
                 }}
-                disabled={loading || !currentImage}
+                disabled={!hasKkRequestMade || loading || !currentImage}
               >
                 <MaterialIcons
                   name="tune"
@@ -4139,9 +4212,20 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         {/* Image Refine Modal */}
         <ImageRefineModal
           visible={showRefineModal}
-          onClose={() => { setShowRefineModal(false); setSelectedTool(null); }}
+          onClose={() => { 
+            setShowRefineModal(false); 
+            setSelectedTool(null);
+            setInitialRefinePrompt(null);
+            setInitialRefineSliderValue(null);
+          }}
           currentImageUri={currentImage}
-          onImageRefined={(refinedImageUri) => {
+          initialPrompt={initialRefinePrompt}
+          initialSliderValue={initialRefineSliderValue}
+          prevPrompts={prevPrompts}
+          prevSliders={prevSliders}
+          originalImageForKk={originalImageForKk}
+          sessionId={canvasSessionId ?? undefined}
+          onImageRefined={(refinedImageUri, updatedSliders) => {
             console.log('✅ Image refined, updating canvas');
             setPreviousImage(currentImage); // Save current before updating for slider comparison
             setCurrentImage(refinedImageUri);
@@ -4151,6 +4235,12 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             // Don't update generatedImage - keep the original INPUT image for future refinements
             setCapturedCompositeImage(refinedImageUri);
             addToHistory(refinedImageUri);
+            
+            // Update prevSliders if provided
+            if (updatedSliders) {
+              console.log('📊 prev_sliders updated from ImageRefineModal:', updatedSliders);
+              setPrevSliders(updatedSliders);
+            }
             setShowRefineModal(false);
           }}
         />
@@ -4545,6 +4635,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
+  },
+  bottomActionButtonDisabled: {
+    opacity: 0.5,
   },
   bottomActionButton: {
     width: 44,
