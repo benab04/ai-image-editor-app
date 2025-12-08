@@ -3,7 +3,7 @@ import axios from 'axios';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
-import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
+import toast from 'react-hot-toast';
 import {
   ActivityIndicator,
   Dimensions,
@@ -24,8 +24,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { appendImageToFormData, getFormDataAxiosConfig } from '../../utils/formDataUtils';
 import PosterLoading from '../Loading Screens/PosterLoading';
-import toast from 'react-hot-toast';
 import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -1150,6 +1150,10 @@ const styles = StyleSheet.create({
     maxHeight: 100,
     borderWidth: 1,
     borderColor: '#3a3a3c',
+    ...(Platform.OS === 'web' && {
+      outlineStyle: 'none' as any,
+      outlineWidth: 0,
+    }),
   },
   replicateButton: {
     backgroundColor: '#31a8ff',

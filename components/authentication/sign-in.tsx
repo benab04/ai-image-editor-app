@@ -1,7 +1,7 @@
 import { useSignIn } from '@clerk/clerk-expo'
 import { useRouter } from 'expo-router'
 import React from 'react'
-import { ActivityIndicator, Animated, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Animated, Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import SignUpScreen from './sign-up'
 
 export default function SignInPage() {
@@ -148,7 +148,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)'
+    borderColor: 'rgba(255,255,255,0.06)',
+    ...(Platform.OS === 'web' && {
+      outlineStyle: 'none' as any,
+      outlineWidth: 0,
+    }),
   },
   primaryButton: {
     backgroundColor: '#31a8ff',

@@ -9,7 +9,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useRef, useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
@@ -28,96 +28,96 @@ configureReanimatedLogger({
 });
 
 // Suppress semver errors from react-native-reanimated and React DevTools (only on web)
-if (typeof window !== 'undefined' && typeof process !== 'undefined' && process.env.NODE_ENV !== 'production') {
+if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   const originalError = console.error;
   const originalWarn = console.warn;
   const originalOnError = window.onerror;
   
   // Suppress uncaught errors at window level
-  if (typeof window.onerror !== 'undefined') {
-    window.onerror = (message: any, source?: string, lineno?: number, colno?: number, error?: Error) => {
-      const errorMessage = String(message || '');
-      const errorString = error?.toString() || '';
-      const combinedMessage = `${errorMessage} ${errorString}`.toLowerCase();
+  // if (typeof window.onerror !== 'undefined') {
+  //   window.onerror = (message: any, source?: string, lineno?: number, colno?: number, error?: Error) => {
+  //     const errorMessage = String(message || '');
+  //     const errorString = error?.toString() || '';
+  //     const combinedMessage = `${errorMessage} ${errorString}`.toLowerCase();
       
-      // Suppress semver errors
-      if (
-        errorMessage.includes('semver') ||
-        errorMessage.includes('Invalid argument not valid semver') ||
-        errorMessage.match(/semver.*received/i) ||
-        errorMessage.match(/invalid.*semver/i) ||
-        combinedMessage.includes('semver') ||
-        combinedMessage.includes('react devtools') ||
-        errorString.includes('semver')
-      ) {
-        return true; // Suppress error
-      }
+  //     // Suppress semver errors
+  //     if (
+  //       errorMessage.includes('semver') ||
+  //       errorMessage.includes('Invalid argument not valid semver') ||
+  //       errorMessage.match(/semver.*received/i) ||
+  //       errorMessage.match(/invalid.*semver/i) ||
+  //       combinedMessage.includes('semver') ||
+  //       combinedMessage.includes('react devtools') ||
+  //       errorString.includes('semver')
+  //     ) {
+  //       return true; // Suppress error
+  //     }
       
-      // Suppress connection refused errors for handshake
-      if (
-        (errorMessage.includes('ERR_CONNECTION_REFUSED') ||
-         errorMessage.includes('net::ERR_CONNECTION_REFUSED') ||
-         errorMessage.includes('Connection refused')) &&
-        (errorMessage.includes('handshake') || errorMessage.includes('localhost:3000'))
-      ) {
-        return true; // Suppress error
-      }
+  //     // Suppress connection refused errors for handshake
+  //     if (
+  //       (errorMessage.includes('ERR_CONNECTION_REFUSED') ||
+  //        errorMessage.includes('net::ERR_CONNECTION_REFUSED') ||
+  //        errorMessage.includes('Connection refused')) &&
+  //       (errorMessage.includes('handshake') || errorMessage.includes('localhost:3000'))
+  //     ) {
+  //       return true; // Suppress error
+  //     }
       
-      // Call original handler if not suppressed
-      if (originalOnError) {
-        return originalOnError(message, source, lineno, colno, error);
-      }
-      return false;
-    };
-  }
+  //     // Call original handler if not suppressed
+  //     if (originalOnError) {
+  //       return originalOnError(message, source, lineno, colno, error);
+  //     }
+  //     return false;
+  //   };
+  // }
   
-  console.error = (...args: any[]) => {
-    const message = args[0]?.toString() || '';
-    const fullMessage = args.map(arg => String(arg)).join(' ').toLowerCase();
-    const lowerMessage = message.toLowerCase();
+  // console.error = (...args: any[]) => {
+  //   const message = args[0]?.toString() || '';
+  //   const fullMessage = args.map(arg => String(arg)).join(' ').toLowerCase();
+  //   const lowerMessage = message.toLowerCase();
     
-    // Filter out semver errors from react-native-reanimated and React DevTools
-    // Check for various formats including escaped quotes, empty quotes, and backslashes
-    if (
-      lowerMessage.includes('semver') || 
-      lowerMessage.includes('invalid argument not valid semver') || 
-      lowerMessage.includes('not valid semver') ||
-      lowerMessage.includes('react devtools') ||
-      fullMessage.includes('semver') ||
-      fullMessage.includes('react devtools') ||
-      fullMessage.includes('chrome-extension://fmkadmapgofadopljbjfkapdkoienihi') ||
-      message.match(/semver.*received/i) ||
-      message.match(/invalid.*semver/i) ||
-      message.match(/semver.*\(.*received\)/i) ||
-      message.includes('Invalid argument not valid semver')
-    ) {
-      // Suppress this specific error silently
-      return;
-    }
+  //   // Filter out semver errors from react-native-reanimated and React DevTools
+  //   // Check for various formats including escaped quotes, empty quotes, and backslashes
+  //   if (
+  //     lowerMessage.includes('semver') || 
+  //     lowerMessage.includes('invalid argument not valid semver') || 
+  //     lowerMessage.includes('not valid semver') ||
+  //     lowerMessage.includes('react devtools') ||
+  //     fullMessage.includes('semver') ||
+  //     fullMessage.includes('react devtools') ||
+  //     fullMessage.includes('chrome-extension://fmkadmapgofadopljbjfkapdkoienihi') ||
+  //     message.match(/semver.*received/i) ||
+  //     message.match(/invalid.*semver/i) ||
+  //     message.match(/semver.*\(.*received\)/i) ||
+  //     message.includes('Invalid argument not valid semver')
+  //   ) {
+  //     // Suppress this specific error silently
+  //     return;
+  //   }
     
-    // Suppress expected connection errors for handshake (handled gracefully with dummy mode)
-    // Check for various formats: ERR_CONNECTION_REFUSED, net::ERR_CONNECTION_REFUSED, etc.
-    if (
-      (lowerMessage.includes('err_connection_refused') || 
-       lowerMessage.includes('network error') ||
-       lowerMessage.includes('connection refused') ||
-       lowerMessage.includes('net::err_connection_refused') ||
-       fullMessage.includes('err_connection_refused') ||
-       fullMessage.includes('net::err_connection_refused') ||
-       message.includes('ERR_CONNECTION_REFUSED') ||
-       message.includes('net::ERR_CONNECTION_REFUSED')) &&
-      (fullMessage.includes('/auth/handshake') || 
-       fullMessage.includes('handshake') ||
-       fullMessage.includes('localhost:3000') ||
-       message.includes('handshake') ||
-       message.includes('/api/v1/auth/handshake'))
-    ) {
-      // Suppress connection refused errors for handshake endpoint (expected when backend is not running)
-      return;
-    }
+  //   // Suppress expected connection errors for handshake (handled gracefully with dummy mode)
+  //   // Check for various formats: ERR_CONNECTION_REFUSED, net::ERR_CONNECTION_REFUSED, etc.
+  //   if (
+  //     (lowerMessage.includes('err_connection_refused') || 
+  //      lowerMessage.includes('network error') ||
+  //      lowerMessage.includes('connection refused') ||
+  //      lowerMessage.includes('net::err_connection_refused') ||
+  //      fullMessage.includes('err_connection_refused') ||
+  //      fullMessage.includes('net::err_connection_refused') ||
+  //      message.includes('ERR_CONNECTION_REFUSED') ||
+  //      message.includes('net::ERR_CONNECTION_REFUSED')) &&
+  //     (fullMessage.includes('/auth/handshake') || 
+  //      fullMessage.includes('handshake') ||
+  //      fullMessage.includes('localhost:3000') ||
+  //      message.includes('handshake') ||
+  //      message.includes('/api/v1/auth/handshake'))
+  //   ) {
+  //     // Suppress connection refused errors for handshake endpoint (expected when backend is not running)
+  //     return;
+  //   }
     
-    originalError.apply(console, args);
-  };
+  //   originalError.apply(console, args);
+  // };
   
   console.warn = (...args: any[]) => {
     const message = args[0]?.toString() || '';

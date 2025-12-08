@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -235,6 +236,10 @@ const styles = StyleSheet.create({
         fontSize: 16,
         minHeight: 80,
         textAlignVertical: 'top',
+        ...(Platform.OS === 'web' && {
+            outlineStyle: 'none' as any,
+            outlineWidth: 0,
+        }),
     },
     buttonRow: {
         flexDirection: 'row',

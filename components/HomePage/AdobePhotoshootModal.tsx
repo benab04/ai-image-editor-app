@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, { useState } from 'react';
 import {
     Modal,
+    Platform,
     StyleSheet,
     Text,
     TextInput,
@@ -216,11 +217,19 @@ const styles = StyleSheet.create({
         borderColor: 'rgba(255, 255, 255, 0.1)',
         padding: 16,
         minHeight: 120,
+        ...(Platform.OS === 'web' && {
+            outlineStyle: 'none' as any,
+            outlineWidth: 0,
+        }),
     },
     textInput: {
         color: '#ffffff',
         fontSize: 14,
         flex: 1,
+        ...(Platform.OS === 'web' && {
+            outlineStyle: 'none' as any,
+            outlineWidth: 0,
+        }),
     },
     characterCount: {
         fontSize: 12,

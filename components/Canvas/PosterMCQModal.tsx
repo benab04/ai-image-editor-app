@@ -4,6 +4,7 @@ import {
     ActivityIndicator,
     Image,
     Modal,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -611,6 +612,10 @@ const styles = StyleSheet.create({
         borderColor: '#30363d',
         minHeight: 80,
         textAlignVertical: 'top',
+        ...(Platform.OS === 'web' && {
+        outlineStyle: 'none' as any,
+        outlineWidth: 0,
+        }),
     },
     customTextInputDisabled: {
         opacity: 0.5,

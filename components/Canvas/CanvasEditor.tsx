@@ -3855,6 +3855,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     )}
 
                     <View style={styles.inputContainer}>
+                    <TouchableOpacity
+                      style={styles.micButton}
+                      onPress={handleMicPress}
+                      disabled={loading}
+                    >
+                      <MaterialIcons
+                        name="mic-none"
+                        size={24}
+                        color="#ffffff"
+                      />
+                    </TouchableOpacity>
                       <TextInput
                         ref={promptInputRef}
                         style={[
@@ -4626,6 +4637,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 18,
     backgroundColor: '#2d2d2d6a',
+    
   },
   micButton: {
     padding: 4,
@@ -4648,13 +4660,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.50)',
     justifyContent: 'flex-end',
+    marginLeft: 16,
+    marginRight: 16,
   },
   promptPanel: {
-    backgroundColor: '#19191b',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingTop: 16,
-    paddingBottom: 5,
   },
   chatScroll: {
     paddingHorizontal: 16,
@@ -4700,23 +4711,30 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 12,
-    marginBottom: 12,
-    marginTop: 3, // Moved up by 5px (was 8, now 3)
-    borderRadius: 24,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    paddingBottom: 5,
+    marginHorizontal: 8,
+    marginBottom: 24,
+    marginTop: -1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     gap: 8,
-    backgroundColor: '#2a2a2c',
+    backgroundColor: '#2d2d2d',
+    borderRadius: 24,
   },
   textInput: {
     flex: 1,
     fontSize: 15,
-    maxHeight: 80,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 0,
     color: '#ffffff',
+    backgroundColor: '#2d2d2d6a',
+    borderRadius: 18,
+    textAlignVertical: 'center',
+    ...(Platform.OS === 'web' && {
+      outlineStyle: 'none' as any,
+      outlineWidth: 0,
+    }),
+    alignContent: 'center',
+    alignItems: 'center'
   },
   textInputDisabled: {
     opacity: 0.5,

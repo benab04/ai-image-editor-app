@@ -7,13 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCanvas } from '../../contexts/CanvasContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { useImage } from '../../contexts/ImageContext';
-import { PosterService, GenerateResponse } from '../../services/PosterService';
+import { GenerateResponse, PosterService } from '../../services/PosterService';
+import whiteimg from '../assets/images/white_image.jpeg';
 import AdobeStockModal from '../HomePage/AdobeStockModal';
+import PosterLoading from '../Loading Screens/PosterLoading';
 import IdeationModal from './IdeationModal';
 import PosterMCQModal from './PosterMCQModal';
-import PosterLoading from '../Loading Screens/PosterLoading';
 import ShareModal from './ShareModal';
-import whiteimg from '../assets/images/white_image.jpeg';
 
 // Props: visible, onClose, onSend, onAddReferenceImage, referenceImage, canvasUri
 export default function PosterOpeningModal({
@@ -1161,6 +1161,10 @@ const styles = StyleSheet.create({
         fontSize: 16,
         paddingHorizontal: 12,
         paddingVertical: 8,
+        ...(Platform.OS === 'web' && {
+        outlineStyle: 'none' as any,
+        outlineWidth: 0,
+        }),
     },
     micButton: {
         padding: 8,
