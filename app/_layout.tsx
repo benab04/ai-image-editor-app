@@ -10,7 +10,7 @@ import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
@@ -32,14 +32,14 @@ if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   const originalError = console.error;
   const originalWarn = console.warn;
   const originalOnError = window.onerror;
-  
+
   // Suppress uncaught errors at window level
   // if (typeof window.onerror !== 'undefined') {
   //   window.onerror = (message: any, source?: string, lineno?: number, colno?: number, error?: Error) => {
   //     const errorMessage = String(message || '');
   //     const errorString = error?.toString() || '';
   //     const combinedMessage = `${errorMessage} ${errorString}`.toLowerCase();
-      
+
   //     // Suppress semver errors
   //     if (
   //       errorMessage.includes('semver') ||
@@ -52,7 +52,7 @@ if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   //     ) {
   //       return true; // Suppress error
   //     }
-      
+
   //     // Suppress connection refused errors for handshake
   //     if (
   //       (errorMessage.includes('ERR_CONNECTION_REFUSED') ||
@@ -62,7 +62,7 @@ if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   //     ) {
   //       return true; // Suppress error
   //     }
-      
+
   //     // Call original handler if not suppressed
   //     if (originalOnError) {
   //       return originalOnError(message, source, lineno, colno, error);
@@ -70,12 +70,12 @@ if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   //     return false;
   //   };
   // }
-  
+
   // console.error = (...args: any[]) => {
   //   const message = args[0]?.toString() || '';
   //   const fullMessage = args.map(arg => String(arg)).join(' ').toLowerCase();
   //   const lowerMessage = message.toLowerCase();
-    
+
   //   // Filter out semver errors from react-native-reanimated and React DevTools
   //   // Check for various formats including escaped quotes, empty quotes, and backslashes
   //   if (
@@ -94,7 +94,7 @@ if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   //     // Suppress this specific error silently
   //     return;
   //   }
-    
+
   //   // Suppress expected connection errors for handshake (handled gracefully with dummy mode)
   //   // Check for various formats: ERR_CONNECTION_REFUSED, net::ERR_CONNECTION_REFUSED, etc.
   //   if (
@@ -115,14 +115,14 @@ if (typeof window !== 'undefined' && typeof process !== 'undefined') {
   //     // Suppress connection refused errors for handshake endpoint (expected when backend is not running)
   //     return;
   //   }
-    
+
   //   originalError.apply(console, args);
   // };
-  
+
   console.warn = (...args: any[]) => {
     const message = args[0]?.toString() || '';
     const fullMessage = args.map(arg => String(arg)).join(' ').toLowerCase();
-    
+
     // Filter out expected warnings that are handled gracefully
     if (
       message.includes('Backend unreachable, falling back to dummy mode') ||
@@ -226,6 +226,29 @@ function AppContent() {
 }
 
 export default function RootLayout() {
+  // Prevent body/html scrolling on web
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      // Set body and html to 100% height and prevent overflow
+      document.documentElement.style.height = '100%';
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.height = '100%';
+      document.body.style.overflow = 'hidden';
+      document.body.style.margin = '0';
+      document.body.style.padding = '0';
+
+      // Cleanup on unmount
+      return () => {
+        document.documentElement.style.height = '';
+        document.documentElement.style.overflow = '';
+        document.body.style.height = '';
+        document.body.style.overflow = '';
+        document.body.style.margin = '';
+        document.body.style.padding = '';
+      };
+    }
+  }, []);
+
   const publishableKey =
     (process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY as string | undefined) ||
     (process.env.CLERK_PUBLISHABLE_KEY as string | undefined) ||
@@ -303,13 +326,28 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#000000',
+    ...(Platform.OS === 'web' && {
+      height: '100vh' as any,
+      maxHeight: '100vh' as any,
+      overflow: 'hidden' as any,
+    }),
   },
   background: {
     flex: 1,
     backgroundColor: '#000000',
+    ...(Platform.OS === 'web' && {
+      height: '100%' as any,
+      maxHeight: '100%' as any,
+      overflow: 'hidden' as any,
+    }),
   },
   safeArea: {
     flex: 1,
     backgroundColor: '#000000',
+    ...(Platform.OS === 'web' && {
+      height: '100%' as any,
+      maxHeight: '100%' as any,
+      overflow: 'hidden' as any,
+    }),
   },
 });

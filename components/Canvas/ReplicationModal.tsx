@@ -16,6 +16,7 @@ import {
   PanResponderGestureState,
   PanResponderInstance,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,7 +31,7 @@ import ReplicationLoadingAnimation from './ReplicationLoadingAnimation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
-const API_TIMEOUT = 180000; // 3 minutes
+const API_TIMEOUT = 3000000;
 const API_BASE = process.env.EXPO_PUBLIC_ADOBE_API_BASE;
 
 // Rate limiting tracker
@@ -437,7 +438,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       // Ensure API_BASE doesn't have trailing slash and construct proper URL
       const apiBase = API_BASE?.replace(/\/+$/, ''); // Remove trailing slashes
       const apiUrl = `${apiBase}/api/v1/replicate`;
-      
+
       console.log('📤 Sending multipart form with:', {
         user_prompt: parameters.trim() || 'none',
         original_image: 'attached',
@@ -487,16 +488,16 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
         let imageBase64: string | null = null;
         let fluxPrompt: string = '';
-        
+
         // Handle new response schema - edited_image_base64 is directly in response.data
         if (response.data?.edited_image_base64) {
           imageBase64 = response.data.edited_image_base64;
           fluxPrompt = response.data.flux_prompt || '';
-          
+
           console.log('✅ Found edited_image_base64 in response');
           console.log('📝 Flux prompt:', fluxPrompt || 'Not provided');
           console.log('📐 Image base64 length:', imageBase64?.length || 0);
-          
+
           // Log attributes if available (for debugging)
           if (response.data.full_attributes) {
             console.log('🎨 Full attributes available:', Object.keys(response.data.full_attributes || {}));
@@ -521,10 +522,10 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
 
         if (imageBase64) {
           console.log('🖼️ Replicated image received');
-          
+
           // Clean the base64 string - remove any whitespace, newlines, or data URI prefix
           let cleanBase64 = imageBase64.trim().replace(/\s/g, '');
-          
+
           // Remove data URI prefix if present
           if (cleanBase64.startsWith('data:')) {
             const commaIndex = cleanBase64.indexOf(',');
@@ -532,7 +533,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
               cleanBase64 = cleanBase64.substring(commaIndex + 1);
             }
           }
-          
+
           // Determine image type from base64 signature
           // JPEG base64 starts with /9j/4AAQ or i/9j/
           // PNG base64 starts with iVBORw0KGgo
@@ -545,14 +546,14 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
           } else if (cleanBase64.startsWith('UklGR')) {
             imageType = 'image/webp';
           }
-          
+
           console.log('🖼️ Detected image type:', imageType);
           console.log('📏 Clean base64 length:', cleanBase64.length);
           console.log('🔍 Base64 signature (first 20 chars):', cleanBase64.substring(0, 20));
-          
+
           // Create data URI - always create fresh data URI for web (no cache)
           const finalImageUri = `data:${imageType};base64,${cleanBase64}`;
-          
+
           console.log('✅ Final image URI format:', finalImageUri.substring(0, 50) + '...');
           console.log('📏 Image URI length:', finalImageUri.length);
 
@@ -594,16 +595,16 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
         status: error.response?.status,
         statusText: error.response?.statusText,
       });
-      
+
       setShowLoadingAnimation(false);
       // Hide loading screen on error
       if (onReplicationError) {
         onReplicationError();
       }
-      
+
       // Extract detailed error message
       let errorMessage = 'Unknown error occurred';
-      
+
       // Check for specific error types
       if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         // Timeout error handling
@@ -631,13 +632,13 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
       } else if (error.response?.data?.message) {
         errorMessage = error.response.data.message;
       } else if (error.response?.data?.detail) {
-        errorMessage = typeof error.response.data.detail === 'string' 
-          ? error.response.data.detail 
+        errorMessage = typeof error.response.data.detail === 'string'
+          ? error.response.data.detail
           : JSON.stringify(error.response.data.detail);
       } else if (error.message) {
         errorMessage = error.message;
       }
-      
+
       console.error('❌ Final error message:', errorMessage);
       toast.error(`Replication failed: ${errorMessage}`);
     } finally {
@@ -713,8 +714,13 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
                   </TouchableOpacity>
                 </View>
 
-                {/* Content */}
-                <View style={styles.content}>
+                {/* Content - Scrollable */}
+                <ScrollView
+                  style={styles.scrollView}
+                  contentContainerStyle={styles.contentContainer}
+                  showsVerticalScrollIndicator={true}
+                  keyboardShouldPersistTaps="handled"
+                >
                   {!referenceImage ? (
                     // Upload Area
                     <TouchableOpacity
@@ -784,7 +790,7 @@ export default function ReplicationModal({ visible, onClose, targetImage, onRefe
                       </TouchableOpacity>
                     </View>
                   )}
-                </View>
+                </ScrollView>
               </View>
             </TouchableWithoutFeedback>
           </KeyboardAvoidingView>
@@ -1052,11 +1058,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a1a1a',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingBottom: 20,
-    maxHeight: '70%',
+    maxHeight: '90%',
+    flexDirection: 'column',
   },
   modalContainerKeyboardOpen: {
-    maxHeight: '80%',
+    maxHeight: '95%',
   },
   header: {
     flexDirection: 'row',
@@ -1066,6 +1072,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#333',
+    flexShrink: 0,
   },
   headerTitle: {
     fontSize: 20,
@@ -1074,6 +1081,14 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     padding: 4,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  contentContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 20,
   },
   content: {
     paddingHorizontal: 20,
