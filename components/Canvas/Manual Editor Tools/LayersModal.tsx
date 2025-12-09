@@ -521,12 +521,24 @@ export default function LayersModal({
                             onPress={() => handleIsolateLayer(layer.id)}
                             activeOpacity={0.7}
                           >
-                            <Text style={[styles.layerName, isDarkMode && styles.textDark, !layer.visible && styles.layerNameHidden]}>
-                              {layer.name}
-                            </Text>
-                            <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
-                              {layer.opacity}%
-                            </Text>
+                            {!isOptionsMenuOpen && (
+                              <Text
+                                style={[
+                                  styles.layerName,
+                                  isDarkMode && styles.layerNameDark,
+                                  !layer.visible && styles.layerNameHidden
+                                ]}
+                                numberOfLines={1}
+                                ellipsizeMode="tail"
+                              >
+                                {layer.name}
+                              </Text>
+                            )}
+                            {!isOptionsMenuOpen && (
+                              <Text style={[styles.layerStatus, isDarkMode && styles.layerStatusDark]}>
+                                {layer.opacity}%
+                              </Text>
+                            )}
                           </TouchableOpacity>
                         </View>
 
@@ -688,6 +700,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0, // Allow flex to shrink properly
+    marginRight: 8, // Add margin to prevent overlap
   },
   layerThumbnailContainer: {
     width: 60,
@@ -731,6 +745,7 @@ const styles = StyleSheet.create({
   layerInfo: {
     marginLeft: 12,
     flex: 1,
+    minWidth: 0, // Allow flex to shrink properly
   },
   layerNameHidden: {
     opacity: 0.5,
@@ -741,6 +756,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 4,
+    flexShrink: 1, // Allow text to shrink if needed
+  },
+  layerNameDark: {
+    color: '#ffffff',
   },
   layerStatus: {
     color: '#999',
@@ -753,6 +772,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     position: 'relative',
+    flexShrink: 0, // Prevent actions from shrinking
   },
   optionsMenuContainer: {
     position: 'relative',
