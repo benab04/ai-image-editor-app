@@ -110,12 +110,15 @@ export default function ImageRefineModal({
             setProcessing(true);
             setError(null);
 
+            // Normalize all slider values to 0-1 range by dividing by 10
             const updatedPrevSliders = prevPrompts.map((prompt, index) => {
                 const userPrompt = userPrompts.find(p => p.prompt === prompt);
                 if (userPrompt) {
-                    return userPrompt.value / 10;
+                    return userPrompt.value / 10; // Convert from 0-10 to 0-1
                 }
-                return prevSliders[index] || 0;
+                // If no userPrompt found, use prevSliders value and normalize if needed
+                const sliderValue = prevSliders[index] || 0;
+                return sliderValue > 1 ? sliderValue / 10 : sliderValue;
             });
 
             console.log('🎨 Processing prompts via /api/v1/kk/process');

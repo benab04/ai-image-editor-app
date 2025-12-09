@@ -325,10 +325,16 @@ export async function addNewPrompt(
             name: 'image.jpg',
         });
 
+        // Normalize prev_sliders to 0-1 range by dividing by 10 for each element
+        const normalizedPrevSliders = prevSliders.map(slider => slider / 10);
+        
         formData.append('session_id', finalSessionId);
         formData.append('new_prompt', newPrompt);
-        formData.append('prev_slider', JSON.stringify(prevSliders));
+        formData.append('prev_slider', JSON.stringify(normalizedPrevSliders));
         formData.append('prev_prompts', JSON.stringify(prevPrompts));
+        
+        console.log('📊 prev_sliders (before normalization):', prevSliders);
+        console.log('📊 prev_sliders (normalized to 0-1 by /10):', normalizedPrevSliders);
 
         const response = await axios.post<{ image_base64: string; new_slider: number }>(
             KK_ADD_ENDPOINT,
@@ -342,6 +348,8 @@ export async function addNewPrompt(
         if (response.data.image_base64 && response.data.new_slider !== undefined) {
             console.log('✅ Add new prompt successful');
             console.log('📊 New slider value:', response.data.new_slider);
+
+
             return {
                 image_base64: response.data.image_base64,
                 new_slider: response.data.new_slider,
@@ -405,9 +413,16 @@ export async function processKkPrompt(
         console.log('   - Image type: image/jpeg');
         console.log('   - Image name: image.jpg');
 
+        // Normalize prev_sliders to 0-1 range by dividing by 10 (if values are > 1, they're in 0-10 range)
+        const normalizedPrevSliders = prevSliders.map(slider => slider > 1 ? slider / 10 : slider);
+        
         formData.append('session_id', finalSessionId);
         formData.append('prev_prompts', JSON.stringify(prevPrompts));
-        formData.append('prev_slides', JSON.stringify(prevSliders));
+        formData.append('prev_slider', JSON.stringify(normalizedPrevSliders));
+        
+        console.log('📊 prev_sliders (before normalization):', prevSliders);
+        console.log('📊 prev_sliders (normalized to 0-1 by /10):', normalizedPrevSliders);
+
 
         const response = await axios.post<{ image_base64: string }>(
             KK_PROCESS_ENDPOINT,
