@@ -2051,6 +2051,204 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
   };
 
   const handleImageEditing = async (userPrompt: string) => {
+    // NEW: When layers exist and user types in text box, compose visible layers and send to /edit
+    // This handles the case when user types in text box while layers are active
+    if (layers.length > 0 && userPrompt && !referenceImageForStyle) {
+      console.log('🎨 Layers mode active: Composing visible layers and sending to /edit');
+      console.log('🔍 hasLayerized:', hasLayerized, 'layers.length:', layers.length, 'userPrompt:', userPrompt);
+
+      try {
+        setLoading(true);
+        setCurrentApiType('styleTransfer');
+
+        // Get all visible layers (including layer0 if visible)
+        const layer0: { id: string; uri: string; maskUri?: string; name: string; visible: boolean; opacity: number } | null =
+          (baseLayer0Image || originalImage || currentImage) ? {
+            id: 'layer-0',
+            uri: baseLayer0Image || originalImage || currentImage || '',
+            name: 'Layer 0',
+            visible: layer0Visible,
+            opacity: 100,
+          } : null;
+
+        const allLayers = layer0 ? [layer0, ...layers] : layers;
+        const visibleLayers = allLayers.filter(l => l.visible);
+
+        console.log('🔍 Total layers:', allLayers.length, 'Visible layers:', visibleLayers.length);
+        console.log('🔍 Layer0 visible:', layer0Visible, 'Non-layer0 visible:', layers.filter(l => l.visible).length);
+
+        if (visibleLayers.length === 0) {
+          toast.error('Please make at least one layer visible');
+          setLoading(false);
+          setCurrentApiType(null);
+          return;
+        }
+
+        // Get image dimensions from base Layer 0 or first visible layer
+        const imageForDimensions = baseLayer0Image || originalImage || currentImage || visibleLayers[0].uri;
+        if (!imageForDimensions) {
+          toast.error('No image available for composition');
+          setCurrentApiType(null);
+          return;
+        }
+
+        const imageDimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+          Image.getSize(
+            imageForDimensions,
+            (width, height) => resolve({ width, height }),
+            (error) => reject(error)
+          );
+        });
+
+        // Build array of visible layer URIs for composition
+        const visibleLayerUris: string[] = [];
+        if (layer0Visible && layer0) {
+          visibleLayerUris.push(layer0.uri);
+        }
+        visibleLayerUris.push(...visibleLayers.filter(l => l.id !== 'layer-0').map(l => l.uri));
+
+        // Compose all visible layers into a single image
+        console.log(`🎨 Composing ${visibleLayerUris.length} visible layers for /edit API call`);
+        const composedImage = await compositeLayersOnBlackCanvas(
+          visibleLayerUris,
+          imageDimensions.width,
+          imageDimensions.height
+        );
+
+        // Send composed image to /edit endpoint
+        console.log('📤 Sending composed visible layers to /api/v1/edit');
+        const editResult = await LayerSegmentationService.editLayer(
+          composedImage,
+          userPrompt
+        );
+
+        if (!editResult || !editResult.mask_image) {
+          throw new Error('No image returned from /edit API');
+        }
+
+        const editedImageUri = LayerSegmentationService.base64ToDataUri(editResult.mask_image);
+        console.log('✅ Received edited image from /edit API');
+
+        // Determine if multiple layers or single layer were involved
+        // Count non-layer0 visible layers
+        const nonLayer0VisibleLayers = visibleLayers.filter(l => l.id !== 'layer-0');
+        // Multiple layers if: more than 1 non-layer0 layer, OR layer0 + at least 1 other layer
+        const isMultipleLayers = nonLayer0VisibleLayers.length > 1 || (layer0Visible && nonLayer0VisibleLayers.length > 0);
+
+        if (isMultipleLayers) {
+          // Multiple layers involved: add response as a new layer
+          console.log('➕ Multiple layers involved: Adding edited image as new layer');
+          const newLayerId = `layer-${Date.now()}`;
+          const newLayer = {
+            id: newLayerId,
+            uri: editedImageUri,
+            maskUri: editedImageUri,
+            name: `Edited Layer ${layers.length + 1}`,
+            visible: true,
+            opacity: 100,
+          };
+          setLayers(prev => [...prev, newLayer]);
+
+          // Re-compose all visible layers including the new one
+          const updatedVisibleLayerUris: string[] = [];
+          if (layer0Visible && layer0) {
+            updatedVisibleLayerUris.push(layer0.uri);
+          }
+          updatedVisibleLayerUris.push(...layers.filter(l => l.visible).map(l => l.uri));
+          updatedVisibleLayerUris.push(editedImageUri);
+
+          const finalComposedImage = await compositeLayersOnBlackCanvas(
+            updatedVisibleLayerUris,
+            imageDimensions.width,
+            imageDimensions.height
+          );
+
+          setPreviousImage(currentImage);
+          setCurrentImage(finalComposedImage);
+          setHasRedoAvailable(false);
+          setCanvasImage(finalComposedImage);
+          addToHistory(finalComposedImage);
+          setCapturedCompositeImage(finalComposedImage);
+          setSharedImage(finalComposedImage);
+        } else {
+          // Single layer involved: replace that layer
+          console.log('🔄 Single layer involved: Replacing layer with edited image');
+          // If only layer0 is visible, or only one non-layer0 layer is visible
+          const targetLayer = nonLayer0VisibleLayers.length === 1
+            ? nonLayer0VisibleLayers[0]
+            : (layer0Visible && nonLayer0VisibleLayers.length === 0 && layer0 ? layer0 : null);
+
+          if (targetLayer && targetLayer.id !== 'layer-0') {
+            // Replace the specific layer
+            const updatedLayers = layers.map(layer => {
+              if (layer.id === targetLayer.id) {
+                return { ...layer, uri: editedImageUri, maskUri: editedImageUri };
+              }
+              return layer;
+            });
+            setLayers(updatedLayers);
+
+            // Re-compose all visible layers
+            const updatedVisibleLayerUris: string[] = [];
+            if (layer0Visible && layer0) {
+              updatedVisibleLayerUris.push(layer0.uri);
+            }
+            updatedVisibleLayerUris.push(...updatedLayers.filter(l => l.visible).map(l => l.uri));
+
+            const finalComposedImage = await compositeLayersOnBlackCanvas(
+              updatedVisibleLayerUris,
+              imageDimensions.width,
+              imageDimensions.height
+            );
+
+            setPreviousImage(currentImage);
+            setCurrentImage(finalComposedImage);
+            setHasRedoAvailable(false);
+            setCanvasImage(finalComposedImage);
+            addToHistory(finalComposedImage);
+            setCapturedCompositeImage(finalComposedImage);
+            setSharedImage(finalComposedImage);
+          } else if (targetLayer && targetLayer.id === 'layer-0') {
+            // Editing Layer 0: update base image
+            setPreviousImage(currentImage);
+            setCurrentImage(editedImageUri);
+            setHasRedoAvailable(false);
+            setCanvasImage(editedImageUri);
+            addToHistory(editedImageUri);
+            setOriginalImage(editedImageUri);
+            setBaseLayer0Image(editedImageUri);
+            setCapturedCompositeImage(editedImageUri);
+            setSharedImage(editedImageUri);
+          }
+        }
+
+        setChatMessages(msgs =>
+          [...msgs, { from: 'ai', text: 'Layers edited successfully!' }]
+        );
+        setShowPromptModal(false);
+        setLoading(false);
+        setCurrentApiType(null);
+        animatedMessages.reset();
+        return;
+      } catch (err: any) {
+        let errMessage = "Layer editing failed. Please try again.";
+        if (err.code === 'ERR_NETWORK' || err.code === 'ERR_NETWORK_CHANGED' ||
+          err.message?.includes('Network Error') || err.message?.includes('ERR_NETWORK_CHANGED') ||
+          err.message?.includes('net::ERR_NETWORK_CHANGED')) {
+          errMessage = "Network error. Please try again.";
+        } else if (err.message) {
+          errMessage = err.message;
+        }
+        console.error('❌ Error in layers mode editing:', err);
+        toast.error(errMessage);
+        setChatMessages((msgs: ChatMessage[]) => [...msgs, { from: "ai", text: errMessage }]);
+        setLoading(false);
+        setCurrentApiType(null);
+        animatedMessages.reset();
+        return;
+      }
+    }
+
     // If layers exist, use the new layers_text_prompt service
     if (hasLayerized && layers.length > 0 && userPrompt && !referenceImageForStyle) {
       // Check layer visibility and get the layer to use
@@ -2196,35 +2394,35 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
 
         // Store the original image for /api/v1/kk/process
         setOriginalImageForKk(sourceImageUri);
-        
+
         console.log('📋 prev_prompts before addNewPrompt:', prevPrompts);
         console.log('📊 prev_sliders before addNewPrompt:', prevSliders);
-        
+
         // Call addNewPrompt with previous prompts and sliders
         const kkResult = await addNewPrompt(
-          sourceImageUri, 
-          userPrompt, 
+          sourceImageUri,
+          userPrompt,
           canvasSessionId ?? undefined,
           prevPrompts,
           prevSliders
         );
-        
+
         // Update state with new prompt and slider value
         const newSliderValue = kkResult.new_slider; // Keep in 0-1 range for API calls
         const updatedPrompts = [...prevPrompts, userPrompt];
         const updatedSliders = [...prevSliders, newSliderValue];
-        
+
         console.log('📋 prev_prompts after addNewPrompt:', updatedPrompts);
         console.log('📊 prev_sliders after addNewPrompt:', updatedSliders);
-        
+
         setPrevPrompts(updatedPrompts);
         setPrevSliders(updatedSliders);
-        
+
         // Convert base64 to data URI if needed
-        const imageUri = kkResult.image_base64.startsWith('data:') 
-          ? kkResult.image_base64 
+        const imageUri = kkResult.image_base64.startsWith('data:')
+          ? kkResult.image_base64
           : `data:image/png;base64,${kkResult.image_base64}`;
-        
+
         // Set the display image
         setPreviousImage(imageBeforeEdit || null);
         setCurrentImage(imageUri);
@@ -2245,17 +2443,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         );
 
         setShowPromptModal(false);
-        
+
         // Mark that a request has been made to /api/v1/kk/add
         setHasKkRequestMade(true);
-        
+
         // Open ImageRefineModal with the new prompt and slider value
         // Store the prompt and slider value to pass to ImageRefineModal
         // Multiply new_slider by 10 to convert from 0-1 range to 0-10 range for the slider
         setInitialRefinePrompt(userPrompt);
         setInitialRefineSliderValue(kkResult.new_slider * 10);
         setShowRefineModal(true);
-        
+
         return; // Exit early since we've handled everything
       }
 
@@ -3655,7 +3853,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
               {/* Strength Control */}
               <TouchableOpacity
                 style={[
-                  styles.bottomActionButtonWithLabel, 
+                  styles.bottomActionButtonWithLabel,
                   showRefineModal && styles.bottomActionButtonActive,
                   (!hasKkRequestMade || loading || !currentImage) && styles.bottomActionButtonDisabled
                 ]}
@@ -3928,17 +4126,17 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
                     )}
 
                     <View style={styles.inputContainer}>
-                    <TouchableOpacity
-                      style={styles.micButton}
-                      onPress={handleMicPress}
-                      disabled={loading}
-                    >
-                      <MaterialIcons
-                        name="mic-none"
-                        size={24}
-                        color="#ffffff"
-                      />
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.micButton}
+                        onPress={handleMicPress}
+                        disabled={loading}
+                      >
+                        <MaterialIcons
+                          name="mic-none"
+                          size={24}
+                          color="#ffffff"
+                        />
+                      </TouchableOpacity>
                       <TextInput
                         ref={promptInputRef}
                         style={[
@@ -4212,8 +4410,8 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
         {/* Image Refine Modal */}
         <ImageRefineModal
           visible={showRefineModal}
-          onClose={() => { 
-            setShowRefineModal(false); 
+          onClose={() => {
+            setShowRefineModal(false);
             setSelectedTool(null);
             setInitialRefinePrompt(null);
             setInitialRefineSliderValue(null);
@@ -4235,7 +4433,7 @@ export default function CanvasEditor({ canvasSize, dimensions }: { canvasSize: s
             // Don't update generatedImage - keep the original INPUT image for future refinements
             setCapturedCompositeImage(refinedImageUri);
             addToHistory(refinedImageUri);
-            
+
             // Update prevSliders if provided
             if (updatedSliders) {
               console.log('📊 prev_sliders updated from ImageRefineModal:', updatedSliders);
@@ -4730,7 +4928,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 18,
     backgroundColor: '#2d2d2d6a',
-    
+
   },
   micButton: {
     padding: 4,
