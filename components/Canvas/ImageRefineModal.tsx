@@ -70,7 +70,7 @@ export default function ImageRefineModal({
             setUserPrompts(prevPrompts => {
                 const promptExists = prevPrompts.some(p => p.prompt === initialPrompt);
 
-                if (!promptExists && prevPrompts.length < 2) {
+                if (!promptExists) {
                     const newPrompt = {
                         id: `user-${Date.now()}`,
                         prompt: initialPrompt,
