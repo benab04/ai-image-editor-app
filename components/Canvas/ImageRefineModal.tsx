@@ -45,15 +45,15 @@ export default function ImageRefineModal({
     sessionId,
 }: ImageRefineModalProps) {
     const { savedPrompt, generatedImage } = usePromptSaving();
-    
+
     const activeImage = currentImageUri || generatedImage;
     const activePrompt = savedPrompt || 'enhance image';
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    
+
     // User prompts from /api/v1/kk/add endpoint only
     const [userPrompts, setUserPrompts] = useState<{ id: string; prompt: string; value: number }[]>([]);
-    
+
     // State to lock scrollview while sliding
     const [scrollEnabled, setScrollEnabled] = useState(true);
 
@@ -69,7 +69,7 @@ export default function ImageRefineModal({
         if (visible && initialPrompt && initialSliderValue !== null && initialSliderValue !== undefined) {
             setUserPrompts(prevPrompts => {
                 const promptExists = prevPrompts.some(p => p.prompt === initialPrompt);
-                
+
                 if (!promptExists && prevPrompts.length < 2) {
                     const newPrompt = {
                         id: `user-${Date.now()}`,
@@ -169,7 +169,7 @@ export default function ImageRefineModal({
                     {/* FIX 2: Use TouchableWithoutFeedback to block clicks from hitting backdrop */}
                     <TouchableWithoutFeedback>
                         <View style={styles.modalContent}>
-                            <ScrollView 
+                            <ScrollView
                                 style={styles.scrollContent}
                                 contentContainerStyle={styles.scrollContentContainer}
                                 showsVerticalScrollIndicator={true}
@@ -181,9 +181,9 @@ export default function ImageRefineModal({
                                     <View style={styles.titleContainer}>
                                         <Text style={styles.title}>Strength Control</Text>
                                         {processing && (
-                                            <ActivityIndicator 
-                                                size="small" 
-                                                color="#31a8ff" 
+                                            <ActivityIndicator
+                                                size="small"
+                                                color="#31a8ff"
                                                 style={styles.headerLoader}
                                             />
                                         )}
